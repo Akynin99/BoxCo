@@ -27,6 +27,7 @@ namespace BoxCo.Gameplay
         private readonly RaycastHit[] _hits = new RaycastHit[16];
 
         private InputAction _interactAction;
+        private InputAction _dropAction;
         private InputAction _throwAction;
         private PlacementGhost _ghost;
         private IInteractable _target;
@@ -62,6 +63,7 @@ namespace BoxCo.Gameplay
             }
 
             _interactAction = actions.FindAction("Player/Interact");
+            _dropAction = actions.FindAction("Player/Drop");
             _throwAction = actions.FindAction("Player/Attack");
         }
 
@@ -80,6 +82,14 @@ namespace BoxCo.Gameplay
             if (_interactAction != null && _interactAction.WasPressedThisFrame())
             {
                 Activate();
+            }
+
+            // Letting go has its own key rather than sharing the context action. Sorting means running up to
+            // a rack and pressing interact several hundred times a shift, and a mis-aimed press that drops
+            // the parcel on the floor instead of shelving it is a punishment for the game's own imprecision.
+            if (_dropAction != null && _dropAction.WasPressedThisFrame() && Carrier.IsCarrying)
+            {
+                Carrier.RequestDrop();
             }
 
             if (_throwAction != null && _throwAction.WasPressedThisFrame() && Carrier.IsCarrying)
@@ -131,10 +141,10 @@ namespace BoxCo.Gameplay
                 ghostAllowed = group.CanPlace(Carrier.Carried, ghostSlot, out string _);
             }
 
-            // Carrying something and aiming at nothing useful still has an answer: put it down.
+            // Carrying something and aiming at nothing useful still has an answer, so say what it is.
             if (_target == null && Carrier.IsCarrying)
             {
-                Prompt = "[E] Put down     [LMB] Throw";
+                Prompt = "[G] Put down     [LMB] Throw";
             }
 
             if (ghostSlot != null)
@@ -179,10 +189,6 @@ namespace BoxCo.Gameplay
             if (_target != null)
             {
                 _target.Interact(this);
-            }
-            else if (Carrier.IsCarrying)
-            {
-                Carrier.RequestDrop();
             }
         }
     }
