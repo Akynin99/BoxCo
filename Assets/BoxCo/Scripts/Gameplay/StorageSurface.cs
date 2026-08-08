@@ -87,6 +87,18 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
+            if (Owner != null && !Owner.IsUpright)
+            {
+                reason = "That parcel is tipped over";
+                return false;
+            }
+
+            if (Owner != null && Owner.IsUnsettled)
+            {
+                reason = "That parcel is still moving";
+                return false;
+            }
+
             Vector2Int footprint = parcel.FootprintXZ;
             if (footprint.x > cells.x || footprint.y > cells.y)
             {
@@ -185,9 +197,10 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            // Only a parcel that is actually standing on a shelf offers a surface. Stacking onto a box that
-            // is loose on the floor, or onto one somebody is carrying, is not a thing.
-            if (Owner != null && Owner.State != ParcelState.Parked)
+            // A parcel on the floor is a perfectly good base - building a stack down there and carrying it up
+            // in one trip is the point. One in somebody's hands is not, and neither is one lying on its side:
+            // a tipped box offers no top face, so it offers no prompt and no ghost either.
+            if (Owner != null && (Owner.State == ParcelState.Held || !Owner.IsUpright))
             {
                 return false;
             }

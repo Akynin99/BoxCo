@@ -186,10 +186,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b0c00016000000000000000000000000, type: 3}
   m_Name:
   m_EditorClassIdentifier:
-  handParent: {fileID: 200001}
-  handLocalPosition: {x: 0.3, y: -0.3, z: 0.65}
+  handParent: {fileID: 100001}
+  handLocalPosition: {x: 0.35, y: 0.8, z: 0.8}
   throwSpeed: 6.5
-  dropSpeed: 1.2
 --- !u!114 &100004
 MonoBehaviour:
   m_ObjectHideFlags: 0

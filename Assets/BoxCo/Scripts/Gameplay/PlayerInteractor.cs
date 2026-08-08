@@ -184,9 +184,9 @@ namespace BoxCo.Gameplay
             bool allowed = surface.CanPlace(carried, origin, out string _);
 
             _ghost.Show(
+                carried,
                 surface.GetPlacementPosition(carried, origin),
                 surface.transform.rotation,
-                carried.Dimensions,
                 allowed);
         }
 

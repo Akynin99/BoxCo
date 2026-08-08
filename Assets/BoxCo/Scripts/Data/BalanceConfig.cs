@@ -48,6 +48,20 @@ namespace BoxCo.Data
         [Tooltip("Hard cap on parcels alive in the world at once. Excess stays inside truck manifests.")]
         public int maxActiveParcels = 150;
 
+        [Header("Stack stability")]
+        [Tooltip("Tallest free standing stack, in cells. A parcel on the floor has no shelf above it, so " +
+                 "this is what stops players from building towers they could never reach the top of.")]
+        public int floorStackMaxCells = 6;
+
+        [Tooltip("Tilt of the bottom parcel, in degrees, past which a free standing stack topples.")]
+        public float stackTiltBreakDegrees = 25f;
+
+        [Tooltip("Collision impulse from another parcel that knocks a free standing stack apart.")]
+        public float stackImpactBreakImpulse = 2.5f;
+
+        [Tooltip("How fast a player has to be moving to knock a stack over by walking into it.")]
+        public float stackBumpSpeed = 2.5f;
+
         [Header("Storage grid")]
         [Tooltip("Edge of one storage cell in metres. Every parcel is a whole number of cells on every axis, " +
                  "so this number scales the entire cargo scale of the game at once.")]

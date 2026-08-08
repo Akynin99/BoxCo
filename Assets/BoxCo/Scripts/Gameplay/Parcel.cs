@@ -36,6 +36,9 @@ namespace BoxCo.Gameplay
         private Rigidbody _body;
         private Collider _collider;
         private StorageSurface _top;
+        private float _tiltBreakDegrees;
+        private float _impactBreakImpulse;
+        private int _floorStackMaxCells;
 
         public ParcelDefinition Definition { get; private set; }
         public ParcelState State { get; private set; } = ParcelState.Loose;
@@ -58,6 +61,31 @@ namespace BoxCo.Gameplay
         public StorageSurface Top => _top;
 
         public bool HasStackedParcels => _top != null && !_top.Grid.IsEmpty;
+
+        /// <summary>The parcel this whole tower rests on - the only one that is not standing on a parcel.</summary>
+        public Parcel StackRoot
+        {
+            get
+            {
+                Parcel current = this;
+                while (current.Surface != null && current.Surface.Owner != null)
+                {
+                    current = current.Surface.Owner;
+                }
+
+                return current;
+            }
+        }
+
+        /// <summary>Still moving under its own physics, so nothing should be balanced on it yet.</summary>
+        public bool IsUnsettled =>
+            State == ParcelState.Loose && _body != null && _body.linearVelocity.sqrMagnitude > 0.04f;
+
+        /// <summary>
+        /// Standing square enough to be built on. A box that came to rest on its side or against a wall has
+        /// a top face pointing sideways, and anything placed on it would hang in the air.
+        /// </summary>
+        public bool IsUpright => Vector3.Angle(transform.up, Vector3.up) <= _tiltBreakDegrees;
 
         /// <summary>
         /// Height in cells of this parcel plus the tallest tower standing on it. This is what has to fit
@@ -111,6 +139,9 @@ namespace BoxCo.Gameplay
             Definition = definition;
             Footprint = balance.GetParcelFootprint(definition.Size);
             Dimensions = balance.GetParcelDimensions(definition.Size);
+            _tiltBreakDegrees = balance.stackTiltBreakDegrees;
+            _impactBreakImpulse = balance.stackImpactBreakImpulse;
+            _floorStackMaxCells = balance.floorStackMaxCells;
 
             // The top face becomes a grid of its own, anchored at the corner where cell (0,0) starts.
             var anchor = new GameObject("Top").transform;
@@ -120,6 +151,10 @@ namespace BoxCo.Gameplay
 
             _top = anchor.gameObject.AddComponent<StorageSurface>();
             _top.Configure(FootprintXZ, 0, balance.cellSize, DisplayName, this);
+
+            // A parcel starts life on the floor, where the limit is how high a stack may get rather than
+            // what fits under a shelf.
+            RefreshHeadroom(_floorStackMaxCells);
         }
 
         /// <summary>This parcel followed by everything stacked on it, base first.</summary>
@@ -158,8 +193,14 @@ namespace BoxCo.Gameplay
             State = ParcelState.Loose;
 
             transform.SetParent(null, true);
-            _collider.enabled = true;
             _body.isKinematic = false;
+
+            // A stack set down keeps standing, so everything riding on it becomes solid again too.
+            SetStackCollidersEnabled(true);
+
+            // Back on the floor, so the tower is measured against the free standing limit again rather than
+            // against whichever shelf it used to sit under.
+            RefreshHeadroom(_floorStackMaxCells);
 
             if (impulse != Vector3.zero)
             {
@@ -184,6 +225,65 @@ namespace BoxCo.Gameplay
 
             // A tower can move to a shelf with different clearance, so the whole thing is re-measured.
             RefreshHeadroom(surface.HeadroomCells);
+        }
+
+        /// <summary>
+        /// Spills everything standing on this parcel. A tower only survives being set down gently and left
+        /// alone; anything that shoves it - a thrown parcel, a running player, an uneven landing - takes it
+        /// apart, which is both what a real stack does and what keeps the physics honest.
+        /// </summary>
+        public void BreakStack()
+        {
+            if (!HasStackedParcels)
+            {
+                return;
+            }
+
+            _stackBuffer.Clear();
+            CollectStack(_stackBuffer);
+
+            // Top down, so each parcel leaves its supporting surface before that surface is freed.
+            for (int i = _stackBuffer.Count - 1; i >= 1; i--)
+            {
+                _stackBuffer[i].SetLoose(Vector3.zero);
+            }
+        }
+
+        private void Update()
+        {
+            // Only a free standing tower can topple. Parked towers are held by a shelf, carried ones by a
+            // player, and a parcel with nothing on top has nothing to lose.
+            if (State != ParcelState.Loose || !HasStackedParcels)
+            {
+                return;
+            }
+
+            if (!IsUpright)
+            {
+                BreakStack();
+            }
+        }
+
+        private void OnCollisionEnter(Collision collision)
+        {
+            Parcel root = StackRoot;
+            if (root.State != ParcelState.Loose || !root.HasStackedParcels)
+            {
+                return;
+            }
+
+            // Landing on the floor must not undo a deliberate drop, so only a hit from another parcel
+            // counts. Players knocking a stack over is handled by the player controller.
+            var other = collision.collider.GetComponentInParent<Parcel>();
+            if (other == null || other.StackRoot == root)
+            {
+                return;
+            }
+
+            if (collision.impulse.magnitude >= root._impactBreakImpulse)
+            {
+                root.BreakStack();
+            }
         }
 
         /// <summary>Pushes the remaining free height down the tower after it has been put somewhere new.</summary>

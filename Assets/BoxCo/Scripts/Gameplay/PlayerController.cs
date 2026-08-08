@@ -1,3 +1,5 @@
+using BoxCo.Core;
+using BoxCo.Data;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -130,6 +132,35 @@ namespace BoxCo.Gameplay
             }
 
             _controller.Move((horizontal + Vector3.up * _verticalSpeed) * Time.deltaTime);
+        }
+
+        /// <summary>
+        /// Walking into a free standing stack knocks it over. The character controller is not a rigidbody,
+        /// so it transfers no impulse of its own - without this a player could stroll straight through a
+        /// tower and leave it untouched.
+        /// </summary>
+        private void OnControllerColliderHit(ControllerColliderHit hit)
+        {
+            BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance
+                : null;
+
+            if (balance == null || _controller.velocity.magnitude < balance.stackBumpSpeed)
+            {
+                return;
+            }
+
+            var parcel = hit.collider.GetComponentInParent<Parcel>();
+            if (parcel == null)
+            {
+                return;
+            }
+
+            Parcel root = parcel.StackRoot;
+            if (root.State == ParcelState.Loose)
+            {
+                root.BreakStack();
+            }
         }
 
         private static void SetCursorLocked(bool locked)
