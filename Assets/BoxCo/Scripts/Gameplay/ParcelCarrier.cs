@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -20,6 +21,8 @@ namespace BoxCo.Gameplay
         [SerializeField] private float throwSpeed = 6.5f;
         [SerializeField] private float dropSpeed = 1.2f;
 
+        private readonly List<Parcel> _releaseBuffer = new List<Parcel>();
+
         private Transform _hand;
 
         public Parcel Carried { get; private set; }
@@ -39,6 +42,10 @@ namespace BoxCo.Gameplay
             _hand.localRotation = Quaternion.identity;
         }
 
+        /// <summary>
+        /// Whatever is stacked on the parcel comes with it - a tower is lifted as one, not unstacked box by
+        /// box. Everything above is already parented to it, so the tower follows for free.
+        /// </summary>
         public bool CanPickUp(Parcel parcel)
         {
             return !IsCarrying && parcel != null && parcel.State != ParcelState.Held;
@@ -52,16 +59,16 @@ namespace BoxCo.Gameplay
             }
         }
 
-        public bool CanPlace(Slot slot)
+        public bool CanPlace(StorageSurface surface, Vector2Int originCell)
         {
-            return IsCarrying && slot != null && slot.Accepts(Carried);
+            return IsCarrying && surface != null && surface.CanPlace(Carried, originCell, out string _);
         }
 
-        public void RequestPlace(Slot slot)
+        public void RequestPlace(StorageSurface surface, Vector2Int originCell)
         {
-            if (CanPlace(slot))
+            if (CanPlace(surface, originCell))
             {
-                ApplyPlace(slot);
+                ApplyPlace(surface, originCell);
             }
         }
 
@@ -87,19 +94,27 @@ namespace BoxCo.Gameplay
             Carried = parcel;
         }
 
-        private void ApplyPlace(Slot slot)
+        private void ApplyPlace(StorageSurface surface, Vector2Int originCell)
         {
             Parcel parcel = Carried;
             Carried = null;
-            slot.SetOccupant(parcel);
-            parcel.SetParked(slot);
+            surface.Place(parcel, originCell);
         }
 
         private void ApplyRelease(Vector3 impulse)
         {
             Parcel parcel = Carried;
             Carried = null;
-            parcel.SetLoose(impulse);
+
+            // A tower that is let go comes apart. Keeping it rigid would mean nesting kinematic bodies
+            // inside a falling one, which PhysX does not model, and a stack that survives being hurled
+            // across the depot is a worse answer than one that spills.
+            _releaseBuffer.Clear();
+            parcel.CollectStack(_releaseBuffer);
+            for (int i = _releaseBuffer.Count - 1; i >= 0; i--)
+            {
+                _releaseBuffer[i].SetLoose(impulse);
+            }
         }
     }
 }

@@ -31,20 +31,18 @@ namespace BoxCo.Data
         public float zonePadSpacing = 4.6f;
         public float zonePadFirstX = -6.9f;
 
-        [Header("Sorting racks")]
+        [Header("Sorting racks (measured in storage cells, not metres)")]
         public int rackShelfCount = 2;
-        public int rackSlotsPerShelf = 4;
-        public float rackSlotSpacing = 0.8f;
+        public int shelfCellsWide = 8;
+        public int shelfCellsDeep = 3;
+
+        [Tooltip("Cells of clear space above each shelf. This is what decides which parcels fit and how " +
+                 "high they can be stacked; the physical shelf spacing is derived from it.")]
+        public int shelfHeadroomCells = 3;
+
         public float rackFirstShelfHeight = 0.55f;
-        public float rackShelfSpacing = 0.9f;
-        public float rackDepth = 0.85f;
         public float rackShelfThickness = 0.08f;
         public float rackSignHeight = 0.16f;
-
-        [Tooltip("Upper bound on what shelves accept. Actual headroom can lower it further, never raise it. " +
-                 "XL cargo is meant to have nowhere to go yet.")]
-        public ParcelSize rackMaxParcelSize = ParcelSize.Large;
-
         public Color rackColor = new Color(0.44f, 0.43f, 0.4f);
 
         [Header("Isolator pad")]

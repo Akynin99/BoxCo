@@ -34,7 +34,7 @@ namespace BoxCo.Gameplay
 
         public ParcelCarrier Carrier { get; private set; }
 
-        /// <summary>Where the aim ray met the world this frame; the origin when it hit nothing.</summary>
+        /// <summary>Where the aim ray met the world this frame; the far end when it hit nothing.</summary>
         public Vector3 AimPoint { get; private set; }
 
         /// <summary>What the on-screen prompt should say, or null when there is nothing to offer.</summary>
@@ -102,8 +102,6 @@ namespace BoxCo.Gameplay
         {
             _target = null;
             Prompt = null;
-            Slot ghostSlot = null;
-            bool ghostAllowed = false;
 
             Vector3 direction = aimSource.forward;
             Vector3 origin = aimSource.position + direction * aimSkin;
@@ -136,30 +134,19 @@ namespace BoxCo.Gameplay
                 AimPoint = hit.point;
             }
 
-            if (_target is SlotGroup group && Carrier.IsCarrying && group.TryGetAimedSlot(AimPoint, out ghostSlot))
-            {
-                ghostAllowed = group.CanPlace(Carrier.Carried, ghostSlot, out string _);
-            }
-
             // Carrying something and aiming at nothing useful still has an answer, so say what it is.
             if (_target == null && Carrier.IsCarrying)
             {
                 Prompt = "[G] Put down     [LMB] Throw";
             }
 
-            if (ghostSlot != null)
-            {
-                _ghost.Show(ghostSlot, Carrier.Carried, ghostAllowed);
-            }
-            else
-            {
-                _ghost.Hide();
-            }
+            UpdateGhost();
         }
 
         /// <summary>
-        /// Works out what a collider means to the player right now: the interactable it belongs to, or the
-        /// rack behind it when the collider itself has nothing to offer.
+        /// Works out what a collider means to the player right now: the interactable it belongs to, or, when
+        /// that has nothing to offer, the surface it presents. Aiming at a parked box while carrying means
+        /// "stack mine on top of that one", which is the box's own top surface rather than the box.
         /// </summary>
         private bool TryResolve(Collider collider, out IInteractable target, out string prompt)
         {
@@ -169,19 +156,38 @@ namespace BoxCo.Gameplay
                 return true;
             }
 
-            // On a half full rack the nearest thing is usually a box already on the shelf. Fall through to
-            // the rack behind it, or walking a parcel up to a rack that is not quite empty would offer no
-            // way to put it down.
-            var behind = collider.GetComponentInParent<SlotGroup>();
-            if (behind != null && !ReferenceEquals(behind, target) && behind.TryGetPrompt(this, out prompt))
+            var parcel = collider.GetComponentInParent<Parcel>();
+            StorageSurface surface = parcel != null ? parcel.Top : collider.GetComponentInParent<StorageSurface>();
+
+            if (surface != null && !ReferenceEquals(surface, target) && surface.isActiveAndEnabled
+                && surface.TryGetPrompt(this, out prompt))
             {
-                target = behind;
+                target = surface;
                 return true;
             }
 
             target = null;
             prompt = null;
             return false;
+        }
+
+        private void UpdateGhost()
+        {
+            if (_target is not StorageSurface surface || !Carrier.IsCarrying)
+            {
+                _ghost.Hide();
+                return;
+            }
+
+            Parcel carried = Carrier.Carried;
+            Vector2Int origin = surface.GetOriginCell(AimPoint, carried.FootprintXZ);
+            bool allowed = surface.CanPlace(carried, origin, out string _);
+
+            _ghost.Show(
+                surface.GetPlacementPosition(carried, origin),
+                surface.transform.rotation,
+                carried.Dimensions,
+                allowed);
         }
 
         private void Activate()

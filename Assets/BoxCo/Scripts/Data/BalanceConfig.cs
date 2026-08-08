@@ -48,26 +48,39 @@ namespace BoxCo.Data
         [Tooltip("Hard cap on parcels alive in the world at once. Excess stays inside truck manifests.")]
         public int maxActiveParcels = 150;
 
-        [Header("Parcel dimensions (metres, indexed by ParcelSize)")]
-        public Vector3[] parcelDimensions =
+        [Header("Storage grid")]
+        [Tooltip("Edge of one storage cell in metres. Every parcel is a whole number of cells on every axis, " +
+                 "so this number scales the entire cargo scale of the game at once.")]
+        public float cellSize = 0.3f;
+
+        [Header("Parcel footprints (whole cells: x wide, y tall, z deep), indexed by ParcelSize")]
+        public Vector3Int[] parcelFootprints =
         {
-            new Vector3(0.35f, 0.28f, 0.35f),
-            new Vector3(0.5f, 0.4f, 0.5f),
-            new Vector3(0.7f, 0.55f, 0.6f),
-            new Vector3(0.95f, 0.75f, 0.8f)
+            new Vector3Int(1, 1, 1),
+            new Vector3Int(2, 1, 2),
+            new Vector3Int(2, 2, 2),
+            new Vector3Int(3, 2, 3)
         };
 
-        /// <summary>Box dimensions for a size class, with a safe fallback if the table is short.</summary>
-        public Vector3 GetParcelDimensions(ParcelSize size)
+        /// <summary>Cell footprint for a size class, with a safe fallback if the table is short.</summary>
+        public Vector3Int GetParcelFootprint(ParcelSize size)
         {
             int index = (int)size;
-            if (parcelDimensions == null || index < 0 || index >= parcelDimensions.Length)
+            if (parcelFootprints == null || index < 0 || index >= parcelFootprints.Length)
             {
-                Debug.LogError($"[BOXCO] No dimensions authored for parcel size {size}.", this);
-                return Vector3.one * 0.5f;
+                Debug.LogError($"[BOXCO] No footprint authored for parcel size {size}.", this);
+                return Vector3Int.one;
             }
 
-            return parcelDimensions[index];
+            Vector3Int footprint = parcelFootprints[index];
+            return new Vector3Int(Mathf.Max(1, footprint.x), Mathf.Max(1, footprint.y), Mathf.Max(1, footprint.z));
+        }
+
+        /// <summary>Box dimensions in metres. Always derived, never authored, so nothing can disagree.</summary>
+        public Vector3 GetParcelDimensions(ParcelSize size)
+        {
+            Vector3Int footprint = GetParcelFootprint(size);
+            return new Vector3(footprint.x, footprint.y, footprint.z) * cellSize;
         }
 
         /// <summary>Base payout for a size class, ignoring route bonuses and penalties.</summary>

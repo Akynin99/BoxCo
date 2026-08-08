@@ -11,7 +11,7 @@ namespace BoxCo.Gameplay
     /// </summary>
     public static class ParcelFactory
     {
-        public static GameObject Create(
+        public static Parcel Create(
             ParcelDefinition definition,
             BalanceConfig balance,
             Vector3 position,
@@ -23,22 +23,36 @@ namespace BoxCo.Gameplay
                 return null;
             }
 
-            GameObject parcel = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            parcel.transform.SetPositionAndRotation(position, Quaternion.identity);
+            Vector3 dimensions = balance.GetParcelDimensions(definition.Size);
 
-            parcel.AddComponent<ParcelView>().Apply(definition, balance);
+            // Unscaled root, scaled mesh child. Anything parented to a parcel - its top surface, the boxes
+            // stacked on it - would otherwise inherit the box dimensions as a scale factor.
+            var root = new GameObject($"Parcel_{definition.Id}");
+            root.transform.SetPositionAndRotation(position, Quaternion.identity);
 
-            // Free physics only matters while a parcel is falling. From M2 a carried parcel is kinematic
-            // and parented to the hand instead, which is the rule that keeps carrying off the network.
-            parcel.AddComponent<Rigidbody>();
+            GameObject mesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            mesh.name = "Mesh";
+            Object.Destroy(mesh.GetComponent<Collider>());
+            mesh.transform.SetParent(root.transform, false);
+            mesh.transform.localScale = dimensions;
+
+            var box = root.AddComponent<BoxCollider>();
+            box.size = dimensions;
+
+            // Free physics only matters while a parcel is falling. From M2 a carried parcel is kinematic and
+            // parented to the hand instead, which is the rule that keeps carrying off the network.
+            root.AddComponent<Rigidbody>();
+
+            root.AddComponent<ParcelView>().Apply(definition, mesh.GetComponent<MeshRenderer>());
 
             // Parcel caches the rigidbody and the collider in Awake, and Awake runs the instant a component
-            // is added - so it has to go on last, once the physics components already exist.
-            parcel.AddComponent<Parcel>().Initialize(definition);
+            // is added - so it goes on last, once the physics components already exist.
+            var parcel = root.AddComponent<Parcel>();
+            parcel.Initialize(definition, balance);
 
             if (parent != null)
             {
-                parcel.transform.SetParent(parent, true);
+                root.transform.SetParent(parent, true);
             }
 
             return parcel;

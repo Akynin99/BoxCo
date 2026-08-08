@@ -3,7 +3,7 @@ using UnityEngine;
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// Translucent box showing where the carried parcel would land, green when it may go there and red when
+    /// Translucent box showing where the carried parcel would land, tinted when it may go there and red when
     /// it may not. Purely local feedback: it is never networked, and other players never see it.
     /// </summary>
     internal sealed class PlacementGhost : MonoBehaviour
@@ -35,18 +35,12 @@ namespace BoxCo.Gameplay
             return ghost;
         }
 
-        public void Show(Slot slot, Parcel parcel, bool allowed)
+        public void Show(Vector3 position, Quaternion rotation, Vector3 size, bool allowed)
         {
-            if (slot == null || parcel == null)
-            {
-                Hide();
-                return;
-            }
-
-            transform.SetPositionAndRotation(slot.GetWorldRestPosition(parcel), slot.transform.rotation);
+            transform.SetPositionAndRotation(position, rotation);
 
             // Slightly inset so the ghost never z-fights with the shelf or with a neighbouring box.
-            transform.localScale = parcel.Dimensions * 0.98f;
+            transform.localScale = size * 0.98f;
 
             _renderer.GetPropertyBlock(_propertyBlock);
             _propertyBlock.SetColor(BaseColorId, allowed ? AllowedColor : BlockedColor);
