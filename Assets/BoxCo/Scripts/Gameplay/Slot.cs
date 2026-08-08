@@ -34,12 +34,13 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// The bookkeeping test: nothing is registered here and the parcel is small enough. Size classes
-        /// are declared smallest first, so an ordinary comparison is the fit test.
+        /// Size test only, ignoring whether anything is here. Size classes are declared smallest first, so
+        /// an ordinary comparison is the fit test. Kept separate from <see cref="IsFree"/> so the player can
+        /// be told which of the two is the actual problem.
         /// </summary>
-        public bool FitsSize(Parcel parcel)
+        public bool AcceptsSize(Parcel parcel)
         {
-            return IsFree && parcel != null && parcel.Definition != null && parcel.Definition.Size <= maxSize;
+            return parcel != null && parcel.Definition != null && parcel.Definition.Size <= maxSize;
         }
 
         /// <summary>
@@ -96,7 +97,7 @@ namespace BoxCo.Gameplay
         /// <summary>Everything that must be true before a parcel may be snapped in here.</summary>
         public bool Accepts(Parcel parcel)
         {
-            return FitsSize(parcel) && !IsBlocked(parcel);
+            return IsFree && AcceptsSize(parcel) && !IsBlocked(parcel);
         }
 
         public Vector3 GetLocalRestPosition(Parcel parcel)

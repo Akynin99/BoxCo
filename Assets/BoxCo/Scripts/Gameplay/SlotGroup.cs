@@ -4,8 +4,12 @@ namespace BoxCo.Gameplay
 {
     /// <summary>
     /// A set of slots the player treats as one target - a rack, a pallet truck bed, the fridge, the window
-    /// counter. Aiming anywhere at it and pressing interact puts the carried parcel in the nearest slot
-    /// that will take it, because a game about throughput must not ask players to aim at one shelf square.
+    /// counter.
+    ///
+    /// Placement always targets the slot the player is actually looking at, never a more convenient one
+    /// nearby. Quietly redirecting a parcel to a free neighbour saves a moment of aiming and costs trust:
+    /// the player aims at one square, the box lands in another, and the rule stops being learnable. An
+    /// unavailable slot is shown as unavailable instead, and the reason is spelled out.
     ///
     /// Taking a parcel back out is not an interaction on the group: the parked box keeps its collider, so
     /// the player simply aims at the box itself.
@@ -28,11 +32,11 @@ namespace BoxCo.Gameplay
             }
         }
 
-        /// <summary>Free slot that accepts this parcel and lies closest to where the player is aiming.</summary>
-        public bool TryGetBestSlot(Parcel parcel, Vector3 aimPoint, out Slot best)
+        /// <summary>The slot the player is pointing at: the one closest to where the aim ray landed.</summary>
+        public bool TryGetAimedSlot(Vector3 aimPoint, out Slot aimed)
         {
-            best = null;
-            if (parcel == null || _slots == null)
+            aimed = null;
+            if (_slots == null)
             {
                 return false;
             }
@@ -40,7 +44,7 @@ namespace BoxCo.Gameplay
             float bestDistance = float.MaxValue;
             foreach (Slot slot in _slots)
             {
-                if (slot == null || !slot.Accepts(parcel))
+                if (slot == null)
                 {
                     continue;
                 }
@@ -49,30 +53,45 @@ namespace BoxCo.Gameplay
                 if (distance < bestDistance)
                 {
                     bestDistance = distance;
-                    best = slot;
+                    aimed = slot;
                 }
             }
 
-            return best != null;
+            return aimed != null;
         }
 
-        /// <summary>A slot that would take this parcel if nothing were physically standing in it.</summary>
-        private bool HasSizeFit(Parcel parcel)
+        /// <summary>
+        /// Whether this parcel may go into this slot, and if not, what to tell the player. The reason is
+        /// always about the slot being aimed at, so it matches what the ghost is showing.
+        /// </summary>
+        public bool CanPlace(Parcel parcel, Slot slot, out string reason)
         {
-            if (_slots == null)
+            if (slot == null || parcel == null)
             {
+                reason = null;
                 return false;
             }
 
-            foreach (Slot slot in _slots)
+            if (!slot.AcceptsSize(parcel))
             {
-                if (slot != null && slot.FitsSize(parcel))
-                {
-                    return true;
-                }
+                reason = $"Too large for the {displayName}";
+                return false;
             }
 
-            return false;
+            if (!slot.IsFree)
+            {
+                reason = "This slot is taken";
+                return false;
+            }
+
+            if (slot.IsBlocked(parcel))
+            {
+                reason = "Something is in the way";
+                return false;
+            }
+
+            reason = null;
+            return true;
         }
 
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
@@ -83,25 +102,21 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            Parcel carried = interactor.Carrier.Carried;
-            if (!TryGetBestSlot(carried, interactor.AimPoint, out Slot _))
+            if (!TryGetAimedSlot(interactor.AimPoint, out Slot slot))
             {
-                // Worth telling these two apart: a shelf blocked by a parcel someone threw there looks
-                // exactly like an empty shelf, and "no free slot" in front of visibly free space reads as
-                // a bug rather than as something the player can fix.
-                prompt = HasSizeFit(carried)
-                    ? $"Something is in the way on the {displayName}"
-                    : $"No free slot on the {displayName} for this size";
-                return true;
+                return false;
             }
 
-            prompt = $"[E] Place on the {displayName}";
+            prompt = CanPlace(interactor.Carrier.Carried, slot, out string reason)
+                ? $"[E] Place on the {displayName}"
+                : reason;
+
             return true;
         }
 
         public void Interact(PlayerInteractor interactor)
         {
-            if (TryGetBestSlot(interactor.Carrier.Carried, interactor.AimPoint, out Slot slot))
+            if (TryGetAimedSlot(interactor.AimPoint, out Slot slot))
             {
                 interactor.Carrier.RequestPlace(slot);
             }

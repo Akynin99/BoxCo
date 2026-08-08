@@ -3,12 +3,17 @@ using UnityEngine;
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// Translucent box showing where the carried parcel would land. Purely local feedback: it is never
-    /// networked, and other players never see another player's ghost.
+    /// Translucent box showing where the carried parcel would land, green when it may go there and red when
+    /// it may not. Purely local feedback: it is never networked, and other players never see it.
     /// </summary>
     internal sealed class PlacementGhost : MonoBehaviour
     {
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        private static readonly Color AllowedColor = new Color(0.35f, 0.85f, 0.45f, 0.32f);
+        private static readonly Color BlockedColor = new Color(0.9f, 0.25f, 0.2f, 0.32f);
+
         private MeshRenderer _renderer;
+        private MaterialPropertyBlock _propertyBlock;
 
         public static PlacementGhost Create()
         {
@@ -26,10 +31,11 @@ namespace BoxCo.Gameplay
             ghost._renderer.sharedMaterial = GreyboxMaterials.Ghost;
             ghost._renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             ghost._renderer.enabled = false;
+            ghost._propertyBlock = new MaterialPropertyBlock();
             return ghost;
         }
 
-        public void Show(Slot slot, Parcel parcel)
+        public void Show(Slot slot, Parcel parcel, bool allowed)
         {
             if (slot == null || parcel == null)
             {
@@ -41,6 +47,11 @@ namespace BoxCo.Gameplay
 
             // Slightly inset so the ghost never z-fights with the shelf or with a neighbouring box.
             transform.localScale = parcel.Dimensions * 0.98f;
+
+            _renderer.GetPropertyBlock(_propertyBlock);
+            _propertyBlock.SetColor(BaseColorId, allowed ? AllowedColor : BlockedColor);
+            _renderer.SetPropertyBlock(_propertyBlock);
+
             _renderer.enabled = true;
         }
 

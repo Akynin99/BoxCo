@@ -93,6 +93,7 @@ namespace BoxCo.Gameplay
             _target = null;
             Prompt = null;
             Slot ghostSlot = null;
+            bool ghostAllowed = false;
 
             Vector3 direction = aimSource.forward;
             Vector3 origin = aimSource.position + direction * aimSkin;
@@ -125,9 +126,9 @@ namespace BoxCo.Gameplay
                 AimPoint = hit.point;
             }
 
-            if (_target is SlotGroup group && Carrier.IsCarrying)
+            if (_target is SlotGroup group && Carrier.IsCarrying && group.TryGetAimedSlot(AimPoint, out ghostSlot))
             {
-                group.TryGetBestSlot(Carrier.Carried, AimPoint, out ghostSlot);
+                ghostAllowed = group.CanPlace(Carrier.Carried, ghostSlot, out string _);
             }
 
             // Carrying something and aiming at nothing useful still has an answer: put it down.
@@ -138,7 +139,7 @@ namespace BoxCo.Gameplay
 
             if (ghostSlot != null)
             {
-                _ghost.Show(ghostSlot, Carrier.Carried);
+                _ghost.Show(ghostSlot, Carrier.Carried, ghostAllowed);
             }
             else
             {
