@@ -1,0 +1,105 @@
+using UnityEngine;
+
+namespace BoxCo.Gameplay
+{
+    /// <summary>
+    /// Holds at most one parcel and owns every way of letting go of it.
+    ///
+    /// Each action is split into <c>CanX</c> and <c>ApplyX</c> on purpose. Today <c>RequestX</c> simply runs
+    /// both locally. In milestone M2 the request becomes a server RPC, the host runs the same <c>CanX</c> as
+    /// its validation and the same <c>ApplyX</c> as its mutation, and clients run <c>ApplyX</c> from
+    /// replicated state. Keeping the seam here now means the networking layer adds no new rules.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class ParcelCarrier : MonoBehaviour
+    {
+        [Tooltip("Transform the carried parcel hangs off. Normally the camera, so the box follows the view.")]
+        [SerializeField] private Transform handParent;
+
+        [SerializeField] private Vector3 handLocalPosition = new Vector3(0.3f, -0.3f, 0.65f);
+        [SerializeField] private float throwSpeed = 6.5f;
+        [SerializeField] private float dropSpeed = 1.2f;
+
+        private Transform _hand;
+
+        public Parcel Carried { get; private set; }
+        public bool IsCarrying => Carried != null;
+
+        private void Awake()
+        {
+            if (handParent == null)
+            {
+                Debug.LogError("[BOXCO] Parcel carrier has no hand parent assigned; falling back to itself.", this);
+                handParent = transform;
+            }
+
+            _hand = new GameObject("Hand").transform;
+            _hand.SetParent(handParent, false);
+            _hand.localPosition = handLocalPosition;
+            _hand.localRotation = Quaternion.identity;
+        }
+
+        public bool CanPickUp(Parcel parcel)
+        {
+            return !IsCarrying && parcel != null && parcel.State != ParcelState.Held;
+        }
+
+        public void RequestPickUp(Parcel parcel)
+        {
+            if (CanPickUp(parcel))
+            {
+                ApplyPickUp(parcel);
+            }
+        }
+
+        public bool CanPlace(Slot slot)
+        {
+            return IsCarrying && slot != null && slot.Accepts(Carried);
+        }
+
+        public void RequestPlace(Slot slot)
+        {
+            if (CanPlace(slot))
+            {
+                ApplyPlace(slot);
+            }
+        }
+
+        public void RequestDrop()
+        {
+            if (IsCarrying)
+            {
+                ApplyRelease(handParent.forward * dropSpeed);
+            }
+        }
+
+        public void RequestThrow(Vector3 direction)
+        {
+            if (IsCarrying)
+            {
+                ApplyRelease(direction.normalized * throwSpeed);
+            }
+        }
+
+        private void ApplyPickUp(Parcel parcel)
+        {
+            parcel.SetHeld(_hand);
+            Carried = parcel;
+        }
+
+        private void ApplyPlace(Slot slot)
+        {
+            Parcel parcel = Carried;
+            Carried = null;
+            slot.SetOccupant(parcel);
+            parcel.SetParked(slot);
+        }
+
+        private void ApplyRelease(Vector3 impulse)
+        {
+            Parcel parcel = Carried;
+            Carried = null;
+            parcel.SetLoose(impulse);
+        }
+    }
+}

@@ -202,12 +202,16 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
+                var center = new Vector3(config.zonePadFirstX + i * config.zonePadSpacing, 0f, config.zonePadZ);
+
                 CreatePad(
                     root,
                     $"Pad_Sector_{destination.Letter}",
-                    new Vector3(config.zonePadFirstX + i * config.zonePadSpacing, 0f, config.zonePadZ),
+                    center,
                     config.zonePadSize,
                     destination.SignColor);
+
+                RackBuilder.Build(config, destination, center, root);
             }
         }
 

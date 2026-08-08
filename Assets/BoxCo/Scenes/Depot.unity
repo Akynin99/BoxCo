@@ -129,6 +129,9 @@ GameObject:
   m_Component:
   - component: {fileID: 100001}
   - component: {fileID: 100002}
+  - component: {fileID: 100003}
+  - component: {fileID: 100004}
+  - component: {fileID: 100005}
   m_Layer: 0
   m_Name: Player
   m_TagString: Player
@@ -171,6 +174,51 @@ MonoBehaviour:
   gravity: -18
   lookSensitivity: 0.1
   maxPitch: 85
+--- !u!114 &100003
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 100000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b0c00016000000000000000000000000, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  handParent: {fileID: 200001}
+  handLocalPosition: {x: 0.3, y: -0.3, z: 0.65}
+  throwSpeed: 6.5
+  dropSpeed: 1.2
+--- !u!114 &100004
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 100000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b0c00018000000000000000000000000, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  aimSource: {fileID: 200001}
+  reach: 2.6
+  hitMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+--- !u!114 &100005
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 100000}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b0c00019000000000000000000000000, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
 --- !u!1 &200000
 GameObject:
   m_ObjectHideFlags: 0
@@ -519,8 +567,8 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b0c00010000000000000000000000000, type: 3}
   m_Name:
   m_EditorClassIdentifier:
-  sampleParcelCount: 3
-  sampleSpawnOrigin: {x: -1.2, y: 1.2, z: 2}
+  sampleParcelCount: 6
+  sampleSpawnOrigin: {x: -3, y: 1.2, z: 2}
   sampleSpawnSpacing: 1.2
 --- !u!1660057539 &9223372036854775807
 SceneRoots:

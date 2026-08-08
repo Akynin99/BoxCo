@@ -32,6 +32,10 @@ namespace BoxCo.Gameplay
             // and parented to the hand instead, which is the rule that keeps carrying off the network.
             parcel.AddComponent<Rigidbody>();
 
+            // Parcel caches the rigidbody and the collider in Awake, and Awake runs the instant a component
+            // is added - so it has to go on last, once the physics components already exist.
+            parcel.AddComponent<Parcel>().Initialize(definition);
+
             if (parent != null)
             {
                 parcel.transform.SetParent(parent, true);

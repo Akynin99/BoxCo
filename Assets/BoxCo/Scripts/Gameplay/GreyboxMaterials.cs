@@ -14,11 +14,31 @@ namespace BoxCo.Gameplay
     internal static class GreyboxMaterials
     {
         private const string TemplateResourcePath = "GreyboxBase";
+        private const string GhostResourcePath = "GhostBase";
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         private static readonly Dictionary<Color, Material> ColorCache = new Dictionary<Color, Material>();
         private static Material _template;
         private static Material _parcelBase;
+        private static Material _ghost;
+
+        /// <summary>Translucent material for the placement preview. Shared; never modified at runtime.</summary>
+        public static Material Ghost
+        {
+            get
+            {
+                if (_ghost == null)
+                {
+                    _ghost = Resources.Load<Material>(GhostResourcePath);
+                    if (_ghost == null)
+                    {
+                        Debug.LogError($"[BOXCO] Missing Resources/{GhostResourcePath}.mat for the placement ghost.");
+                    }
+                }
+
+                return _ghost;
+            }
+        }
 
         /// <summary>Opaque material of a given colour, shared between every object that asks for it.</summary>
         public static Material Shared(Color color)

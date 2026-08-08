@@ -36,11 +36,13 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            int count = Mathf.Min(sampleParcelCount, registry.Parcels.Count);
-            for (int i = 0; i < count; i++)
+            // Cycle through the authored types so the count is about how many boxes are handy to test
+            // carrying and sorting with, not about how many parcel types happen to exist.
+            for (int i = 0; i < sampleParcelCount; i++)
             {
+                ParcelDefinition definition = registry.Parcels[i % registry.Parcels.Count];
                 Vector3 position = sampleSpawnOrigin + new Vector3(i * sampleSpawnSpacing, 0f, 0f);
-                ParcelFactory.Create(registry.Parcels[i], registry.Balance, position, parent);
+                ParcelFactory.Create(definition, registry.Balance, position, parent);
             }
         }
     }

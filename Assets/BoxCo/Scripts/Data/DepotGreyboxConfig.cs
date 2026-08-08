@@ -31,6 +31,20 @@ namespace BoxCo.Data
         public float zonePadSpacing = 4.6f;
         public float zonePadFirstX = -6.9f;
 
+        [Header("Sorting racks")]
+        public int rackShelfCount = 2;
+        public int rackSlotsPerShelf = 4;
+        public float rackSlotSpacing = 0.8f;
+        public float rackFirstShelfHeight = 0.55f;
+        public float rackShelfSpacing = 0.9f;
+        public float rackDepth = 0.85f;
+        public float rackShelfThickness = 0.08f;
+
+        [Tooltip("Shelves refuse anything larger. XL cargo is meant to have nowhere to go yet.")]
+        public ParcelSize rackMaxParcelSize = ParcelSize.Large;
+
+        public Color rackColor = new Color(0.44f, 0.43f, 0.4f);
+
         [Header("Isolator pad")]
         public Vector3 isolatorPadCenter = new Vector3(-9f, 0f, 6f);
         public Vector2 isolatorPadSize = new Vector2(3f, 3f);
