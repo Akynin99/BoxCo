@@ -68,3 +68,7 @@ Press Play in `Assets/BoxCo/Scenes/Boot.unity`. Expected:
 
 Changing a parcel's tint or size in `Assets/BoxCo/Content/Parcels/` and pressing Play again must change what
 spawns, with no code touched. That is the content engine working.
+
+**Then build it and run the build.** File → Build And Run, Windows standalone. The build must look the same as
+play mode. It is worth the five minutes at the end of every milestone: play mode has access to assets a
+player build does not ship, so a scene can look perfect in the editor and render magenta once built.

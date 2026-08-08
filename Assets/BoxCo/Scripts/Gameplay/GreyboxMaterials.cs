@@ -4,16 +4,21 @@ using UnityEngine;
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// Flat lit materials created at runtime for placeholder geometry. Deliberately not asset files: the
-    /// greybox is temporary, and material assets would only invite an art pass on throwaway geometry.
+    /// Flat lit materials for placeholder geometry, all cloned from one template asset.
+    ///
+    /// The template must be a real asset, not a <c>Shader.Find</c> call. A shader only ends up in a player
+    /// build if something in the build references it, and URP's Lit shader is not in the project's Always
+    /// Included Shaders list - so a runtime lookup succeeds in the editor and returns null in a build. That
+    /// is how the entire greybox once shipped magenta while looking correct in play mode.
     /// </summary>
     internal static class GreyboxMaterials
     {
-        private const string LitShaderName = "Universal Render Pipeline/Lit";
+        private const string TemplateResourcePath = "GreyboxBase";
+        private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         private static readonly Dictionary<Color, Material> ColorCache = new Dictionary<Color, Material>();
+        private static Material _template;
         private static Material _parcelBase;
-        private static Shader _litShader;
 
         /// <summary>Opaque material of a given colour, shared between every object that asks for it.</summary>
         public static Material Shared(Color color)
@@ -23,7 +28,12 @@ namespace BoxCo.Gameplay
                 return cached;
             }
 
-            var material = new Material(LitShader) { color = color, name = $"Greybox_{ColorUtility.ToHtmlStringRGB(color)}" };
+            Material material = Clone($"Greybox_{ColorUtility.ToHtmlStringRGB(color)}");
+            if (material != null)
+            {
+                material.SetColor(BaseColorId, color);
+            }
+
             ColorCache[color] = material;
             return material;
         }
@@ -38,30 +48,42 @@ namespace BoxCo.Gameplay
             {
                 if (_parcelBase == null)
                 {
-                    _parcelBase = new Material(LitShader) { name = "Parcel_Base" };
+                    _parcelBase = Clone("Parcel_Base");
                 }
 
                 return _parcelBase;
             }
         }
 
-        private static Shader LitShader
+        private static Material Clone(string name)
+        {
+            Material template = Template;
+            if (template == null)
+            {
+                return null;
+            }
+
+            return new Material(template) { name = name };
+        }
+
+        private static Material Template
         {
             get
             {
-                if (_litShader != null)
+                if (_template != null)
                 {
-                    return _litShader;
+                    return _template;
                 }
 
-                _litShader = Shader.Find(LitShaderName);
-                if (_litShader == null)
+                _template = Resources.Load<Material>(TemplateResourcePath);
+                if (_template == null)
                 {
-                    Debug.LogError($"[BOXCO] Shader '{LitShaderName}' not found. Is the URP asset assigned?");
-                    _litShader = Shader.Find("Standard");
+                    Debug.LogError(
+                        $"[BOXCO] Missing Resources/{TemplateResourcePath}.mat. Placeholder geometry will " +
+                        "render magenta. This asset is what pulls the URP Lit shader into player builds.");
                 }
 
-                return _litShader;
+                return _template;
             }
         }
     }

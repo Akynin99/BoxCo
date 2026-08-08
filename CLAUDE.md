@@ -53,6 +53,19 @@ keep editor code out of player builds. Add asmdefs only when compile times actua
   registry index instead, which is derived from ordinally sorted ids so it never depends on inspector order.
 - Log with the `[BOXCO]` prefix.
 
+## Editor vs build
+
+Play mode is not proof. The editor has every shader, every asset and every reference loaded; a player build
+only contains what something in the build actually points at.
+
+- **Never `Shader.Find` or `Resources.Load` a shader at runtime.** Reference a material asset instead —
+  `Assets/BoxCo/Resources/GreyboxBase.mat` is what pulls URP Lit into builds. A shader lookup that works in
+  play mode and returns null in a player is the difference between a grey warehouse and a magenta one.
+- Anything reached only by name at runtime must live under `Resources/`, and there should be very little of
+  it: today just the definition registry and that one material.
+- Make an actual build at the end of every milestone. The magenta greybox survived a full M0 review because
+  nobody built it.
+
 ## Entering play mode
 
 Press Play in either scene. `GameContext` creates itself before the first scene loads, so `Depot` works on
