@@ -7,12 +7,32 @@ and the Package Manager UI, so they cannot be scripted.
 
 Install in this order. All three are free.
 
+Verified installed on 2026-08-09, Unity 6000.3.19f1:
+
 | Package | Where from | Installed version |
 |---|---|---|
-| Multiplayer Play Mode | Package Manager → Unity Registry → "Multiplayer Play Mode" | _fill in_ |
-| Steamworks.NET | https://github.com/rlabrecque/Steamworks.NET — `.unitypackage` from Releases, or Package Manager → Add package from git URL: `https://github.com/rlabrecque/Steamworks.NET.git?path=/com.rlabrecque.steamworks.net` | _fill in_ |
-| Fish-Networking | Asset Store (free) → Package Manager → My Assets → "Fish-Networking", or the `.unitypackage` from https://github.com/FirstGearGames/FishNet/releases | _fill in_ |
-| FishySteamworks | https://github.com/FirstGearGames/FishySteamworks — import after both of the above | _fill in_ |
+| Multiplayer Play Mode | Package Manager → Unity Registry → "Multiplayer Play Mode" | **2.0.2** (UPM registry) |
+| Steamworks.NET | Package Manager → Add package from git URL: `https://github.com/rlabrecque/Steamworks.NET.git?path=/com.rlabrecque.steamworks.net` | **git, commit `ba71581f1ed7349e8d0f17ddc6f135dd3bc8a6a3`** (latest release line 2025.164.x, wrapping Steamworks SDK 1.64) |
+| FishNet: Networking Evolved | Asset Store (free, publisher FirstGearGames, asset id 207815) → Package Manager → My Assets. Alternative: `.unitypackage` from https://github.com/FirstGearGames/FishNet/releases | **4.7.2**, in `Assets/FishNet` |
+| FishySteamworks | https://github.com/FirstGearGames/FishySteamworks | **4.1.1**, in `Assets/FishNet/Plugins/FishySteamworks` |
+
+Scripting define symbols the installers added for Standalone: `STEAMWORKS_NET;FISHNET;FISHNET_V4`. If these
+ever disappear the whole stack stops compiling, and the cause is never obvious — check here first.
+
+**The Steamworks.NET git URL carries no version tag.** That is acceptable only because
+`Packages/packages-lock.json` records the resolved commit hash and is committed: the exact revision is
+reproducible as long as that file survives. If the lock file is ever deleted, or someone hits "Update" in the
+Package Manager, the project silently jumps to whatever `main` is that day. To harden it, append a release tag
+to the URL (`...steamworks.net#2025.164.1`) — the tags have no `v` prefix.
+
+Two notes on FishNet:
+
+- The store page lists "2021.3.45" as the original Unity version. That is the version the package was authored
+  in, not a ceiling — the official compatibility page states Unity 6 LTS is fully supported with no known
+  issues: https://fish-networking.gitbook.io/docs/overview/readme/features/unity-compatibility
+- **Do not buy FishNet Pro** (a separate paid asset, id 287711). Pro adds client-side prediction and level of
+  detail — precisely the two things this project decided not to use. The free package covers everything in
+  the plan.
 
 **Fill in the version column with what actually got installed and commit it.** A working combination of
 FishNet, FishySteamworks and Steamworks.NET is a load-bearing fact about this project, and finding out three
