@@ -5,12 +5,43 @@ owned by the game designer). Engineering plan: `Docs/TECH_PLAN.md`. Current mile
 
 ## Ground rules
 
-- **Never commit.** Propose a commit message instead: English, prefixed (`feat:`, `fix:`, `chore:`,
-  `refactor:`, `docs:`). The user commits.
+- **Never commit.** Propose a commit message instead and let the user commit. Format below.
 - **All code comments and identifiers in English.** Conversation with the user is in Russian.
 - A comment states a constraint the code cannot show. Not what the next line does.
 - The GDD is a draft. Where it is silent, do not invent a rule — flag it and pick a documented placeholder.
   Open questions live in `Docs/TECH_PLAN.md` under "GDD ambiguities".
+
+## Commits
+
+`type(scope): what changed`, in English, lower case after the colon, imperative or plain descriptive.
+
+Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `perf`, `test`. `chore` and `docs` may drop the scope;
+everything else should carry one.
+
+**A scope is a system, not a folder.** Folders get renamed, systems outlive them. If no single scope fits, the
+commit is doing two things — split it. That check is the main reason the scope is here at all, since a solo
+project has no reviewer to catch a commit that quietly bundles two fixes.
+
+| Scope | Covers |
+|---|---|
+| `data` | definitions, registry, configs, balance |
+| `parcel` | parcel runtime state, factory, view |
+| `carry` | interaction, carrying, throwing |
+| `slots` | slots, racks, snapping |
+| `depot` | greybox, layout, scene assembly |
+| `shift` | shift phases, waves, trucks |
+| `customers` | queue, pickup window |
+| `defects` | ticking, leaking, isolator |
+| `economy` | money, penalties, end of shift report |
+| `shop` | purchases, equipment |
+| `layout` | between-shift warehouse rebuilding (not CI builds) |
+| `save` | persistence |
+| `net` | networking, lobby, replication |
+| `ai` | employee AI |
+| `audio`, `ui`, `perf` | sound, interface, performance |
+
+Say what actually broke or changed, not the area it happened in. `fix(net): scene reload registered the
+listener twice, so purchases paid out twice` is worth writing down; `fix(net): fix bug` is not.
 
 ## Architecture rules that must not erode
 
