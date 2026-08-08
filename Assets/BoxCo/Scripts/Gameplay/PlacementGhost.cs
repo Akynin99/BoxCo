@@ -9,7 +9,7 @@ namespace BoxCo.Gameplay
     internal sealed class PlacementGhost : MonoBehaviour
     {
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-        private static readonly Color AllowedColor = new Color(0.35f, 0.85f, 0.45f, 0.32f);
+        private static readonly Color AllowedColor = new Color(0.843f, 0.949f, 0.988f, 0.32f);
         private static readonly Color BlockedColor = new Color(0.9f, 0.25f, 0.2f, 0.32f);
 
         private MeshRenderer _renderer;
