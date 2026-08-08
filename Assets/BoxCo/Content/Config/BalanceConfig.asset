@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b0c00006000000000000000000000000, type: 3}
+  m_Name: BalanceConfig
+  m_EditorClassIdentifier:
+  shiftLengthSeconds: 720
+  truckIntervalSeconds: 90
+  truckStaySeconds: 45
+  parcelsPerShiftSolo: 35
+  parcelsPerShiftFourPlayers: 110
+  defectsPerShiftMin: 1
+  defectsPerShiftMax: 2
+  payoutBySize:
+  - 8
+  - 12
+  - 16
+  - 20
+  payoutColdRoute: 30
+  penaltyWrongDestination: 25
+  penaltyBrokenFragile: 60
+  penaltyMissedDefect: 150
+  penaltyCustomerLeft: 15
+  customerPatienceSeconds: 90
+  maxActiveParcels: 150
+  parcelDimensions:
+  - {x: 0.35, y: 0.28, z: 0.35}
+  - {x: 0.5, y: 0.4, z: 0.5}
+  - {x: 0.7, y: 0.55, z: 0.6}
+  - {x: 0.95, y: 0.75, z: 0.8}

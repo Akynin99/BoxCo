@@ -1,0 +1,59 @@
+# BOXCO — working agreements
+
+Co-op depot simulator. Unity 6000.3.19f1, URP. Design source: `GDD_BOXCO_sorting_depot.md` (living draft,
+owned by the game designer). Engineering plan: `Docs/TECH_PLAN.md`. Current milestone: **M0 — foundation**.
+
+## Ground rules
+
+- **Never commit.** Propose a commit message instead: English, prefixed (`feat:`, `fix:`, `chore:`,
+  `refactor:`, `docs:`). The user commits.
+- **All code comments and identifiers in English.** Conversation with the user is in Russian.
+- A comment states a constraint the code cannot show. Not what the next line does.
+- The GDD is a draft. Where it is silent, do not invent a rule — flag it and pick a documented placeholder.
+  Open questions live in `Docs/TECH_PLAN.md` under "GDD ambiguities".
+
+## Architecture rules that must not erode
+
+1. **The host is the only writer of game state.** Clients send a request, the host validates and mutates,
+   the change replicates. Never mutate shared state on a client.
+2. **Content is data.** New parcel types, destinations, defects, prices and reveal lines are assets, never
+   code. Anything a designer should be able to add must not need a programmer.
+3. **No balance value is hardcoded.** Numbers live in `BalanceConfig`.
+4. **A carried item has no networked physics.** Kinematic and parented to the hand; free physics only while
+   falling, and that may stay local.
+5. **A conveyor is not physics.** Parcels interpolate along a spline from an entry timestamp; the host owns
+   the enter and exit events only.
+6. **Warehouse state is a serialisable set of records.** "Which parcel is in which slot" — the same records
+   feed replication, late join and the save file.
+7. No DI containers, no ECS, no event bus, no host migration, no framework built for a hypothetical future.
+   Every abstraction must earn its place by shortening the path to a networked playtest.
+
+## Layout
+
+```
+Assets/BoxCo/
+  Scripts/Core/       process wide services, scene flow
+  Scripts/Data/       ScriptableObject definitions and the registry
+  Scripts/Gameplay/   world behaviour
+  Content/            authored content assets (parcels, destinations, defects, configs)
+  Resources/          DefinitionRegistry only — loaded by name at startup
+  Scenes/             Boot (entry, future home of the network manager) and Depot (the game)
+```
+
+No assembly definitions on purpose: the project is small and a solo build, and `Editor/` folders already
+keep editor code out of player builds. Add asmdefs only when compile times actually hurt.
+
+## Conventions
+
+- Namespaces mirror folders: `BoxCo.Core`, `BoxCo.Data`, `BoxCo.Gameplay`.
+- Content definitions expose `[SerializeField] private` fields through read-only properties — they are a
+  contract. Config assets (`BalanceConfig`, `DepotGreyboxConfig`) use plain public camelCase fields — they
+  are a designer-facing blob of numbers.
+- Every content asset has a stable lowercase `id`. Ids are for saves and designers; the network sends the
+  registry index instead, which is derived from ordinally sorted ids so it never depends on inspector order.
+- Log with the `[BOXCO]` prefix.
+
+## Entering play mode
+
+Press Play in either scene. `GameContext` creates itself before the first scene loads, so `Depot` works on
+its own — no need to walk through `Boot` while iterating.

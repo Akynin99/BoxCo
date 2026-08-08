@@ -1,0 +1,141 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace BoxCo.Gameplay
+{
+    /// <summary>
+    /// Temporary offline first person controller so there is something to walk the greybox with.
+    ///
+    /// In milestone M2 the avatar becomes a networked object whose movement stays client authoritative -
+    /// the host owns the world, not player poses - so none of this code is meant to survive as is.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class PlayerController : MonoBehaviour
+    {
+        [Header("References")]
+        [SerializeField] private Transform cameraPivot;
+
+        [Header("Movement")]
+        [SerializeField] private float walkSpeed = 4f;
+        [SerializeField] private float sprintSpeed = 6.5f;
+        [SerializeField] private float jumpSpeed = 4.5f;
+        [SerializeField] private float gravity = -18f;
+
+        [Header("Look")]
+        [SerializeField] private float lookSensitivity = 0.1f;
+        [SerializeField] private float maxPitch = 85f;
+
+        private CharacterController _controller;
+        private InputAction _moveAction;
+        private InputAction _lookAction;
+        private InputAction _sprintAction;
+        private InputAction _jumpAction;
+        private float _pitch;
+        private float _verticalSpeed;
+
+        private void Awake()
+        {
+            _controller = GetComponent<CharacterController>();
+            if (_controller == null)
+            {
+                // Added from code so the scene file stays trivial while this controller is disposable.
+                _controller = gameObject.AddComponent<CharacterController>();
+                _controller.height = 1.8f;
+                _controller.radius = 0.35f;
+                _controller.center = new Vector3(0f, 0.9f, 0f);
+                _controller.slopeLimit = 45f;
+                _controller.stepOffset = 0.3f;
+            }
+
+            if (cameraPivot == null)
+            {
+                Debug.LogError("[BOXCO] Player controller has no camera pivot assigned.", this);
+            }
+        }
+
+        private void OnEnable()
+        {
+            InputActionAsset actions = InputSystem.actions;
+            if (actions == null)
+            {
+                Debug.LogError("[BOXCO] No project wide input actions asset assigned in project settings.", this);
+                enabled = false;
+                return;
+            }
+
+            _moveAction = actions.FindAction("Player/Move");
+            _lookAction = actions.FindAction("Player/Look");
+            _sprintAction = actions.FindAction("Player/Sprint");
+            _jumpAction = actions.FindAction("Player/Jump");
+            actions.FindActionMap("Player")?.Enable();
+
+            SetCursorLocked(true);
+        }
+
+        private void OnDisable()
+        {
+            SetCursorLocked(false);
+        }
+
+        private void Update()
+        {
+            // Escape releases the mouse so the editor stays usable without stopping play mode.
+            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                SetCursorLocked(Cursor.lockState != CursorLockMode.Locked);
+            }
+
+            if (Cursor.lockState == CursorLockMode.Locked)
+            {
+                ApplyLook();
+            }
+
+            ApplyMovement();
+        }
+
+        private void ApplyLook()
+        {
+            if (_lookAction == null || cameraPivot == null)
+            {
+                return;
+            }
+
+            Vector2 delta = _lookAction.ReadValue<Vector2>() * lookSensitivity;
+            transform.Rotate(Vector3.up, delta.x, Space.World);
+
+            _pitch = Mathf.Clamp(_pitch - delta.y, -maxPitch, maxPitch);
+            cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+        }
+
+        private void ApplyMovement()
+        {
+            Vector2 input = _moveAction != null ? _moveAction.ReadValue<Vector2>() : Vector2.zero;
+            bool sprinting = _sprintAction != null && _sprintAction.IsPressed();
+            float speed = sprinting ? sprintSpeed : walkSpeed;
+
+            Vector3 horizontal = (transform.right * input.x + transform.forward * input.y) * speed;
+
+            if (_controller.isGrounded)
+            {
+                // A small downward bias keeps isGrounded stable on slopes and seams between boxes.
+                _verticalSpeed = -2f;
+                if (_jumpAction != null && _jumpAction.WasPressedThisFrame())
+                {
+                    _verticalSpeed = jumpSpeed;
+                }
+            }
+            else
+            {
+                _verticalSpeed += gravity * Time.deltaTime;
+            }
+
+            _controller.Move((horizontal + Vector3.up * _verticalSpeed) * Time.deltaTime);
+        }
+
+        private static void SetCursorLocked(bool locked)
+        {
+            Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
+            Cursor.visible = !locked;
+        }
+    }
+}

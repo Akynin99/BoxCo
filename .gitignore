@@ -1,18 +1,16 @@
-# This .gitignore file should be placed at the root of your Unity project directory
-#
-# Get latest from https://github.com/github/gitignore/blob/master/Unity.gitignore
-#
+# Unity .gitignore — https://github.com/github/gitignore/blob/main/Unity.gitignore
+
 [Ll]ibrary/
 [Tt]emp/
 [Oo]bj/
 [Bb]uild/
 [Bb]uilds/
 [Ll]ogs/
+[Uu]ser[Ss]ettings/
 [Mm]emoryCaptures/
-[Uu]serSettings/
 
-# Asset meta data should only be ignored when the corresponding asset is also ignored
-!/[Aa]ssets/**/*.meta
+# Recordings can get excessive in size
+[Rr]ecordings/
 
 # Uncomment this line if you wish to ignore the asset store tools plugin
 # /[Aa]ssets/AssetStoreTools*
@@ -22,6 +20,7 @@
 
 # Visual Studio cache directory
 .vs/
+.vsconfig
 
 # Gradle cache directory
 .gradle/
@@ -54,49 +53,22 @@ sysinfo.txt
 
 # Builds
 *.apk
+*.aab
 *.unitypackage
-
+*.app
 
 # Crashlytics generated file
 crashlytics-build.properties
-  
-wempire/Saves/1/save.json
-wempire/Saves/2/save.json
-wempire/Saves/3/save.json
-wempire/Saves/4/save.json
-wempire/Saves/5/save.json
 
-/wempire/Saves/1/ 
-/wempire/Saves/2/ 
-/wempire/Saves/3/
-/wempire/Saves/4/
-/wempire/Saves/5/ 
+# Packed addressables
+/[Aa]ssets/[Aa]ddressable[Aa]ssets[Dd]ata/*/*.bin*
 
-Saves/1/ 
-Saves/2/ 
-Saves/3/ 
-Saves/4/ 
-Saves/5/ 
+# Temporary auto-generated Android Assets
+/[Aa]ssets/[Ss]treamingAssets/aa.meta
+/[Aa]ssets/[Ss]treamingAssets/aa/*
 
-wempire/Assets/SaveStorage/
+# Asset meta data should only be ignored when the corresponding asset is also ignored
+!/[Aa]ssets/**/*.meta
 
-# Never ignore DLLs in the FMOD subfolder.
-!/[Aa]ssets/Plugins/FMOD/**/lib/*
-
-# Don't ignore images and gizmos used by FMOD in the Unity Editor.
-!/[Aa]ssets/Gizmos/FMOD/*
-!/[Aa]ssets/Editor Default Resources/FMOD/*
-
-# Ignore the Cache folder since it is updated locally.
-/[Aa]ssets/Plugins/FMOD/Cache/*
-
-# Ignore bank files in the StreamingAssets folder.
-/[Aa]ssets/StreamingAssets/**/*.bank
-/[Aa]ssets/StreamingAssets/**/*.bank.meta
-
-# If the source bank files are kept outside of the StreamingAssets folder then these can be ignored.
-# Log files can be ignored.
-fmod_editor.log
-*/Saves/Presets/
-
-wempire/Assets/SaveStorage/
+# Local Steam credentials must never reach the repository
+steam_appid.txt
