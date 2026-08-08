@@ -203,7 +203,9 @@ MonoBehaviour:
   m_Name:
   m_EditorClassIdentifier:
   aimSource: {fileID: 200001}
-  reach: 2.6
+  reach: 3
+  aimRadius: 0.12
+  aimSkin: 0.25
   hitMask:
     serializedVersion: 2
     m_Bits: 4294967295

@@ -13,8 +13,18 @@ namespace BoxCo.Gameplay
     public sealed class PlayerInteractor : MonoBehaviour
     {
         [SerializeField] private Transform aimSource;
-        [SerializeField] private float reach = 2.6f;
+        [SerializeField] private float reach = 3f;
+
+        [Tooltip("Thickness of the aim probe. A hairline ray from eye height barely catches a box on the " +
+                 "floor, and the player would have to stare straight down to pick anything up.")]
+        [SerializeField] private float aimRadius = 0.12f;
+
+        [Tooltip("How far ahead of the camera the probe starts, so it never begins inside the player.")]
+        [SerializeField] private float aimSkin = 0.25f;
+
         [SerializeField] private LayerMask hitMask = ~0;
+
+        private readonly RaycastHit[] _hits = new RaycastHit[16];
 
         private InputAction _interactAction;
         private InputAction _throwAction;
@@ -84,39 +94,40 @@ namespace BoxCo.Gameplay
             Prompt = null;
             Slot ghostSlot = null;
 
-            var ray = new Ray(aimSource.position, aimSource.forward);
-            if (Physics.Raycast(ray, out RaycastHit hit, reach, hitMask, QueryTriggerInteraction.Ignore))
+            Vector3 direction = aimSource.forward;
+            Vector3 origin = aimSource.position + direction * aimSkin;
+            float distance = Mathf.Max(0f, reach - aimSkin);
+            AimPoint = origin + direction * distance;
+
+            // A thick probe rather than a hairline ray, and every hit considered rather than only the
+            // closest: sweeping a sphere at a box on the floor often clips the floor first, and the floor
+            // is not something the player can do anything with.
+            int count = Physics.SphereCastNonAlloc(
+                origin, aimRadius, direction, _hits, distance, hitMask, QueryTriggerInteraction.Ignore);
+
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < count; i++)
             {
+                RaycastHit hit = _hits[i];
+                if (hit.collider == null || hit.distance >= bestDistance || hit.collider.transform.IsChildOf(transform))
+                {
+                    continue;
+                }
+
+                if (!TryResolve(hit.collider, out IInteractable candidate, out string prompt))
+                {
+                    continue;
+                }
+
+                bestDistance = hit.distance;
+                _target = candidate;
+                Prompt = prompt;
                 AimPoint = hit.point;
-
-                var interactable = hit.collider.GetComponentInParent<IInteractable>();
-                if (interactable != null && interactable.TryGetPrompt(this, out string prompt))
-                {
-                    _target = interactable;
-                    Prompt = prompt;
-                }
-                else
-                {
-                    // The ray lands on whatever is nearest, and on a half full rack that is usually a box
-                    // already on the shelf. Fall through to the rack behind it, or carrying a parcel up to
-                    // a rack that is not quite empty would offer no way to put it down.
-                    var behind = hit.collider.GetComponentInParent<SlotGroup>();
-                    if (behind != null && !ReferenceEquals(behind, interactable)
-                        && behind.TryGetPrompt(this, out string behindPrompt))
-                    {
-                        _target = behind;
-                        Prompt = behindPrompt;
-                    }
-                }
-
-                if (_target is SlotGroup group && Carrier.IsCarrying)
-                {
-                    group.TryGetBestSlot(Carrier.Carried, AimPoint, out ghostSlot);
-                }
             }
-            else
+
+            if (_target is SlotGroup group && Carrier.IsCarrying)
             {
-                AimPoint = ray.origin;
+                group.TryGetBestSlot(Carrier.Carried, AimPoint, out ghostSlot);
             }
 
             // Carrying something and aiming at nothing useful still has an answer: put it down.
@@ -133,6 +144,33 @@ namespace BoxCo.Gameplay
             {
                 _ghost.Hide();
             }
+        }
+
+        /// <summary>
+        /// Works out what a collider means to the player right now: the interactable it belongs to, or the
+        /// rack behind it when the collider itself has nothing to offer.
+        /// </summary>
+        private bool TryResolve(Collider collider, out IInteractable target, out string prompt)
+        {
+            target = collider.GetComponentInParent<IInteractable>();
+            if (target != null && target.TryGetPrompt(this, out prompt))
+            {
+                return true;
+            }
+
+            // On a half full rack the nearest thing is usually a box already on the shelf. Fall through to
+            // the rack behind it, or walking a parcel up to a rack that is not quite empty would offer no
+            // way to put it down.
+            var behind = collider.GetComponentInParent<SlotGroup>();
+            if (behind != null && !ReferenceEquals(behind, target) && behind.TryGetPrompt(this, out prompt))
+            {
+                target = behind;
+                return true;
+            }
+
+            target = null;
+            prompt = null;
+            return false;
         }
 
         private void Activate()

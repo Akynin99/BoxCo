@@ -14,7 +14,12 @@ namespace BoxCo.Gameplay
         {
             GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = "[PlacementGhost]";
-            Destroy(go.GetComponent<Collider>());
+
+            // Destroy only takes effect at the end of the frame, and for that one frame a stray collider
+            // sitting at the world origin would block the player's aim probe.
+            Collider collider = go.GetComponent<Collider>();
+            collider.enabled = false;
+            Destroy(collider);
 
             var ghost = go.AddComponent<PlacementGhost>();
             ghost._renderer = go.GetComponent<MeshRenderer>();
