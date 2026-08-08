@@ -25,8 +25,6 @@ namespace BoxCo.Gameplay
             root.SetParent(parent, false);
             root.localPosition = position;
 
-            var group = root.gameObject.AddComponent<SlotGroup>();
-
             int shelves = Mathf.Max(1, config.rackShelfCount);
             int perShelf = Mathf.Max(1, config.rackSlotsPerShelf);
             float width = perShelf * config.rackSlotSpacing;
@@ -64,7 +62,9 @@ namespace BoxCo.Gameplay
                 }
             }
 
-            return group;
+            // Added last on purpose: AddComponent runs Awake immediately, and SlotGroup collects its slots
+            // there. Attaching it before the slots exist leaves the rack permanently reporting no free slot.
+            return root.gameObject.AddComponent<SlotGroup>();
         }
 
         private static void CreatePanel(Transform parent, string name, Vector3 center, Vector3 size, Color color)

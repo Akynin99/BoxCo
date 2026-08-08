@@ -5,7 +5,8 @@ owned by the game designer). Engineering plan: `Docs/TECH_PLAN.md`. Current mile
 
 ## Ground rules
 
-- **Never commit.** Propose a commit message instead and let the user commit. Format below.
+- **Never commit.** Propose the commit message itself — just the one-line message, not a `git commit`
+  command to run. The user commits. Format below.
 - **All code comments and identifiers in English.** Conversation with the user is in Russian.
 - A comment states a constraint the code cannot show. Not what the next line does.
 - The GDD is a draft. Where it is silent, do not invent a rule — flag it and pick a documented placeholder.
@@ -83,6 +84,10 @@ keep editor code out of player builds. Add asmdefs only when compile times actua
 - Every content asset has a stable lowercase `id`. Ids are for saves and designers; the network sends the
   registry index instead, which is derived from ordinally sorted ids so it never depends on inspector order.
 - Log with the `[BOXCO]` prefix.
+- **`AddComponent` runs `Awake` immediately.** When assembling an object from code, attach a component that
+  reads its own siblings or children only after those exist. This has already caused two silent bugs: a
+  parcel that found no rigidbody, and racks that reported no free slot forever because the slot group
+  collected its slots before any were built.
 
 ## Editor vs build
 
