@@ -24,7 +24,8 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            Transform greybox = DepotGreyboxBuilder.Build(registry.Greybox, registry.Destinations, transform);
+            Transform greybox = DepotGreyboxBuilder.Build(
+                registry.Greybox, registry.Balance, registry.Destinations, transform);
             SpawnSampleParcels(registry, greybox);
         }
 

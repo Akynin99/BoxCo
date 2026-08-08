@@ -18,6 +18,7 @@ namespace BoxCo.Gameplay
 
         public static Transform Build(
             DepotGreyboxConfig config,
+            BalanceConfig balance,
             IReadOnlyList<DestinationDefinition> destinations,
             Transform parent)
         {
@@ -39,7 +40,7 @@ namespace BoxCo.Gameplay
             BuildSolidWalls(root, config, width, depth, thickness, height);
             BuildWestWallWithDockGate(root, config, width, depth, thickness, height);
             BuildNorthWallWithWindow(root, config, width, depth, thickness, height);
-            BuildStationPads(root, config, width, depth, destinations);
+            BuildStationPads(root, config, balance, width, depth, destinations);
 
             return root;
         }
@@ -162,6 +163,7 @@ namespace BoxCo.Gameplay
         private static void BuildStationPads(
             Transform root,
             DepotGreyboxConfig config,
+            BalanceConfig balance,
             float width,
             float depth,
             IReadOnlyList<DestinationDefinition> destinations)
@@ -211,7 +213,7 @@ namespace BoxCo.Gameplay
                     config.zonePadSize,
                     destination.SignColor);
 
-                RackBuilder.Build(config, destination, center, root);
+                RackBuilder.Build(config, balance, destination, center, root);
             }
         }
 

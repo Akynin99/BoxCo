@@ -39,8 +39,10 @@ namespace BoxCo.Data
         public float rackShelfSpacing = 0.9f;
         public float rackDepth = 0.85f;
         public float rackShelfThickness = 0.08f;
+        public float rackSignHeight = 0.16f;
 
-        [Tooltip("Shelves refuse anything larger. XL cargo is meant to have nowhere to go yet.")]
+        [Tooltip("Upper bound on what shelves accept. Actual headroom can lower it further, never raise it. " +
+                 "XL cargo is meant to have nowhere to go yet.")]
         public ParcelSize rackMaxParcelSize = ParcelSize.Large;
 
         public Color rackColor = new Color(0.44f, 0.43f, 0.4f);
