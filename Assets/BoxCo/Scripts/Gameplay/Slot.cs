@@ -19,6 +19,10 @@ namespace BoxCo.Gameplay
         [Tooltip("Largest parcel this slot accepts. Shelves refuse XL by design.")]
         [SerializeField] private ParcelSize maxSize = ParcelSize.Large;
 
+        // Shared scratch buffer: the overlap test is called for a handful of slots per frame, always from
+        // the main thread, and never keeps the results past the end of the call.
+        private static readonly Collider[] OverlapBuffer = new Collider[16];
+
         public Parcel Occupant { get; private set; }
         public bool IsFree => Occupant == null;
         public ParcelSize MaxSize => maxSize;
@@ -30,11 +34,69 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// Size classes are declared smallest first, so an ordinary comparison is the fit test.
+        /// The bookkeeping test: nothing is registered here and the parcel is small enough. Size classes
+        /// are declared smallest first, so an ordinary comparison is the fit test.
         /// </summary>
-        public bool Accepts(Parcel parcel)
+        public bool FitsSize(Parcel parcel)
         {
             return IsFree && parcel != null && parcel.Definition != null && parcel.Definition.Size <= maxSize;
+        }
+
+        /// <summary>
+        /// The physical test: is anything actually standing in this space right now.
+        ///
+        /// A slot can be free on paper and occupied in fact - a thrown parcel that happened to land on the
+        /// shelf is loose, not parked, so nothing has registered it. Snapping a second parcel into the same
+        /// space would spawn a kinematic box inside a dynamic one, and PhysX resolves that by flinging one
+        /// of them across the depot.
+        ///
+        /// Only parcels and other players count. Shelves, walls and floors are always overlapping something
+        /// here and are not in the way of anything.
+        /// </summary>
+        public bool IsBlocked(Parcel parcel)
+        {
+            if (parcel == null)
+            {
+                return false;
+            }
+
+            // The carrier is standing right at the shelf, so their own body overlaps the lower slots and
+            // must not veto their own placement. Anyone else leaning into the rack does.
+            CharacterController carrierBody = parcel.GetComponentInParent<CharacterController>();
+
+            // Slightly inset, so a neighbouring parcel that merely touches this space is not counted.
+            Vector3 halfExtents = parcel.Dimensions * 0.5f * 0.95f;
+            int count = Physics.OverlapBoxNonAlloc(
+                GetWorldRestPosition(parcel), halfExtents, OverlapBuffer, transform.rotation,
+                ~0, QueryTriggerInteraction.Ignore);
+
+            for (int i = 0; i < count; i++)
+            {
+                Collider other = OverlapBuffer[i];
+                if (other == null)
+                {
+                    continue;
+                }
+
+                // The carried parcel has its collider disabled, so it can never be found here itself.
+                if (other.GetComponentInParent<Parcel>() != null)
+                {
+                    return true;
+                }
+
+                if (other is CharacterController body && body != carrierBody)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Everything that must be true before a parcel may be snapped in here.</summary>
+        public bool Accepts(Parcel parcel)
+        {
+            return FitsSize(parcel) && !IsBlocked(parcel);
         }
 
         public Vector3 GetLocalRestPosition(Parcel parcel)

@@ -56,6 +56,25 @@ namespace BoxCo.Gameplay
             return best != null;
         }
 
+        /// <summary>A slot that would take this parcel if nothing were physically standing in it.</summary>
+        private bool HasSizeFit(Parcel parcel)
+        {
+            if (_slots == null)
+            {
+                return false;
+            }
+
+            foreach (Slot slot in _slots)
+            {
+                if (slot != null && slot.FitsSize(parcel))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {
             prompt = null;
@@ -64,9 +83,15 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            if (!TryGetBestSlot(interactor.Carrier.Carried, interactor.AimPoint, out Slot _))
+            Parcel carried = interactor.Carrier.Carried;
+            if (!TryGetBestSlot(carried, interactor.AimPoint, out Slot _))
             {
-                prompt = $"No free slot on the {displayName} for this size";
+                // Worth telling these two apart: a shelf blocked by a parcel someone threw there looks
+                // exactly like an empty shelf, and "no free slot" in front of visibly free space reads as
+                // a bug rather than as something the player can fix.
+                prompt = HasSizeFit(carried)
+                    ? $"Something is in the way on the {displayName}"
+                    : $"No free slot on the {displayName} for this size";
                 return true;
             }
 
