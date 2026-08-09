@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using BoxCo.Core;
 using BoxCo.Data;
 using FishNet.Connection;
@@ -198,19 +198,19 @@ namespace BoxCo.Gameplay
         {
             if (_queueSlot.Value != 0)
             {
-                prompt = "Waiting their turn";
+                prompt = "Ждёт своей очереди";
                 return true;
             }
 
             if (Errand == CustomerErrand.Post)
             {
-                prompt = $"Posting {PostedCount} to {PostedTown()}     [E] Refuse it";
+                prompt = $"Сдаёт {PostedCount} в {PostedTown()}     [E] Отказать";
                 return true;
             }
 
             // The only thing to press is the one that admits defeat. Collecting is settled by what lands on
             // the counter; all this can do is name what would settle it, or send them home.
-            prompt = $"Waiting for {WantedCode()}     [E] Send them away";
+            prompt = $"Ждёт {WantedCode()}     [E] Отправить домой";
             return true;
         }
 

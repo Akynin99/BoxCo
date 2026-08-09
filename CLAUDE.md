@@ -1,7 +1,7 @@
 # BOXCO — working agreements
 
 Co-op depot simulator. Unity 6000.3.19f1, URP. Design source: `GDD_BOXCO_sorting_depot.md` (living draft,
-owned by the game designer). Engineering plan: `Docs/TECH_PLAN.md`. Current milestone: **M3 — a crude but complete shift**.
+owned by the game designer). Engineering plan: `Docs/TECH_PLAN.md`. Current milestone: **M4.5 — the front end** (main menu, waiting room, UI Toolkit, the arriving truck).
 
 ## Ground rules
 
@@ -30,7 +30,7 @@ project has no reviewer to catch a commit that quietly bundles two fixes.
 | `carry` | interaction, carrying, throwing |
 | `slots` | storage surfaces, cell grids, racks, snapping, stacking |
 | `depot` | greybox, layout, scene assembly |
-| `shift` | shift phases, waves, trucks |
+| `shift` | shift phases, the truck, arrival and departure |
 | `customers` | queue, pickup window |
 | `defects` | ticking, leaking, isolator |
 | `economy` | money, penalties, end of shift report |
@@ -60,7 +60,7 @@ listener twice, so purchases paid out twice` is worth writing down; `fix(net): f
 7. **Storage is one concept, not several.** Every place a parcel can sit is a `StorageSurface` with a cell
    grid, including the top face of another parcel. Racks, the fridge, the pallet truck bed and the pickup
    counter differ by cell counts, never by code.
-7. No DI containers, no ECS, no event bus, no host migration, no framework built for a hypothetical future.
+8. No DI containers, no ECS, no event bus, no host migration, no framework built for a hypothetical future.
    Every abstraction must earn its place by shortening the path to a networked playtest.
 
 ## Layout
@@ -71,10 +71,12 @@ Assets/BoxCo/
   Scripts/Data/       ScriptableObject definitions and the registry
   Scripts/Gameplay/   world behaviour
   Scripts/Net/        session control and ownership
-  Prefabs/            networked prefabs (the player); everything else is built from data
+  Scripts/UI/         menus and hud, all UI Toolkit
+  Prefabs/            networked prefabs (player, session, customer, parcel); everything else is data
   Content/            authored content assets (parcels, destinations, defects, configs)
-  Resources/          DefinitionRegistry only — loaded by name at startup
-  Scenes/             Boot (entry, future home of the network manager) and Depot (the game)
+  UI/                 UXML screens, one USS, the theme — text files, edited like code
+  Resources/          DefinitionRegistry, UiCatalog and GreyboxBase.mat — loaded by name at startup
+  Scenes/             Boot (services and the main menu) and Depot (the waiting room and the depot floor)
 ```
 
 No assembly definitions on purpose: the project is small and a solo build, and `Editor/` folders already
@@ -109,15 +111,33 @@ only contains what something in the build actually points at.
 
 ## Entering play mode
 
-Press Play in either scene. `GameContext` creates itself before the first scene loads, so `Depot` works on
-its own — no need to walk through `Boot` while iterating.
+There are two doors and both must keep working.
 
-`Depot` joins a session automatically: the first instance to run hosts, and every instance after it finds the
-port taken and joins instead. That needs no per-instance setup, which matters because Multiplayer Play Mode
-virtual players read the same scene asset as the editor — there is no such thing as a different inspector
-value for one of them. Pressing Play therefore always exercises the networked path rather than a
-single-player shortcut that would rot.
+**Press Play in `Depot`** to iterate. `GameContext` builds itself before the first scene loads, so the scene
+runs on its own, and the launcher finds no session intent and falls back to "host if you can, join if you
+cannot": the first instance hosts, every instance after it finds the port taken and joins. That needs no
+per-instance setup, which matters because Multiplayer Play Mode virtual players read the same scene asset as
+the editor — there is no such thing as a different inspector value for one of them, and none of them can
+click through a menu. **This path must never require the main menu**, or two-player testing stops working.
+
+**Press Play in `Boot`** to exercise what a player sees: main menu → create or join → waiting room → shift.
 
 To iterate on carrying offline, disable the NetworkManager object — the depot then spawns its sample parcels
 again. In a session it does not, because the shift decides what cargo exists: sample boxes would be scored as
 if a truck had brought them.
+
+## Interface
+
+All of it is UI Toolkit; `OnGUI` appears nowhere and must not come back. Layout is UXML, style is USS, and
+C# only decides what the text says.
+
+- **Every colour lives in the `:root` block at the top of `BoxCo.uss`** and nowhere else. Adding one anywhere
+  else quietly breaks the promise that the whole interface restyles from a dozen lines.
+- Interactive rules carry `:enabled` alongside `:hover` or `:active`. Unity's default theme uses
+  `.unity-button:hover:enabled`, and a weaker selector loses to it — that is how hover once turned buttons
+  near-white and swallowed their labels.
+- `PanelSettings` and `UiCatalog` are generated by `UiAssetBootstrap`, never hand-authored. If menus are
+  missing, run **BOXCO > Rebuild UI Catalog**.
+- Player-visible text is Russian (open question A31 decided the visible interface; real localisation is an
+  M11 question). Any `.cs` carrying Cyrillic **must be saved with a UTF-8 BOM**, or the compiler may read it
+  in the system codepage.

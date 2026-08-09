@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace BoxCo.Gameplay
@@ -203,7 +203,7 @@ namespace BoxCo.Gameplay
             // Carrying something and aiming at nothing useful still has an answer, so say what it is.
             if (_target == null && Carrier.IsCarrying)
             {
-                Prompt = "[Q] Put down     [hold Q] Throw";
+                Prompt = "[Q] Положить     [удержать Q] Бросить";
             }
 
             SetFocus(focus);

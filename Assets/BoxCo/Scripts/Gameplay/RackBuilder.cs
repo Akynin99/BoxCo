@@ -1,4 +1,4 @@
-using BoxCo.Data;
+﻿using BoxCo.Data;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -83,9 +83,19 @@ namespace BoxCo.Gameplay
                     new Vector3(width * 0.5f, -config.rackShelfThickness * 0.5f, depth * 0.5f),
                     new Vector3(width, config.rackShelfThickness, depth), config.rackColor);
 
+                // Rack ids grow with the number of racks, and everything that is not a rack starts above
+                // the ceiling. Sixty-two racks would silently start putting cargo in the truck.
+                int shelfId = rackIndex * ShelvesPerRackIdSpace + shelf;
+                if (shelfId >= SurfaceIds.RackIdCeiling)
+                {
+                    Debug.LogError(
+                        $"[BOXCO] Rack {rackIndex} would take shelf id {shelfId}, which belongs to "
+                        + "something else. Raise SurfaceIds.RackIdCeiling.");
+                }
+
                 var surface = anchor.gameObject.AddComponent<StorageSurface>();
-                surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, $"sector {label} rack");
-                surface.AssignShelfId(rackIndex * ShelvesPerRackIdSpace + shelf);
+                surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, $"стеллаж {label}");
+                surface.AssignShelfId(shelfId);
             }
 
             return root;

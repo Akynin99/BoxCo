@@ -24,6 +24,7 @@ namespace BoxCo.UI
         [SerializeField] private VisualTreeAsset settingsScreen;
         [SerializeField] private VisualTreeAsset helpScreen;
         [SerializeField] private VisualTreeAsset inviteScreen;
+        [SerializeField] private VisualTreeAsset hudScreen;
 
         public PanelSettings PanelSettings => panelSettings;
         public VisualTreeAsset MainMenuScreen => mainMenuScreen;
@@ -32,11 +33,12 @@ namespace BoxCo.UI
         public VisualTreeAsset SettingsScreen => settingsScreen;
         public VisualTreeAsset HelpScreen => helpScreen;
         public VisualTreeAsset InviteScreen => inviteScreen;
+        public VisualTreeAsset HudScreen => hudScreen;
 
         public bool IsComplete =>
             panelSettings != null && mainMenuScreen != null && multiplayerScreen != null
             && pauseScreen != null && settingsScreen != null && helpScreen != null
-            && inviteScreen != null;
+            && inviteScreen != null && hudScreen != null;
 
         public static UiCatalog Load() => Resources.Load<UiCatalog>("UiCatalog");
 
@@ -45,7 +47,7 @@ namespace BoxCo.UI
         public void EditorWire(
             PanelSettings panel, VisualTreeAsset mainMenu, VisualTreeAsset multiplayer,
             VisualTreeAsset pause, VisualTreeAsset settings, VisualTreeAsset help,
-            VisualTreeAsset invite)
+            VisualTreeAsset invite, VisualTreeAsset hud)
         {
             panelSettings = panel;
             mainMenuScreen = mainMenu;
@@ -54,6 +56,7 @@ namespace BoxCo.UI
             settingsScreen = settings;
             helpScreen = help;
             inviteScreen = invite;
+            hudScreen = hud;
         }
 #endif
     }

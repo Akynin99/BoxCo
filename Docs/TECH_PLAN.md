@@ -70,8 +70,10 @@ once, and that is the last load a player ever sees — from the moment a session
 physical.
 
 Players spawn in a **waiting room**: a closed room apart from the depot floor, with nothing to do in it but
-wait for friends. A physical button on its wall opens the invite panel; a second button, host-only, starts
-the shift, which today teleports the crew onto the depot floor. That teleport is a seam, not a shortcut: the
+wait for friends. A physical button on its wall opens the invite panel; a second button starts the shift,
+which today teleports the crew onto the depot floor. **Anyone may press it** - built that way on 2026-08-10,
+because this is a game with no roles and a lobby that waits for one particular person to notice a button is a
+worse problem than an impatient start. That teleport is a seam, not a shortcut: the
 room is meant to become a mail train car — windows showing movement, a tunnel hiding whatever ever needs
 streaming, walking out of the doors replacing the teleport — and none of the flow changes when it does. Late
 joiners during a shift skip the room and arrive on the floor.
@@ -249,6 +251,20 @@ Estimates are clean solo days — a dependency ordering, not a promise.
 cell grid described in §2, with stacking. That was scope added deliberately, because the fridge, the pallet
 truck and the pickup counter now cost a configuration rather than a system.
 
+**M4.5 is built (2026-08-10).** The game opens on a menu, a session is created or joined by address, the
+crew waits in a room until somebody starts the shift, the truck drives in behind a garage door cut to its own
+bed, customers walk to the window, and every pixel of interface is UI Toolkit with `OnGUI` gone from the
+project. Three things are worth keeping:
+
+- **A note between scenes, not a service.** `SessionIntent` holds host-or-join and nothing else, so the
+  launcher never learns that menus exist - and pressing Play straight into `Depot` still works, which is the
+  only way Multiplayer Play Mode can test two players.
+- **Presentation is derived, not sent.** The truck's phase and the tick it started on already replicate, and
+  that is enough for every machine to place a moving lorry, a rising door and a walking customer. A client
+  joining mid-journey lands on the same answer as everybody else.
+- **One block of colour.** Every interface colour is a variable in `BoxCo.uss`; the real palette arrives with
+  the 3D assets and will cost a dozen lines.
+
 **M4's solo half is built (2026-08-10).** All four defects exist and are findable: ticking is heard,
 stinking hangs in a haze, a live parcel twitches, a leak spouts from the lid. Isolator rooms have pens, a
 night in the right pen turns a parcel back into ordinary cargo, and anything still broken when the truck
@@ -298,7 +314,7 @@ condition that actually matters.
 | M2 | ✅ Same over the network, 2 players, races, disconnects, prediction | 5–6 | **first multiplayer interaction test — passed** |
 | M3 | Crude shift, both directions: truck unload → racks → window → take-in → truck load → dispatch → report → next day on the same racks | 7–9 | **first 2-player gameplay test** |
 | M4 | Steam invites, 4 players, audio re-test — floats until people are available; ~~defects, isolator~~ ✅ | 5–6 | is it audible, is it funny — **de-gated 2026-08-10**, blocks nothing |
-| M4.5 | Front end: main menu, waiting room, invite-by-address, UI Toolkit everywhere, the arriving truck, walking customers | 7–9 | menu → room → shift, two players, in a build |
+| M4.5 | ✅ Front end: main menu, waiting room, invite-by-address, UI Toolkit everywhere, the arriving truck, walking customers | 7–9 | menu → room → shift, two players — **in a build, still to run** |
 | M5 | 25 parcel types, conveyor, leaking, sorting audit, report v1, full 12 minutes | 6–8 | **first full shift** |
 | M6 | Shop: pallet truck, fridge + perishables | 4–5 | does new cargo really break the layout |
 | M7 | Build mode, expansion, save | 6–7 | **first progression playtest** |

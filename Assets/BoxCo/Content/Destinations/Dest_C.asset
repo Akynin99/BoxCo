@@ -14,5 +14,5 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   id: dest_c
   letter: C
-  displayName: Sector C
+  displayName: Сектор 
   signColor: {r: 0.85, g: 0.62, b: 0.24, a: 1}

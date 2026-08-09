@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using BoxCo.Core;
 using BoxCo.Data;
 using BoxCo.Net;
@@ -456,7 +456,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         private void FillTruck(BalanceConfig balance)
         {
-            int target = Mathf.Max(0, balance.parcelsPerShiftSolo);
+            int target = ManifestSize(balance);
             int loaded = 0;
 
             for (int i = _returns.Count - 1; i >= 0 && loaded < target; i--)
@@ -488,6 +488,20 @@ namespace BoxCo.Gameplay
             }
 
             Debug.Log($"[BOXCO] Truck arrived with {loaded} parcels.");
+        }
+
+        /// <summary>
+        /// How much cargo this truck brings, scaled to how many people are here to move it.
+        ///
+        /// Both ends of the range are authored; a crew of two lands a third of the way between them. Without
+        /// this the solo number is what four people get, and four people would empty it in a minute.
+        /// </summary>
+        private int ManifestSize(BalanceConfig balance)
+        {
+            int crew = Mathf.Clamp(ServerManager.Clients.Count, 1, 4);
+            float t = (crew - 1) / 3f;
+            return Mathf.Max(0, Mathf.RoundToInt(
+                Mathf.Lerp(balance.parcelsPerShiftSolo, balance.parcelsPerShiftFourPlayers, t)));
         }
 
         /// <summary>
@@ -900,7 +914,7 @@ namespace BoxCo.Gameplay
                     // Newly arrived and not theirs. Said to whoever put it there, and only once.
                     if (wanted != null && seen.Add(parcel.ObjectId))
                     {
-                        Notify(parcel.LastHandledBy, $"Not mine - I am here for {customer.WantedCode()}");
+                        Notify(parcel.LastHandledBy, $"Не моя — я за {customer.WantedCode()}");
                     }
                 }
 

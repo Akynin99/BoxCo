@@ -1,4 +1,4 @@
-using BoxCo.Data;
+﻿using BoxCo.Data;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -70,7 +70,7 @@ namespace BoxCo.Gameplay
             // Added last: the surface reads what is under it when it wakes, and an empty bed would be cached
             // as the truth for the rest of the session.
             var surface = anchor.gameObject.AddComponent<StorageSurface>();
-            surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, "truck");
+            surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, "грузовик");
             surface.AssignShelfId(SurfaceIds.TruckBed);
 
             return root;

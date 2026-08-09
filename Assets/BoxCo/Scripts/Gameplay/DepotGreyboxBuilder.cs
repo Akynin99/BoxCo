@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using BoxCo.Data;
 using UnityEngine;
 
@@ -17,8 +17,6 @@ namespace BoxCo.Gameplay
     /// </summary>
     public static class DepotGreyboxBuilder
     {
-        private const float PadThickness = 0.02f;
-
         public static Transform Build(
             DepotGreyboxConfig config,
             BalanceConfig balance,
@@ -358,7 +356,7 @@ namespace BoxCo.Gameplay
                 new Vector3(counterWidth, config.rackShelfThickness, counterDepth), config.rackColor);
 
             var surface = anchor.gameObject.AddComponent<StorageSurface>();
-            surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, "counter");
+            surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, "прилавок");
             surface.AssignShelfId(SurfaceIds.ServiceWindow + index);
         }
 
@@ -456,7 +454,7 @@ namespace BoxCo.Gameplay
 
             var surface = anchor.gameObject.AddComponent<StorageSurface>();
             surface.Configure(new Vector2Int(cellsWide, cellsDeep), Mathf.Max(1, config.isolatorPenHeadroomCells),
-                cell, defect != null ? $"{defect.DisplayName} pen" : "pen");
+                cell, defect != null ? $"поддон: {defect.DisplayName}" : "поддон");
             surface.AssignShelfId(SurfaceIds.Isolator + defectIndex);
 
             anchor.gameObject.AddComponent<Isolator>().Configure(defectIndex);

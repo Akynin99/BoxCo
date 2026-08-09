@@ -55,7 +55,7 @@ namespace BoxCo.UI
 
         private Screen _screen = Screen.Closed;
 
-        public bool IsOpen => _screen != Screen.Closed;
+        private bool IsOpen => _screen != Screen.Closed;
 
         private void Awake()
         {

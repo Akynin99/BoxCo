@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   id: defect_leaking
   behaviour: 1
-  displayName: Leaking
+  displayName: Течёт
   loopSound: {fileID: 0}
   effectPrefab: {fileID: 0}
   effectRadius: 0.3

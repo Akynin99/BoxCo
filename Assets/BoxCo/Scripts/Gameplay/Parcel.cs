@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using BoxCo.Core;
 using BoxCo.Data;
 using BoxCo.Net;
@@ -541,7 +541,7 @@ namespace BoxCo.Gameplay
             NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
             if (player == null || player.Carrier == null || !player.Carrier.CanPickUp(this))
             {
-                Refuse(sender, "Someone got there first");
+                Refuse(sender, "Кто-то успел раньше");
                 return;
             }
 
@@ -559,7 +559,7 @@ namespace BoxCo.Gameplay
 
             if (player == null || player.Carrier == null || player.Carrier.Carried != this)
             {
-                Refuse(sender, "You are not holding that");
+                Refuse(sender, "Ты это не держишь");
                 return;
             }
 
@@ -567,13 +567,13 @@ namespace BoxCo.Gameplay
             // a reason, and there would be no reason to send.
             if (surface == null)
             {
-                Refuse(sender, "That spot is gone");
+                Refuse(sender, "Этого места больше нет");
                 return;
             }
 
             if (!surface.CanPlace(this, cell, out string reason))
             {
-                Refuse(sender, reason ?? "That spot is gone");
+                Refuse(sender, reason ?? "Этого места больше нет");
                 return;
             }
 
@@ -598,7 +598,7 @@ namespace BoxCo.Gameplay
             NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
             if (player == null || player.Carrier == null || player.Carrier.Carried != this)
             {
-                Refuse(sender, "You are not holding that");
+                Refuse(sender, "Ты это не держишь");
                 return;
             }
 
@@ -876,8 +876,8 @@ namespace BoxCo.Gameplay
 
             int stacked = StackedCount;
             prompt = stacked > 0
-                ? $"[LMB] Pick up {DisplayName} and {stacked} on top"
-                : $"[LMB] Pick up {DisplayName}";
+                ? $"[ЛКМ] Взять — и {stacked} сверху"
+                : "[ЛКМ] Взять";
 
             return true;
         }

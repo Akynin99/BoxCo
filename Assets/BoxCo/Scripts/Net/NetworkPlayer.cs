@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using BoxCo.Core;
 using BoxCo.Data;
 using BoxCo.Gameplay;
@@ -49,7 +49,8 @@ namespace BoxCo.Net
         /// the host has until there is a lobby or a Steam identity to ask, and it changes between sessions,
         /// so nothing may ever store it.
         /// </summary>
-        public static string NameFor(int clientId) => clientId < 0 ? "Nobody" : $"Player {clientId + 1}";
+        public static string NameFor(int clientId) =>
+            clientId < 0 ? "Ничья" : $"Игрок {clientId + 1}";
 
         /// <summary>Host side: says something to this one player and nobody else.</summary>
         public void Notice(string message)

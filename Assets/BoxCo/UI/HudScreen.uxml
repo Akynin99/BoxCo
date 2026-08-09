@@ -1,0 +1,34 @@
+﻿<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="hud-root" class="hud-root">
+        <ui:VisualElement name="crosshair" class="crosshair" />
+        <ui:Label name="shift-banner" class="shift-banner" />
+        <ui:VisualElement class="hud-corner">
+            <ui:Label name="fps" class="hud-chip" />
+            <ui:Label class="hud-chip" text="F1 — обучение" />
+        </ui:VisualElement>
+        <ui:Label name="prompt" class="hud-prompt" />
+        <ui:Label name="notice" class="hud-notice" />
+        <ui:VisualElement name="address-card" class="address-card">
+            <ui:VisualElement class="address-row">
+                <ui:VisualElement name="sector-chip" class="sector-chip">
+                    <ui:Label name="sector-letter" class="sector-letter" />
+                </ui:VisualElement>
+                <ui:VisualElement class="address-text">
+                    <ui:Label name="parcel-title" class="address-title" />
+                    <ui:Label name="parcel-destination" class="address-line" />
+                    <ui:Label name="parcel-status" class="address-line" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label name="defect-line" class="defect-line" />
+        </ui:VisualElement>
+        <ui:VisualElement name="report-panel" class="report-panel">
+            <ui:VisualElement class="menu-panel menu-panel--wide">
+                <ui:Label name="report-title" class="menu-title" />
+                <ui:VisualElement name="report-lines" />
+                <ui:Label name="report-blame-title" class="settings-heading" />
+                <ui:VisualElement name="report-blame" />
+                <ui:Label class="menu-note" text="Отправленное не в тот город вернётся следующим грузовиком." />
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

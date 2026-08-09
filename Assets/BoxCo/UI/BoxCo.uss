@@ -29,6 +29,22 @@
     --boxco-text-dim: rgba(237, 238, 240, 0.78);
     --boxco-text-faint: rgba(237, 238, 240, 0.58);
     --boxco-accent: rgb(255, 199, 66);
+
+    /* Dark ink for text sitting on an accent or a sector colour. */
+    --boxco-on-accent: rgb(16, 17, 19);
+
+    /* Verdicts. The solid pair backs a whole line; the light pair is for text on the panel. */
+    --boxco-good: rgb(128, 204, 140);
+    --boxco-good-solid: rgb(38, 74, 44);
+    --boxco-warn: rgb(246, 200, 98);
+    --boxco-bad: rgb(235, 107, 92);
+    --boxco-bad-solid: rgba(96, 30, 26, 0.9);
+
+    /* Scrims behind the hud, which floats over the game rather than over a panel. */
+    --boxco-hud-scrim: rgba(9, 10, 12, 0.55);
+    --boxco-hud-chip: rgba(9, 10, 12, 0.42);
+    --boxco-hud-card: rgba(9, 10, 12, 0.72);
+    --boxco-crosshair: rgba(237, 238, 240, 0.65);
 }
 
 /* --------------------------------------------------------------------- shell */
@@ -290,4 +306,199 @@
 .help-footer {
     margin-top: 12px;
     color: var(--boxco-text-dim);
+}
+
+/* ============================================================ heads up display
+
+   Nothing here is picked by the mouse: the hud sits over a first person game whose
+   cursor is locked, and an element that swallowed a click would swallow a parcel. The
+   root turns picking off and nothing below it turns it back on. */
+
+.hud-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.crosshair {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4px;
+    height: 4px;
+    margin-left: -2px;
+    margin-top: -2px;
+    background-color: var(--boxco-crosshair);
+}
+
+.shift-banner {
+    position: absolute;
+    top: 12px;
+    left: 0;
+    right: 0;
+    -unity-text-align: middle-center;
+    font-size: 18px;
+    color: var(--boxco-text);
+    background-color: var(--boxco-hud-scrim);
+    padding: 6px 0;
+}
+
+.hud-corner {
+    position: absolute;
+    top: 12px;
+    right: 20px;
+    width: 150px;
+}
+
+.hud-chip {
+    -unity-text-align: middle-center;
+    font-size: 14px;
+    color: var(--boxco-text-dim);
+    background-color: var(--boxco-hud-chip);
+    padding: 4px 0;
+    margin-bottom: 6px;
+    border-radius: 4px;
+}
+
+.hud-chip--warn {
+    color: var(--boxco-warn);
+}
+
+.hud-chip--bad {
+    color: var(--boxco-bad);
+}
+
+.hud-prompt {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 55%;
+    -unity-text-align: middle-center;
+    font-size: 16px;
+    color: var(--boxco-text);
+    background-color: var(--boxco-hud-scrim);
+    padding: 5px 0;
+}
+
+.hud-notice {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 62%;
+    -unity-text-align: middle-center;
+    font-size: 16px;
+    color: var(--boxco-text);
+    background-color: var(--boxco-bad-solid);
+    padding: 5px 0;
+}
+
+/* ------------------------------------------------------------- address card */
+
+.address-card {
+    position: absolute;
+    left: 24px;
+    bottom: 24px;
+    width: 380px;
+    background-color: var(--boxco-hud-card);
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.address-row {
+    flex-direction: row;
+}
+
+.sector-chip {
+    width: 52px;
+    height: 52px;
+    border-radius: 5px;
+    align-items: center;
+    justify-content: center;
+}
+
+.sector-letter {
+    font-size: 26px;
+    -unity-font-style: bold;
+    color: var(--boxco-on-accent);
+}
+
+.address-text {
+    flex-grow: 1;
+    margin-left: 12px;
+}
+
+.address-title {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: var(--boxco-text);
+}
+
+.address-line {
+    font-size: 14px;
+    color: var(--boxco-text-dim);
+}
+
+.defect-line {
+    margin-top: 8px;
+    padding: 4px 8px;
+    font-size: 14px;
+    border-radius: 4px;
+    color: var(--boxco-text);
+    background-color: var(--boxco-bad-solid);
+}
+
+.defect-line--contained {
+    background-color: var(--boxco-good-solid);
+}
+
+/* ----------------------------------------------------------------- report
+
+   A panel rather than a full screen overlay: the day is over but the crew still has to
+   walk to the button, and darkening the whole depot to read a receipt makes that walk
+   harder for no reason. */
+
+.report-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.report-row {
+    flex-direction: row;
+    justify-content: space-between;
+    margin-bottom: 3px;
+}
+
+.report-name {
+    font-size: 15px;
+    color: var(--boxco-text);
+}
+
+.report-value {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: var(--boxco-text);
+    min-width: 150px;
+    -unity-text-align: middle-right;
+}
+
+.report-value--good {
+    color: var(--boxco-good);
+}
+
+.report-value--bad {
+    color: var(--boxco-bad);
+}
+
+.report-total {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top-width: 1px;
+    border-top-color: var(--boxco-panel-border);
 }

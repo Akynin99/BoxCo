@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   id: defect_stinking
   behaviour: 3
-  displayName: Stinking
+  displayName: Воняет
   loopSound: {fileID: 0}
   effectPrefab: {fileID: 0}
   effectRadius: 0.45

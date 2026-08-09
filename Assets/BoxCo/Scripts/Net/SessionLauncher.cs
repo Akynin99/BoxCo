@@ -32,7 +32,6 @@ namespace BoxCo.Net
         [SerializeField] private bool autoStartSession = true;
 
         [SerializeField] private string joinAddress = "localhost";
-        [SerializeField] private bool showPanel = true;
 
         private bool _awaitingHostStart;
 

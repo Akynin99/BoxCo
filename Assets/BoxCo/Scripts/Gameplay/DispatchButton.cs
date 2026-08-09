@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
@@ -24,23 +24,23 @@ namespace BoxCo.Gameplay
             switch (session.Phase)
             {
                 case ShiftPhase.TruckArriving:
-                    prompt = "The truck is pulling in";
+                    prompt = "Грузовик заезжает";
                     return true;
 
                 case ShiftPhase.Unloading:
-                    prompt = "The truck is still loaded";
+                    prompt = "Грузовик ещё не разгружен";
                     return true;
 
                 case ShiftPhase.TruckLeaving:
-                    prompt = "The truck is pulling away";
+                    prompt = "Грузовик уезжает";
                     return true;
 
                 case ShiftPhase.Loading:
-                    prompt = $"[LMB] Send the truck to {session.RouteLabel()}";
+                    prompt = $"[ЛКМ] Отправить в {session.RouteLabel()}";
                     return true;
 
                 case ShiftPhase.Report:
-                    prompt = $"[LMB] Start shift {session.ShiftNumber + 1}";
+                    prompt = $"[ЛКМ] Начать смену {session.ShiftNumber + 1}";
                     return true;
 
                 default:

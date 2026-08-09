@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
@@ -104,26 +104,26 @@ namespace BoxCo.Gameplay
             // heard about the phase yet will happily predict a placement onto it.
             if (!enabled)
             {
-                reason = $"The {displayName} is closed";
+                reason = $"{displayName} закрыт";
                 return false;
             }
 
             if (Owner != null && !Owner.IsUpright)
             {
-                reason = "That parcel is tipped over";
+                reason = "Коробка завалилась";
                 return false;
             }
 
             if (Owner != null && Owner.IsUnsettled)
             {
-                reason = "That parcel is still moving";
+                reason = "Коробка ещё движется";
                 return false;
             }
 
             Vector2Int footprint = parcel.FootprintXZ;
             if (footprint.x > cells.x || footprint.y > cells.y)
             {
-                reason = $"Too large for the {displayName}";
+                reason = $"Не влезает: {displayName}";
                 return false;
             }
 
@@ -131,19 +131,19 @@ namespace BoxCo.Gameplay
             // equal by the stacking rule, so the base decides the footprint and the tower decides the height.
             if (parcel.StackHeightCells > headroomCells)
             {
-                reason = $"The stack is too tall for the {displayName}";
+                reason = $"Стопка высока: {displayName}";
                 return false;
             }
 
             if (!Grid.IsFree(origin, footprint))
             {
-                reason = "This space is taken";
+                reason = "Здесь занято";
                 return false;
             }
 
             if (IsBlocked(parcel, origin))
             {
-                reason = "Something is in the way";
+                reason = "Что-то мешает";
                 return false;
             }
 
@@ -236,7 +236,7 @@ namespace BoxCo.Gameplay
             Vector2Int origin = GetOriginCell(interactor.AimPoint, carried.FootprintXZ);
 
             prompt = CanPlace(carried, origin, out string reason)
-                ? $"[LMB] Place on the {displayName}"
+                ? $"[ЛКМ] Поставить: {displayName}"
                 : reason;
 
             return true;

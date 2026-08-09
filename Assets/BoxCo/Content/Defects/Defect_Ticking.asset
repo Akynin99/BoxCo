@@ -14,7 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   id: defect_ticking
   behaviour: 0
-  displayName: Ticking
+  displayName: Тикает
   loopSound: {fileID: 8300000, guid: 279b5d962aabc97408968afb136fc9b5, type: 3}
   effectPrefab: {fileID: 0}
   effectRadius: 0
