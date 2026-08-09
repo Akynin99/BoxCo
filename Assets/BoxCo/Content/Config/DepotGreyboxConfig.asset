@@ -17,12 +17,16 @@ MonoBehaviour:
   wallThickness: 0.3
   doorWidth: 3
   truckBaySize: {x: 12, y: 12}
-  dockGateWidth: 6
   truckBedCells: {x: 12, y: 8}
   truckBedHeadroomCells: 8
   truckBedHeight: 0.25
   truckPanelThickness: 0.12
   truckColor: {r: 0.3, g: 0.36, b: 0.44, a: 1}
+  truckStreetDistance: 14
+  dockWindowWidth: 2.4
+  dockWindowSillHeight: 1.2
+  dockWindowHeight: 1.3
+  dockWindowOffset: 3.2
   dispatchButtonHeight: 1.3
   dispatchButtonSize: {x: 0.5, y: 0.5, z: 0.12}
   dispatchButtonColor: {r: 0.72, g: 0.24, b: 0.2, a: 1}
@@ -35,6 +39,7 @@ MonoBehaviour:
   serviceCounterHeadroomCells: 4
   customerStandOffset: 1.1
   customerQueueSpacing: 1.3
+  customerApproachDistance: 6
   waitingRoomOffsetX: 40
   waitingRoomSize: {x: 12, y: 8}
   waitingButtonHeight: 1.3

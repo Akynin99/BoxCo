@@ -13,8 +13,8 @@ namespace BoxCo.Gameplay
     /// </summary>
     public static class TruckBuilder
     {
-        /// <summary>Returns the bed, which is what the shift needs a handle on.</summary>
-        public static StorageSurface Build(
+        /// <summary>Returns the truck root, whose bed is the storage surface the shift needs.</summary>
+        public static Transform Build(
             DepotGreyboxConfig config, BalanceConfig balance, Vector3 centre, Transform parent)
         {
             if (config == null || balance == null)
@@ -73,7 +73,7 @@ namespace BoxCo.Gameplay
             surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, "truck");
             surface.AssignShelfId(SurfaceIds.TruckBed);
 
-            return surface;
+            return root;
         }
 
         private static void CreateBox(Transform parent, string name, Vector3 center, Vector3 size, Color color)

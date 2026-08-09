@@ -23,8 +23,16 @@ namespace BoxCo.Gameplay
 
             switch (session.Phase)
             {
+                case ShiftPhase.TruckArriving:
+                    prompt = "The truck is pulling in";
+                    return true;
+
                 case ShiftPhase.Unloading:
                     prompt = "The truck is still loaded";
+                    return true;
+
+                case ShiftPhase.TruckLeaving:
+                    prompt = "The truck is pulling away";
                     return true;
 
                 case ShiftPhase.Loading:

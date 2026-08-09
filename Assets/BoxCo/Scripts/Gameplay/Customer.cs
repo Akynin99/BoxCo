@@ -52,6 +52,7 @@ namespace BoxCo.Gameplay
         private readonly SyncVar<int> _pickupCode = new SyncVar<int>(0);
 
         private bool _placed;
+        private Vector3 _approachFrom;
 
         // Host only. What is still in their arms, and what they have put down and not seen collected yet.
         private readonly List<int> _undropped = new List<int>();
@@ -145,6 +146,19 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
+        /// Walks towards whichever slot the queue says this customer belongs in.
+        ///
+        /// Pure presentation, run on every machine from a slot that already replicates. Nobody has to agree
+        /// about a customer's exact position mid-stride - only about where they are queueing - so the walk
+        /// costs nothing on the wire and a client that joins late simply sees them already standing there.
+        /// </summary>
+        private static Vector3 StepTowards(Vector3 current, Vector3 target, float speed)
+        {
+            var flatCurrent = new Vector3(current.x, target.y, current.z);
+            return Vector3.MoveTowards(flatCurrent, target, speed * Time.deltaTime);
+        }
+
+        /// <summary>
         /// Stands the customer where the queue says, computed from the same config the window was built from.
         /// Nothing about the position replicates - only the slot does - so a client cannot be looking at a
         /// customer standing somewhere the host does not think they are.
@@ -158,7 +172,6 @@ namespace BoxCo.Gameplay
             }
 
             Vector3 stand = DepotGreyboxBuilder.CustomerStand(registry.Greybox, _windowIndex.Value, _queueSlot.Value);
-            transform.position = stand;
             transform.rotation = Quaternion.Euler(0f, 180f, 0f);
 
             if (!_placed)
@@ -166,7 +179,15 @@ namespace BoxCo.Gameplay
                 _placed = true;
                 CustomerBodyBuilder.Build(transform, Errand);
                 gameObject.name = $"Customer_{Errand}";
+
+                // Appears out on the street and walks in, rather than blinking into the queue.
+                _approachFrom = stand + Vector3.forward * registry.Greybox.customerApproachDistance;
+                transform.position = _approachFrom;
+                return;
             }
+
+            float speed = registry.Balance != null ? registry.Balance.customerWalkSpeed : 1.6f;
+            transform.position = StepTowards(transform.position, stand, speed);
         }
 
         // -------------------------------------------------------------------------------------------------

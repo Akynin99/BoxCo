@@ -24,6 +24,12 @@ namespace BoxCo.Data
 
         public int truckRoutesMax = 2;
 
+        [Tooltip("How long the truck takes to drive in and to pull away. Pure theatre - nothing is scored " +
+                 "during either - but it is also the only moment the crew can see the day begin.")]
+        public float truckArrivalSeconds = 4f;
+
+        public float truckDepartureSeconds = 3.5f;
+
         [Header("Volume")]
         [Tooltip("Parcels in the truck with a single player. Four players get the four player number. " +
                  "Whatever does not fit on the bed is not loaded, so this is a target rather than a promise.")]
@@ -77,6 +83,10 @@ namespace BoxCo.Data
 
         [Tooltip("How many customers can be at one window at once, the one being served included.")]
         public int customerQueueMax = 4;
+
+        [Tooltip("How fast a customer walks up to the window. Presentation only - where they belong in the " +
+                 "queue replicates, the walk to it is worked out on each machine.")]
+        public float customerWalkSpeed = 1.6f;
 
         [Tooltip("Most parcels one person turns up to post. They put down what fits on the counter and hold " +
                  "the rest, so a big armful is a queue that stops moving until the counter is cleared.")]

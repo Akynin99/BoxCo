@@ -180,20 +180,81 @@ namespace BoxCo.Gameplay
 
             float halfX = size.x * 0.5f;
             float halfZ = size.y * 0.5f;
-            float gate = config.dockGateWidth * 0.5f;
 
             // The wall facing the hall is the hall's own, and it already has the doorway.
             BuildWallAlongX(root, "Wall_Bay_North", halfZ, size.x, new List<Vector2>(), config, centreX);
             BuildWallAlongX(root, "Wall_Bay_South", -halfZ, size.x, new List<Vector2>(), config, centreX);
-            BuildWallAlongZ(root, "Wall_Bay_Outer", centreX - halfX, size.y,
-                new List<Vector2> { new Vector2(-gate, gate) }, config);
 
-            // Parked against the outer wall with its open end towards the hall, so unloading is a straight
-            // walk rather than a lap around the vehicle.
-            float truckWidth = Mathf.Max(1, config.truckBedCells.x) * balance.cellSize;
-            TruckBuilder.Build(config, balance, new Vector3(centreX - halfX * 0.5f + truckWidth * 0.5f, 0f, 0f), root);
-
+            BuildDock(root, config, balance, centreX - halfX, size.y);
             BuildDispatchButton(root, config, new Vector3(centreX + 2.5f, 0f, halfZ));
+        }
+
+        /// <summary>
+        /// The outer wall of the bay: a garage doorway cut to the truck, a window beside it, and the truck
+        /// itself waiting out on the street.
+        ///
+        /// The doorway is sized from the truck rather than from a number of its own. That is what makes it
+        /// impossible to walk outside: when the door is up, the open end of the bed fills the opening
+        /// exactly, and the door only rises once the truck is nearly there. Nobody has to check anything.
+        ///
+        /// The window is the other half of the deal - the crew is allowed to watch the street, so the truck
+        /// arriving is something they see rather than something the interface announces - and it is set high
+        /// enough that a character controller cannot step through it.
+        /// </summary>
+        private static void BuildDock(
+            Transform root, DepotGreyboxConfig config, BalanceConfig balance, float wallX, float wallLength)
+        {
+            float cell = balance.cellSize;
+            float openingWidth = Mathf.Max(1, config.truckBedCells.y) * cell + config.truckPanelThickness * 2f;
+            float openingHeight = config.truckBedHeight + Mathf.Max(1, config.truckBedHeadroomCells) * cell;
+            float half = openingWidth * 0.5f;
+
+            float windowHalf = config.dockWindowWidth * 0.5f;
+            float windowTop = config.dockWindowSillHeight + config.dockWindowHeight;
+
+            // Both holes are cut full height first, then filled back in above and below - the wall builder
+            // knows about gaps, not about lintels.
+            var gaps = new List<Vector2>
+            {
+                new Vector2(-half, half),
+                new Vector2(config.dockWindowOffset - windowHalf, config.dockWindowOffset + windowHalf)
+            };
+
+            BuildWallAlongZ(root, "Wall_Bay_Outer", wallX, wallLength, gaps, config);
+
+            CreateBox(root, "Dock_Lintel",
+                new Vector3(wallX, (openingHeight + config.wallHeight) * 0.5f, 0f),
+                new Vector3(config.wallThickness, config.wallHeight - openingHeight, openingWidth),
+                config.wallColor);
+
+            CreateBox(root, "Dock_Window_Sill",
+                new Vector3(wallX, config.dockWindowSillHeight * 0.5f, config.dockWindowOffset),
+                new Vector3(config.wallThickness, config.dockWindowSillHeight, config.dockWindowWidth),
+                config.wallColor);
+
+            CreateBox(root, "Dock_Window_Lintel",
+                new Vector3(wallX, (windowTop + config.wallHeight) * 0.5f, config.dockWindowOffset),
+                new Vector3(config.wallThickness, config.wallHeight - windowTop, config.dockWindowWidth),
+                config.wallColor);
+
+            // The door hangs in the opening and slides up out of sight behind the lintel.
+            GameObject door = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            door.name = "Dock_Door";
+            door.transform.SetParent(root, false);
+            door.transform.localPosition = new Vector3(wallX, openingHeight * 0.5f, 0f);
+            door.transform.localScale =
+                new Vector3(config.wallThickness * 0.6f, openingHeight, openingWidth);
+            door.GetComponent<MeshRenderer>().sharedMaterial =
+                GreyboxMaterials.Shared(config.dispatchButtonColor * 0.7f);
+
+            // Docked so that the open end of the bed meets the wall, and waiting well back from it.
+            float truckWidth = Mathf.Max(1, config.truckBedCells.x) * cell;
+            var dock = new Vector3(wallX - truckWidth * 0.5f, 0f, 0f);
+            var street = dock + Vector3.left * config.truckStreetDistance;
+
+            Transform truck = TruckBuilder.Build(config, balance, dock, root);
+            truck.gameObject.AddComponent<TruckRig>()
+                .Configure(door.transform, dock, street, openingHeight);
         }
 
         private static void BuildDispatchButton(Transform root, DepotGreyboxConfig config, Vector3 wallPoint)

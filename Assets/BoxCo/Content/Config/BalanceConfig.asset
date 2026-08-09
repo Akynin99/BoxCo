@@ -15,6 +15,8 @@ MonoBehaviour:
   shiftLengthSeconds: 720
   truckRoutesMin: 1
   truckRoutesMax: 2
+  truckArrivalSeconds: 4
+  truckDepartureSeconds: 3.5
   parcelsPerShiftSolo: 14
   parcelsPerShiftFourPlayers: 45
   defectsPerShiftMin: 1
@@ -35,6 +37,7 @@ MonoBehaviour:
   customerPatienceSeconds: 90
   customerIntervalSeconds: 14
   customerQueueMax: 4
+  customerWalkSpeed: 1.6
   customerPostParcelsMax: 3
   maxActiveParcels: 150
   floorStackMaxCells: 6

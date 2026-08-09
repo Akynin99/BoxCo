@@ -19,8 +19,9 @@ namespace BoxCo.Data
         public float doorWidth = 3f;
 
         [Header("Truck bay (west of the hall)")]
+        [Tooltip("The garage doorway has no width of its own - it is cut to the truck that seals it, which " +
+                 "is what makes walking out to the street impossible rather than merely discouraged.")]
         public Vector2 truckBaySize = new Vector2(12f, 12f);
-        public float dockGateWidth = 6f;
 
         [Header("The truck (parked in the bay, open end facing the hall)")]
         [Tooltip("The cargo bed, in storage cells. This is the whole capacity of a day in both directions: " +
@@ -36,6 +37,17 @@ namespace BoxCo.Data
         public float truckBedHeight = 0.25f;
         public float truckPanelThickness = 0.12f;
         public Color truckColor = new Color(0.3f, 0.36f, 0.44f);
+
+        [Tooltip("How far west of its docked position the truck waits between shifts, out on the street.")]
+        public float truckStreetDistance = 14f;
+
+        [Tooltip("Window beside the garage door. High enough that nobody can step through it, which is the " +
+                 "only reason the crew is allowed to see the street at all.")]
+        public float dockWindowWidth = 2.4f;
+
+        public float dockWindowSillHeight = 1.2f;
+        public float dockWindowHeight = 1.3f;
+        public float dockWindowOffset = 3.2f;
 
         [Header("Dispatch button (on the bay wall)")]
         public float dispatchButtonHeight = 1.3f;
@@ -59,6 +71,9 @@ namespace BoxCo.Data
         public float customerStandOffset = 1.1f;
 
         public float customerQueueSpacing = 1.3f;
+
+        [Tooltip("How far beyond the back of the queue a customer appears and starts walking in from.")]
+        public float customerApproachDistance = 6f;
 
         [Header("Waiting room (off to the side, with no way through to the depot)")]
         [Tooltip("How far east of the hall the room sits. Far enough that nothing about the depot reaches " +

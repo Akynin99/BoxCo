@@ -29,6 +29,15 @@ namespace BoxCo.Gameplay
         private readonly SyncVar<int> _shiftNumber = new SyncVar<int>(0);
         private readonly SyncVar<int> _money = new SyncVar<int>(0);
         private readonly SyncVar<uint> _shiftEndTick = new SyncVar<uint>(0);
+
+        /// <summary>
+        /// When the current phase began.
+        ///
+        /// This is what lets presentation be derived rather than sent: a truck driving in for four seconds
+        /// needs no moving transform on the wire, only the moment it set off. A client that joins mid-journey
+        /// works out the same position as everybody else.
+        /// </summary>
+        private readonly SyncVar<uint> _phaseStartTick = new SyncVar<uint>(0);
         private readonly SyncVar<ShiftReport> _report = new SyncVar<ShiftReport>(default);
 
         /// <summary>Registry indices of the destinations this shift's truck is visiting.</summary>
@@ -69,6 +78,20 @@ namespace BoxCo.Gameplay
         public bool WorldPaused => _worldPaused;
 
         public ShiftPhase Phase => _phase.Value;
+
+        /// <summary>How long the current phase has been running, on any machine.</summary>
+        public float SecondsInPhase
+        {
+            get
+            {
+                uint now = TimeManager.Tick;
+                uint start = _phaseStartTick.Value;
+                return now <= start ? 0f : (float)((now - start) * TimeManager.TickDelta);
+            }
+        }
+
+        /// <summary>Tunables, for presentation that has to agree with the host about how long things take.</summary>
+        public BalanceConfig Balance => _registry != null ? _registry.Balance : null;
         public int ShiftNumber => _shiftNumber.Value;
         public int Money => _money.Value;
         public ShiftReport Report => _report.Value;
@@ -173,7 +196,7 @@ namespace BoxCo.Gameplay
 
             // The shift does not start with the session. Everyone waits in the room until somebody presses
             // the button, which is the entire point of having a room.
-            _phase.Value = ShiftPhase.Waiting;
+            SetPhase(ShiftPhase.Waiting);
         }
 
         /// <summary>
@@ -198,6 +221,7 @@ namespace BoxCo.Gameplay
             {
                 uint slept = TimeManager.Tick - _pausedAtTick;
                 _shiftEndTick.Value += slept;
+                _phaseStartTick.Value += slept;
                 _nextCustomerTick += slept;
                 foreach (Customer customer in _queue)
                 {
@@ -240,11 +264,33 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            // The two driving phases are on a timer of their own. Nothing is scored while either runs;
+            // they exist so the day visibly begins and ends somewhere other than a number changing.
+            if (_phase.Value == ShiftPhase.TruckArriving)
+            {
+                if (SecondsInPhase >= _registry.Balance.truckArrivalSeconds)
+                {
+                    StartUnloading();
+                }
+
+                return;
+            }
+
+            if (_phase.Value == ShiftPhase.TruckLeaving)
+            {
+                if (SecondsInPhase >= _registry.Balance.truckDepartureSeconds)
+                {
+                    SetPhase(ShiftPhase.Report);
+                }
+
+                return;
+            }
+
             // Emptying the truck is what opens it for loading. Putting something back in closes it again,
             // which is correct rather than a loophole: the phase describes the truck, not the players.
             if (_phase.Value == ShiftPhase.Unloading && _bed.Grid.IsEmpty)
             {
-                _phase.Value = ShiftPhase.Loading;
+                SetPhase(ShiftPhase.Loading);
                 Debug.Log($"[BOXCO] Truck empty. Loading for {RouteLabel()}.");
             }
 
@@ -262,6 +308,15 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
+        /// The only way the phase ever changes, so its start tick can never go unstamped.
+        /// </summary>
+        private void SetPhase(ShiftPhase phase)
+        {
+            _phase.Value = phase;
+            _phaseStartTick.Value = TimeManager.Tick;
+        }
+
+        /// <summary>
         /// Starts the first shift and brings the crew in from the waiting room.
         ///
         /// Anyone may press it. There is no host-only rule in a game with no roles, and a lobby where three
@@ -275,7 +330,8 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            BeginShift();
+            PrepareShift();
+            SetPhase(ShiftPhase.TruckArriving);
             ObserversMoveCrewToDepot();
         }
 
@@ -312,14 +368,21 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            BeginShift();
+            PrepareShift();
+            SetPhase(ShiftPhase.TruckArriving);
         }
 
         // -------------------------------------------------------------------------------------------------
         // Host side day.
         // -------------------------------------------------------------------------------------------------
 
-        private void BeginShift()
+        /// <summary>
+        /// Everything a shift needs before anybody can touch it, done while the truck is still driving in.
+        ///
+        /// The clock deliberately does not start here. A crew whose twelve minutes began while they watched
+        /// a lorry reverse would be right to complain, so the deadline is set when the doors open.
+        /// </summary>
+        private void PrepareShift()
         {
             if (_registry == null || _registry.Balance == null)
             {
@@ -332,9 +395,6 @@ namespace BoxCo.Gameplay
             _shiftNumber.Value += 1;
             RollRoute(balance);
 
-            uint length = (uint)Mathf.Max(1f, balance.shiftLengthSeconds / (float)TimeManager.TickDelta);
-            _shiftEndTick.Value = TimeManager.Tick + length;
-
             _events.Clear();
             _nextCustomerTick = TimeManager.Tick + Seconds(balance.customerIntervalSeconds);
 
@@ -344,9 +404,18 @@ namespace BoxCo.Gameplay
 
             ChooseDefectsForToday(balance);
             FillTruck(balance);
+            Debug.Log($"[BOXCO] Shift {_shiftNumber.Value} loaded. Truck is going to {RouteLabel()}.");
+        }
 
-            _phase.Value = ShiftPhase.Unloading;
-            Debug.Log($"[BOXCO] Shift {_shiftNumber.Value} started. Truck is going to {RouteLabel()}.");
+        /// <summary>The doors are open and the day is now being timed.</summary>
+        private void StartUnloading()
+        {
+            BalanceConfig balance = _registry.Balance;
+            uint length = (uint)Mathf.Max(1f, balance.shiftLengthSeconds / (float)TimeManager.TickDelta);
+            _shiftEndTick.Value = TimeManager.Tick + length;
+            _nextCustomerTick = TimeManager.Tick + Seconds(balance.customerIntervalSeconds);
+
+            SetPhase(ShiftPhase.Unloading);
         }
 
         private void RollRoute(BalanceConfig balance)
@@ -1056,7 +1125,9 @@ namespace BoxCo.Gameplay
             report.MoneyAfter = _money.Value;
             _report.Value = report;
 
-            _phase.Value = ShiftPhase.Report;
+            // Counted already, but the door has to come down and the lorry has to pull away before the
+            // day is over. Nothing can be reached through a closing door, so nothing is lost by the wait.
+            SetPhase(ShiftPhase.TruckLeaving);
             Debug.Log($"[BOXCO] Truck left. Shipped {report.ShippedCount}, misrouted {report.MisroutedCount}.");
         }
 

@@ -20,11 +20,22 @@ namespace BoxCo.Gameplay
         /// </summary>
         Waiting = 4,
 
+        /// <summary>
+        /// The truck is driving in, loaded, and the garage door is rising to meet it.
+        ///
+        /// Nothing is scored and nothing can be reached; this is the shift starting where the crew can see
+        /// it happen instead of a manifest appearing out of nowhere.
+        /// </summary>
+        TruckArriving = 5,
+
         /// <summary>The truck is loaded and has to be emptied.</summary>
         Unloading = 1,
 
         /// <summary>The bed is clear and takes outbound cargo until someone sends the truck away.</summary>
         Loading = 2,
+
+        /// <summary>The door is coming down and the truck is pulling away. The day is already counted.</summary>
+        TruckLeaving = 6,
 
         /// <summary>The truck has gone. The day's money is on the wall and the next shift has not begun.</summary>
         Report = 3
