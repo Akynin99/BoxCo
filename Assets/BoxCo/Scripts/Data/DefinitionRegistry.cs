@@ -25,6 +25,9 @@ namespace BoxCo.Data
         [SerializeField] private DepotGreyboxConfig greybox;
         [SerializeField] private AudioConfig audio;
 
+        [Tooltip("The one prefab every parcel in the game is spawned from. Which parcel it becomes is data.")]
+        [SerializeField] private GameObject parcelPrefab;
+
         private ParcelDefinition[] _parcelTable;
         private DestinationDefinition[] _destinationTable;
         private DefectDefinition[] _defectTable;
@@ -38,6 +41,7 @@ namespace BoxCo.Data
         public BalanceConfig Balance => balance;
         public DepotGreyboxConfig Greybox => greybox;
         public AudioConfig Audio => audio;
+        public GameObject ParcelPrefab => parcelPrefab;
 
         public IReadOnlyList<ParcelDefinition> Parcels => _parcelTable;
         public IReadOnlyList<DestinationDefinition> Destinations => _destinationTable;

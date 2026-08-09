@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using BoxCo.Core;
 using BoxCo.Data;
 using FishNet;
+using FishNet.Transporting;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -17,6 +18,8 @@ namespace BoxCo.Gameplay
         [SerializeField] private Vector3 sampleSpawnOrigin = new Vector3(-1.2f, 1.2f, 2f);
         [SerializeField] private float sampleSpawnSpacing = 1.2f;
 
+        private Transform _greybox;
+
         private void Start()
         {
             DefinitionRegistry registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
@@ -29,25 +32,65 @@ namespace BoxCo.Gameplay
             Transform greybox = DepotGreyboxBuilder.Build(
                 registry.Greybox, registry.Balance, registry.Destinations, transform);
 
-            // Parcels do not replicate yet - that is the next step of M2 - so a networked session spawns
-            // none. An empty depot reads as "not built yet"; boxes that exist for one player and not for
-            // another read as a bug, and would send us hunting one that is not there.
+            _greybox = greybox;
+
+            // Scenery every machine builds for itself: the shell above, and the room tone here.
+            var ambience = GetComponent<DepotAudioSpike>();
+            if (ambience != null && ambience.enabled)
+            {
+                ambience.BuildAmbience(registry, greybox);
+            }
+
+            // Parcels are game state, and game state has one writer. A client builds the same greybox for
+            // itself - it is deterministic scenery - but waits to be told which parcels exist.
+            //
+            // The session usually is not up yet at this point, because the launcher starts it in the same
+            // frame, so the spawn waits for the server rather than testing for it once and giving up.
+            if (InstanceFinder.IsServerStarted)
+            {
+                SpawnWorld(registry);
+            }
+            else if (InstanceFinder.NetworkManager != null)
+            {
+                InstanceFinder.ServerManager.OnServerConnectionState += OnServerConnectionState;
+            }
+        }
+
+        private void OnDestroy()
+        {
             if (InstanceFinder.NetworkManager != null)
             {
-                Debug.Log("[BOXCO] Networked session: sample parcels are skipped until parcels replicate. " +
-                          "Disable the NetworkManager object to iterate on carrying offline.");
+                InstanceFinder.ServerManager.OnServerConnectionState -= OnServerConnectionState;
+            }
+        }
+
+        private void OnServerConnectionState(ServerConnectionStateArgs args)
+        {
+            if (args.ConnectionState != LocalConnectionState.Started)
+            {
                 return;
             }
 
+            InstanceFinder.ServerManager.OnServerConnectionState -= OnServerConnectionState;
+
+            DefinitionRegistry registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
+            if (registry != null)
+            {
+                SpawnWorld(registry);
+            }
+        }
+
+        private void SpawnWorld(DefinitionRegistry registry)
+        {
             // The audio spike lays out its own parcels, so the ordinary sample row would only clutter it.
             var spike = GetComponent<DepotAudioSpike>();
             if (spike != null && spike.enabled)
             {
-                spike.Run(registry, greybox);
+                spike.SpawnParcels(registry, _greybox);
                 return;
             }
 
-            SpawnSampleParcels(registry, greybox);
+            SpawnSampleParcels(registry, _greybox);
         }
 
         private void SpawnSampleParcels(DefinitionRegistry registry, Transform parent)

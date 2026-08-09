@@ -30,7 +30,12 @@ namespace BoxCo.Gameplay
             new Vector3(9f, 1.5f, 4f)
         };
 
-        public void Run(DefinitionRegistry registry, Transform parent)
+        /// <summary>
+        /// Room tone, built on every machine. Ambience is presentation, not game state: it is deterministic
+        /// scenery that each client can make for itself, and routing it through the server would be both
+        /// pointless traffic and - as happened once - a silent client when the spawn path became server only.
+        /// </summary>
+        public void BuildAmbience(DefinitionRegistry registry, Transform parent)
         {
             AudioConfig audio = registry.Audio;
             if (audio == null)
@@ -40,7 +45,11 @@ namespace BoxCo.Gameplay
             }
 
             BuildAmbience(audio, parent);
+        }
 
+        /// <summary>The parcels themselves are game state, so only the server lays them out.</summary>
+        public void SpawnParcels(DefinitionRegistry registry, Transform parent)
+        {
             ParcelDefinition ticking = FindDefectiveParcel(registry);
             if (ticking == null)
             {
