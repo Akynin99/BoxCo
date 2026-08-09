@@ -41,6 +41,15 @@ namespace BoxCo.Gameplay
     {
         private readonly SyncVar<int> _definitionIndex = new SyncVar<int>(-1);
         private readonly SyncVar<int> _pickupCode = new SyncVar<int>(0);
+
+        /// <summary>
+        /// Which defect this particular box has, or -1 for a sound one.
+        ///
+        /// State on the instance rather than on the type, because the whole mechanic is that a defect cannot
+        /// be seen coming. A parcel type that is always broken is a label the player learns to read, and once
+        /// they can read it there is nothing left to listen for.
+        /// </summary>
+        private readonly SyncVar<int> _defectIndex = new SyncVar<int>(-1);
         private readonly SyncVar<ParcelPlacement> _placement = new SyncVar<ParcelPlacement>(ParcelPlacement.Loose);
         private readonly List<Parcel> _stackBuffer = new List<Parcel>();
 
@@ -50,6 +59,8 @@ namespace BoxCo.Gameplay
         private StorageSurface _top;
         private ParcelPlacement _appliedPlacement = ParcelPlacement.Loose;
         private bool _built;
+        private ParcelAudio _audio;
+        private DefectVisual _visual;
         private float _tiltBreakDegrees = 25f;
         private float _impactBreakImpulse = 2.5f;
         private int _floorStackMaxCells = 6;
@@ -160,6 +171,44 @@ namespace BoxCo.Gameplay
 
         /// <summary>The number half of the code, for anything that has to quote it without holding the box.</summary>
         public int PickupCodeNumber => _pickupCode.Value;
+
+        /// <summary>What is wrong with this box, or null. Never shown anywhere the player can read it.</summary>
+        public DefectDefinition ActiveDefect
+        {
+            get
+            {
+                if (_defectIndex.Value < 0)
+                {
+                    return null;
+                }
+
+                DefinitionRegistry registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
+                return registry != null ? registry.GetDefect(_defectIndex.Value) : null;
+            }
+        }
+
+        public bool IsDefective => _defectIndex.Value >= 0;
+
+        /// <summary>
+        /// Standing in the room meant for its own defect, itself or as part of a tower that is.
+        ///
+        /// Derived rather than stored: where a parcel is already replicates, and a second value saying the
+        /// same thing is a second value that can disagree with the first.
+        /// </summary>
+        public bool IsContained
+        {
+            get
+            {
+                if (!IsDefective)
+                {
+                    return true;
+                }
+
+                StorageSurface surface = StackRoot.Surface;
+                Isolator isolator = surface != null ? surface.GetComponent<Isolator>() : null;
+                return isolator != null && isolator.DefectIndex == _defectIndex.Value;
+            }
+        }
 
         /// <summary>
         /// Host only: the last player to pick this parcel up or put it down. This is the whole attribution
@@ -294,6 +343,18 @@ namespace BoxCo.Gameplay
                     SetLoose(Vector3.zero);
                     break;
             }
+
+            // Wherever it ended up, that may have been in or out of an isolator.
+            bool contained = IsContained;
+            if (_audio != null)
+            {
+                _audio.SetMuted(contained);
+            }
+
+            if (_visual != null)
+            {
+                _visual.SetHidden(contained);
+            }
         }
 
         /// <summary>
@@ -301,10 +362,11 @@ namespace BoxCo.Gameplay
         /// definition because that index is what travels: the caller has to have resolved it anyway, and a
         /// parcel that spawned without one would be a box nobody can name.
         /// </summary>
-        public void ServerInitialize(int definitionIndex, int pickupCode, DefinitionRegistry registry)
+        public void ServerInitialize(int definitionIndex, int pickupCode, int defectIndex, DefinitionRegistry registry)
         {
             _definitionIndex.Value = definitionIndex;
             _pickupCode.Value = pickupCode;
+            _defectIndex.Value = defectIndex;
             Build(definitionIndex);
         }
 
@@ -377,9 +439,14 @@ namespace BoxCo.Gameplay
             // fits under a shelf.
             RefreshHeadroom(_floorStackMaxCells);
 
-            if (definition.HasDefect)
+            DefectDefinition defect = _defectIndex.Value >= 0 ? registry.GetDefect(_defectIndex.Value) : null;
+            if (defect != null)
             {
-                gameObject.AddComponent<ParcelAudio>().Play(definition.Defect, registry.Audio);
+                _audio = gameObject.AddComponent<ParcelAudio>();
+                _audio.Play(defect, registry.Audio);
+
+                _visual = gameObject.AddComponent<DefectVisual>();
+                _visual.Play(defect, Dimensions, mesh.transform);
             }
         }
 

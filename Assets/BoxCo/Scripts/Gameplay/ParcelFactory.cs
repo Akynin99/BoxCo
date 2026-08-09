@@ -23,7 +23,8 @@ namespace BoxCo.Gameplay
             ParcelDefinition definition,
             DefinitionRegistry registry,
             Vector3 position,
-            Transform parent = null)
+            Transform parent = null,
+            int defectIndex = -1)
         {
             if (definition == null || registry == null || registry.Balance == null)
             {
@@ -63,8 +64,15 @@ namespace BoxCo.Gameplay
 
             // Set before spawning: the definition index rides along with the spawn message, so a client never
             // sees a parcel that exists but has no idea what it is.
+            // A type may be authored as always broken; a caller may break an ordinary one. The instance is
+            // what carries it either way, so the two are resolved into one number here and nowhere else.
+            if (defectIndex < 0 && definition.Defect != null)
+            {
+                defectIndex = registry.IndexOfDefect(definition.Defect);
+            }
+
             _nextPickupCode = _nextPickupCode % 99 + 1;
-            parcel.ServerInitialize(definitionIndex, _nextPickupCode, registry);
+            parcel.ServerInitialize(definitionIndex, _nextPickupCode, defectIndex, registry);
             InstanceFinder.ServerManager.Spawn(parcel.gameObject);
 
             return parcel;

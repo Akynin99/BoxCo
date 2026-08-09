@@ -63,7 +63,7 @@ namespace BoxCo.Gameplay
 
             BuildTruckBay(root, config, balance, hallHalfX);
             BuildCustomerRoom(root, config, balance, hallHalfZ);
-            BuildIsolators(root, config, defects, isolatorCentres, hallHalfZ);
+            BuildIsolators(root, config, balance, defects, isolatorCentres, hallHalfZ);
             BuildRacks(root, config, balance, destinations);
 
             return root;
@@ -244,6 +244,7 @@ namespace BoxCo.Gameplay
         private static void BuildIsolators(
             Transform root,
             DepotGreyboxConfig config,
+            BalanceConfig balance,
             IReadOnlyList<DefectDefinition> defects,
             List<float> centres,
             float hallHalfZ)
@@ -273,7 +274,50 @@ namespace BoxCo.Gameplay
                     new List<Vector2>(), config, 0f, centreZ);
                 BuildWallAlongZ(root, $"Wall_Isolator_{label}_East", centreX + halfX, size.y,
                     new List<Vector2>(), config, 0f, centreZ);
+
+                BuildIsolatorPen(root, config, balance, i, defect, new Vector3(centreX, 0f, centreZ));
             }
+        }
+
+        /// <summary>
+        /// The pen one kind of broken cargo has to end up standing on, and the sign that says which kind.
+        ///
+        /// The sign matters as much as the pen. A player can hear that something is ticking long before they
+        /// know which door to carry it through, and a room that does not say what it is for turns a hearing
+        /// test into a memory test.
+        /// </summary>
+        private static void BuildIsolatorPen(
+            Transform root, DepotGreyboxConfig config, BalanceConfig balance,
+            int defectIndex, DefectDefinition defect, Vector3 centre)
+        {
+            float cell = balance.cellSize;
+            int cellsWide = Mathf.Max(1, config.isolatorPenCells.x);
+            int cellsDeep = Mathf.Max(1, config.isolatorPenCells.y);
+            float width = cellsWide * cell;
+            float depth = cellsDeep * cell;
+
+            var anchor = new GameObject($"Pen_{defectIndex}").transform;
+            anchor.SetParent(root, false);
+            anchor.localPosition = new Vector3(
+                centre.x - width * 0.5f, config.isolatorPenHeight, centre.z - depth * 0.5f);
+            anchor.localRotation = Quaternion.identity;
+
+            CreateBox(anchor, "Board",
+                new Vector3(width * 0.5f, -config.isolatorPenHeight * 0.5f, depth * 0.5f),
+                new Vector3(width, config.isolatorPenHeight, depth), config.isolatorPenColor);
+
+            // On the far wall, facing whoever comes through the door.
+            CreateBox(root, $"Sign_Isolator_{defectIndex}",
+                new Vector3(centre.x, config.wallHeight * 0.6f, centre.z - config.isolatorRoomSize.y * 0.5f + 0.25f),
+                new Vector3(config.isolatorRoomSize.x * 0.6f, config.rackSignHeight * 3f, 0.12f),
+                defect != null ? config.isolatorFloorColor * 1.6f : config.wallColor);
+
+            var surface = anchor.gameObject.AddComponent<StorageSurface>();
+            surface.Configure(new Vector2Int(cellsWide, cellsDeep), Mathf.Max(1, config.isolatorPenHeadroomCells),
+                cell, defect != null ? $"{defect.DisplayName} pen" : "pen");
+            surface.AssignShelfId(SurfaceIds.Isolator + defectIndex);
+
+            anchor.gameObject.AddComponent<Isolator>().Configure(defectIndex);
         }
 
         private static void BuildRacks(

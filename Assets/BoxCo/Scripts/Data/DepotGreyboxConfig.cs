@@ -64,6 +64,14 @@ namespace BoxCo.Data
         public Vector2 isolatorRoomSize = new Vector2(5f, 5f);
         public float isolatorRoomGap = 1f;
 
+        [Tooltip("The pen inside each isolator, in storage cells. A defect only counts as contained while " +
+                 "the parcel is standing on it, so this is how much bad cargo one room can hold.")]
+        public Vector2Int isolatorPenCells = new Vector2Int(8, 8);
+
+        public int isolatorPenHeadroomCells = 6;
+        public float isolatorPenHeight = 0.2f;
+        public Color isolatorPenColor = new Color(0.55f, 0.5f, 0.2f);
+
         [Header("Sorting racks in the hall")]
         [Tooltip("Cargo waiting for a customer sorts into one row, cargo waiting for a truck into the other. " +
                  "Same racks, opposite directions of travel.")]

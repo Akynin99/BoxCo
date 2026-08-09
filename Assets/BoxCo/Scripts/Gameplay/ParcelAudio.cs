@@ -14,6 +14,19 @@ namespace BoxCo.Gameplay
     {
         private AudioSource _source;
 
+        /// <summary>
+        /// Silences the parcel without stopping it. A defect that has reached its isolator is contained, not
+        /// cured - take it back out and it starts again exactly where it was, which is what makes the room a
+        /// place rather than a button.
+        /// </summary>
+        public void SetMuted(bool muted)
+        {
+            if (_source != null)
+            {
+                _source.mute = muted;
+            }
+        }
+
         public void Play(DefectDefinition defect, AudioConfig config)
         {
             if (defect == null || defect.LoopSound == null || config == null)

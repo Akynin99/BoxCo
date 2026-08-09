@@ -51,6 +51,10 @@ namespace BoxCo.Gameplay
         private StorageSurface _bed;
         private DefinitionRegistry _registry;
         private uint _nextCustomerTick;
+
+        // Registry indices of the defects still waiting for a box to be loaded into. A list rather than a
+        // count, because a test shift asks for one of each kind and not merely for three of something.
+        private readonly List<int> _defectsToLoad = new List<int>();
         private bool _worldPaused;
         private uint _pausedAtTick;
 
@@ -303,6 +307,7 @@ namespace BoxCo.Gameplay
             // counter that is only reset when something happens to it reads as a total when it is not.
             _report.Value = new ShiftReport { ShiftNumber = _shiftNumber.Value, MoneyAfter = _money.Value };
 
+            ChooseDefectsForToday(balance);
             FillTruck(balance);
 
             _phase.Value = ShiftPhase.Unloading;
@@ -354,7 +359,7 @@ namespace BoxCo.Gameplay
             {
                 ParcelDefinition definition = _registry.GetParcel(_returns[i]);
                 _returns.RemoveAt(i);
-                if (definition != null && TryLoadIntoTruck(definition))
+                if (definition != null && TryLoadIntoTruck(definition, target - loaded))
                 {
                     loaded++;
                 }
@@ -370,7 +375,7 @@ namespace BoxCo.Gameplay
             while (loaded < target)
             {
                 ParcelDefinition definition = PickWeighted(inbound);
-                if (definition == null || !TryLoadIntoTruck(definition))
+                if (definition == null || !TryLoadIntoTruck(definition, target - loaded))
                 {
                     break;
                 }
@@ -381,7 +386,91 @@ namespace BoxCo.Gameplay
             Debug.Log($"[BOXCO] Truck arrived with {loaded} parcels.");
         }
 
-        private bool TryLoadIntoTruck(ParcelDefinition definition)
+        /// <summary>
+        /// Defects a player has some way of noticing - a sound, or something to look at. Authoring one with
+        /// neither keeps it out of the world until somebody gives it a signal, rather than shipping a penalty
+        /// nobody can avoid.
+        /// </summary>
+        private List<int> DetectableDefects()
+        {
+            var detectable = new List<int>();
+            IReadOnlyList<DefectDefinition> defects = _registry.Defects;
+            for (int i = 0; i < defects.Count; i++)
+            {
+                if (defects[i] != null && defects[i].IsDetectable)
+                {
+                    detectable.Add(i);
+                }
+            }
+
+            return detectable;
+        }
+
+        private int RollDefect()
+        {
+            List<int> detectable = DetectableDefects();
+            return detectable.Count == 0 ? -1 : detectable[Random.Range(0, detectable.Count)];
+        }
+
+        /// <summary>
+        /// Which defects this truck is bringing, decided before a single box is loaded.
+        ///
+        /// The first shift of a session can be made to carry one of every kind. That is a test aid and says
+        /// so: four defects in fourteen parcels is not a day anybody should have to work, but it is the only
+        /// way to see all four behaving without restarting until the dice cooperate.
+        /// </summary>
+        private void ChooseDefectsForToday(BalanceConfig balance)
+        {
+            _defectsToLoad.Clear();
+            List<int> detectable = DetectableDefects();
+            if (detectable.Count == 0)
+            {
+                return;
+            }
+
+            if (balance.firstShiftHasEveryDefect && _shiftNumber.Value == 1)
+            {
+                _defectsToLoad.AddRange(detectable);
+                Debug.Log($"[BOXCO] Test shift: the first truck carries all {detectable.Count} defects.");
+                return;
+            }
+
+            int count = Random.Range(
+                Mathf.Max(0, balance.defectsPerShiftMin), Mathf.Max(0, balance.defectsPerShiftMax) + 1);
+
+            for (int i = 0; i < count; i++)
+            {
+                _defectsToLoad.Add(detectable[Random.Range(0, detectable.Count)]);
+            }
+        }
+
+        /// <summary>
+        /// Whether the next box off the pile is the broken one.
+        ///
+        /// The chance climbs as the load runs out, so a shift that promised four defects delivers four. A
+        /// flat coin toss quietly under-delivers, and a shift that silently brought three when it said four
+        /// is the sort of thing that gets blamed on the player.
+        /// </summary>
+        private int TakeDefectFor(int remaining)
+        {
+            if (_defectsToLoad.Count == 0)
+            {
+                return -1;
+            }
+
+            float chance = (float)_defectsToLoad.Count / Mathf.Max(1, remaining);
+            if (Random.value >= chance)
+            {
+                return -1;
+            }
+
+            int index = Random.Range(0, _defectsToLoad.Count);
+            int defectIndex = _defectsToLoad[index];
+            _defectsToLoad.RemoveAt(index);
+            return defectIndex;
+        }
+
+        private bool TryLoadIntoTruck(ParcelDefinition definition, int remaining)
         {
             // The bed decides how much a day can hold. Nothing is lost by not fitting - it simply was never
             // put on this truck.
@@ -390,9 +479,17 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            Parcel parcel = ParcelFactory.Create(definition, _registry, _bed.transform.position);
+            int defectIndex = TakeDefectFor(remaining);
+            Parcel parcel = ParcelFactory.Create(definition, _registry, _bed.transform.position, null, defectIndex);
             if (parcel == null)
             {
+                // Put it back rather than losing it, or a truck that ran out of room would also quietly lose
+                // the defect it was supposed to be carrying.
+                if (defectIndex >= 0)
+                {
+                    _defectsToLoad.Add(defectIndex);
+                }
+
                 return false;
             }
 
@@ -720,8 +817,16 @@ namespace BoxCo.Gameplay
                 matched.BreakStack();
 
                 int pay = balance.GetPayout(matched.Definition.Size);
-                Log(ShiftEventKind.Delivered, matched.LastHandledBy, pay, _registry.IndexOfParcel(matched.Definition));
+                int typeIndex = _registry.IndexOfParcel(matched.Definition);
+                Log(ShiftEventKind.Delivered, matched.LastHandledBy, pay, typeIndex);
                 Earn(pay);
+
+                // Paid in full: the customer got what they came for. The report still says who handed over a
+                // parcel that was audibly wrong, which is the whole point of a report that names people.
+                if (matched.IsDefective)
+                {
+                    Log(ShiftEventKind.DeliveredDefective, matched.LastHandledBy, 0, typeIndex);
+                }
                 seen.Remove(matched.ObjectId);
                 Remove(matched);
                 Dismiss(customer);
@@ -751,7 +856,9 @@ namespace BoxCo.Gameplay
                     break;
                 }
 
-                Parcel parcel = ParcelFactory.Create(definition, _registry, counter.transform.position);
+                int defectIndex = Random.value < _registry.Balance.postedDefectChance ? RollDefect() : -1;
+                Parcel parcel = ParcelFactory.Create(
+                    definition, _registry, counter.transform.position, null, defectIndex);
                 if (parcel == null)
                 {
                     customer.Undropped.RemoveAt(0);
@@ -856,6 +963,10 @@ namespace BoxCo.Gameplay
 
         private void Dispatch()
         {
+            // Before the bed is counted, so a defect that was loaded goes off here rather than being paid for
+            // as freight. It never leaves; the day ends with it.
+            ChargeMissedDefects();
+
             _scratch.Clear();
             foreach (Parcel occupant in _bed.Grid.Occupants)
             {
@@ -914,6 +1025,41 @@ namespace BoxCo.Gameplay
             Debug.Log($"[BOXCO] Truck left. Shipped {report.ShippedCount}, misrouted {report.MisroutedCount}.");
         }
 
+        /// <summary>
+        /// What the end of the day does to everything that was still making a noise.
+        ///
+        /// A defect only counts as handled while the parcel is standing in the pen for its own kind. Anything
+        /// else - on a shelf, in the truck, in somebody's hands, in the wrong isolator - goes off when the
+        /// shift ends and takes itself with it. Cargo in a pen survives the night, which is what makes an
+        /// isolator a place to put things rather than a bin.
+        /// </summary>
+        private void ChargeMissedDefects()
+        {
+            _scratch.Clear();
+            foreach (Parcel parcel in SurfaceRegistry.AllParcels)
+            {
+                if (parcel != null && parcel.IsDefective && !parcel.IsContained)
+                {
+                    _scratch.Add(parcel);
+                }
+            }
+
+            foreach (Parcel parcel in _scratch)
+            {
+                DefectDefinition defect = parcel.ActiveDefect;
+                int penalty = defect != null ? defect.MissedPenalty : 0;
+
+                Log(ShiftEventKind.MissedDefect, parcel.LastHandledBy, -penalty,
+                    parcel.Definition != null ? _registry.IndexOfParcel(parcel.Definition) : -1);
+                Charge(penalty);
+
+                parcel.BreakStack();
+                Remove(parcel);
+            }
+
+            _scratch.Clear();
+        }
+
         // -------------------------------------------------------------------------------------------------
         // Small host side helpers. Money and the log move together on purpose: a change to the wallet that
         // nobody is named for is exactly the thing the report exists to prevent.
@@ -952,6 +1098,15 @@ namespace BoxCo.Gameplay
                 case ShiftEventKind.CustomerLeft:
                     report.CustomersLeftCount++;
                     report.CustomersLeftPenalty += -amount;
+                    break;
+
+                case ShiftEventKind.MissedDefect:
+                    report.MissedDefectCount++;
+                    report.MissedDefectPenalty += -amount;
+                    break;
+
+                case ShiftEventKind.DeliveredDefective:
+                    report.DeliveredDefectiveCount++;
                     break;
 
                 default:

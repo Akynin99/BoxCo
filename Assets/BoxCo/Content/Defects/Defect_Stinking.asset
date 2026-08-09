@@ -17,5 +17,13 @@ MonoBehaviour:
   displayName: Stinking
   loopSound: {fileID: 0}
   effectPrefab: {fileID: 0}
+  effectRadius: 0.45
+  effectRate: 14
+  effectColor: {r: 0.55, g: 0.68, b: 0.28, a: 0.26}
+  effectSpeed: 0.22
+  effectGravity: -0.05
+  shakeAmplitude: 0
+  shakeAngle: 0
+  shakeSpeed: 6
   missedPenalty: 150
   reportLine: A stinking parcel was handed to a customer

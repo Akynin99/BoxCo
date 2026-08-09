@@ -17,5 +17,13 @@ MonoBehaviour:
   displayName: Leaking
   loopSound: {fileID: 0}
   effectPrefab: {fileID: 0}
+  effectRadius: 0.3
+  effectRate: 16
+  effectColor: {r: 0.32, g: 0.52, b: 0.82, a: 0.85}
+  effectSpeed: 1.7
+  effectGravity: 0.6
+  shakeAmplitude: 0
+  shakeAngle: 0
+  shakeSpeed: 6
   missedPenalty: 150
   reportLine: A leaking parcel was handed to a customer

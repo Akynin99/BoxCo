@@ -7,7 +7,13 @@ namespace BoxCo.Gameplay
         TookIn = 1,
         Shipped = 2,
         Misrouted = 3,
-        CustomerLeft = 4
+        CustomerLeft = 4,
+
+        /// <summary>A defect that was still loose in the depot when the day ended.</summary>
+        MissedDefect = 5,
+
+        /// <summary>A parcel that was handed over while it was still making a noise. Paid, and recorded.</summary>
+        DeliveredDefective = 6
     }
 
     /// <summary>

@@ -15,5 +15,6 @@ namespace BoxCo.Gameplay
 
         public const int TruckBed = 1000;
         public const int ServiceWindow = 1100;
+        public const int Isolator = 1200;
     }
 }

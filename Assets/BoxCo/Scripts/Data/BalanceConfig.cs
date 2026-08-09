@@ -30,8 +30,20 @@ namespace BoxCo.Data
         public int parcelsPerShiftSolo = 14;
 
         public int parcelsPerShiftFourPlayers = 45;
+        [Tooltip("How many parcels in one truckload are broken. Rolled onto ordinary types at spawn: a " +
+                 "defect is a property of the box in front of you, never of a kind of box.")]
         public int defectsPerShiftMin = 1;
+
         public int defectsPerShiftMax = 2;
+
+        [Tooltip("Chance that a parcel handed in over the counter is broken. The second door for defects, " +
+                 "and the nastier one - nobody vouched for what a stranger put on the counter.")]
+        [Range(0f, 1f)]
+        public float postedDefectChance = 0.08f;
+
+        [Tooltip("Test aid: the first truck of a session carries one of every defect there is, ignoring the " +
+                 "counts above. Turn it off to play the shift as it is meant to be balanced.")]
+        public bool firstShiftHasEveryDefect = true;
 
         [Header("Payout")]
         [Tooltip("Base payout per parcel, indexed by ParcelSize. Paid when a customer collects it, and " +

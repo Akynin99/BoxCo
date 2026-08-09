@@ -31,6 +31,17 @@ namespace BoxCo.Gameplay
 
         public int MisroutePenalty;
 
+        /// <summary>Defects nobody found before the truck left.</summary>
+        public int MissedDefectCount;
+
+        public int MissedDefectPenalty;
+
+        /// <summary>
+        /// Parcels fetched back out of an isolator and handed over anyway. Paid for like any other, because
+        /// the customer got the thing they came for - but the day remembers who did it.
+        /// </summary>
+        public int DeliveredDefectiveCount;
+
         /// <summary>Customers who ran out of patience and walked off.</summary>
         public int CustomersLeftCount;
 
@@ -38,7 +49,7 @@ namespace BoxCo.Gameplay
 
         public int MoneyAfter;
 
-        public int Penalties => MisroutePenalty + CustomersLeftPenalty;
+        public int Penalties => MisroutePenalty + CustomersLeftPenalty + MissedDefectPenalty;
 
         public int Net => DeliveredPay + ShippedPay - Penalties;
     }

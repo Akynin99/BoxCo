@@ -17,5 +17,13 @@ MonoBehaviour:
   displayName: Moving
   loopSound: {fileID: 0}
   effectPrefab: {fileID: 0}
+  effectRadius: 0
+  effectRate: 14
+  effectColor: {r: 0.7, g: 0.5, b: 0.55, a: 0.28}
+  effectSpeed: 0.22
+  effectGravity: -0.02
+  shakeAmplitude: 0.018
+  shakeAngle: 3.5
+  shakeSpeed: 7
   missedPenalty: 150
   reportLine: Something got out of a parcel

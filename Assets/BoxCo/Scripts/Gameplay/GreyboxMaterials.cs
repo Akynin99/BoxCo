@@ -18,6 +18,7 @@ namespace BoxCo.Gameplay
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
         private static readonly Dictionary<Color, Material> ColorCache = new Dictionary<Color, Material>();
+        private static readonly Dictionary<Color, Material> TranslucentCache = new Dictionary<Color, Material>();
         private static Material _template;
         private static Material _parcelBase;
         private static Material _ghost;
@@ -38,6 +39,33 @@ namespace BoxCo.Gameplay
 
                 return _ghost;
             }
+        }
+
+        /// <summary>
+        /// Translucent material of a given colour, cloned from the same asset the placement ghost uses.
+        ///
+        /// Cloned from an asset rather than built from a shader lookup, for the reason in the class comment:
+        /// a material found by name at runtime is a material that is not in the player build.
+        /// </summary>
+        public static Material Translucent(Color color)
+        {
+            if (TranslucentCache.TryGetValue(color, out Material cached) && cached != null)
+            {
+                return cached;
+            }
+
+            Material template = Ghost;
+            Material material = template != null
+                ? new Material(template) { name = $"Translucent_{ColorUtility.ToHtmlStringRGBA(color)}" }
+                : null;
+
+            if (material != null)
+            {
+                material.SetColor(BaseColorId, color);
+            }
+
+            TranslucentCache[color] = material;
+            return material;
         }
 
         /// <summary>Opaque material of a given colour, shared between every object that asks for it.</summary>

@@ -143,6 +143,10 @@ namespace BoxCo.UI
         /// Where the parcel under the crosshair is going, and failing that the one in the player's hands.
         /// Carrying it is the moment the question is actually asked - the box is in the way of the view and
         /// the answer decides which rack the player walks to.
+        ///
+        /// It names the defect too, and that is deliberately a confirmation rather than a search: the card
+        /// only ever describes a parcel somebody is aiming at from arm's length or already holding. Ears find
+        /// the shelf, this says which box on it - and a silent defect still costs a walk past every shelf.
         /// </summary>
         private void DrawAddress()
         {
@@ -161,7 +165,8 @@ namespace BoxCo.UI
             }
 
             DestinationDefinition destination = definition.Destination;
-            var area = new Rect(24f, Screen.height - 132f, 360f, 108f);
+            DefectDefinition defect = parcel.ActiveDefect;
+            var area = new Rect(24f, Screen.height - 156f, 360f, 132f);
 
             GUI.color = new Color(0f, 0f, 0f, 0.72f);
             GUI.DrawTexture(area, Texture2D.whiteTexture);
@@ -183,6 +188,28 @@ namespace BoxCo.UI
             // out and the player has to match it against the box in their hands.
             GUI.Label(text,
                 $"{parcel.PickupCode}   {title}\n{(destination != null ? destination.DisplayName : "no address")}\n{Status(destination)}",
+                _addressStyle);
+
+            if (defect == null)
+            {
+                return;
+            }
+
+            // Its own line in its own colour, along the bottom. A defect outranks the address: a parcel that
+            // is ticking is not going to a sector today whatever the label says.
+            var alert = new Rect(area.x + 14f, area.yMax - 30f, area.width - 28f, 22f);
+            bool contained = parcel.IsContained;
+
+            GUI.color = contained
+                ? new Color(0.35f, 0.55f, 0.35f, 0.9f)
+                : new Color(0.65f, 0.18f, 0.15f, 0.9f);
+            GUI.DrawTexture(alert, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            GUI.Label(alert,
+                contained
+                    ? $"  {defect.DisplayName} - contained"
+                    : $"  {defect.DisplayName} - belongs in the {defect.DisplayName} pen",
                 _addressStyle);
         }
 
@@ -241,7 +268,9 @@ namespace BoxCo.UI
                 + $"Shipped out              {report.ShippedCount}      +${report.ShippedPay}\n"
                 + $"Taken in over the counter {report.TakenInCount}\n"
                 + $"Sent to the wrong town   {report.MisroutedCount}      -${report.MisroutePenalty}\n"
-                + $"Gave up waiting          {report.CustomersLeftCount}      -${report.CustomersLeftPenalty}\n\n"
+                + $"Gave up waiting          {report.CustomersLeftCount}      -${report.CustomersLeftPenalty}\n"
+                + $"Went off in the depot    {report.MissedDefectCount}      -${report.MissedDefectPenalty}\n"
+                + $"Handed over defective    {report.DeliveredDefectiveCount}\n\n"
                 + $"Day                      {(report.Net >= 0 ? "+" : "-")}${Mathf.Abs(report.Net)}\n"
                 + $"Depot                    ${report.MoneyAfter}\n\n"
                 + Blame(session)

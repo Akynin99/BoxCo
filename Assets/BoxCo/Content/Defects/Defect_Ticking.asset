@@ -17,5 +17,13 @@ MonoBehaviour:
   displayName: Ticking
   loopSound: {fileID: 8300000, guid: 279b5d962aabc97408968afb136fc9b5, type: 3}
   effectPrefab: {fileID: 0}
+  effectRadius: 0
+  effectRate: 14
+  effectColor: {r: 0.55, g: 0.7, b: 0.3, a: 0.28}
+  effectSpeed: 0.22
+  effectGravity: -0.02
+  shakeAmplitude: 0
+  shakeAngle: 0
+  shakeSpeed: 6
   missedPenalty: 150
   reportLine: A ticking parcel was handed to a customer

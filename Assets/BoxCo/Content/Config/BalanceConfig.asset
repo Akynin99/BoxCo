@@ -19,6 +19,8 @@ MonoBehaviour:
   parcelsPerShiftFourPlayers: 45
   defectsPerShiftMin: 1
   defectsPerShiftMax: 2
+  postedDefectChance: 0.08
+  firstShiftHasEveryDefect: 1
   payoutBySize:
   - 8
   - 12
