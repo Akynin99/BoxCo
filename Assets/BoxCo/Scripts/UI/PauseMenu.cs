@@ -1,4 +1,4 @@
-using BoxCo.Core;
+﻿using BoxCo.Core;
 using BoxCo.Gameplay;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,6 +15,10 @@ namespace BoxCo.UI
     /// It only stops the world when one person is playing. With a second player in the depot the menu is a
     /// window over a game that carries on without you, which is the honest behaviour and also the only one
     /// that does not let one person freeze somebody else.
+    ///
+    /// The F1 sheet lives here rather than in a component of its own, and for one reason: there can only be
+    /// one owner of Escape, of the cursor and of whether the player can move. Two scripts each reading
+    /// Escape and each switching the controller off is how a menu ends up half open.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PauseMenu : MonoBehaviour
@@ -23,7 +27,8 @@ namespace BoxCo.UI
         {
             Closed,
             Root,
-            Settings
+            Settings,
+            Help
         }
 
         private enum Tab
@@ -43,6 +48,9 @@ namespace BoxCo.UI
         private PlayerInteractor _interactor;
         private GUIStyle _titleStyle;
         private GUIStyle _labelStyle;
+        private GUIStyle _helpStyle;
+        private GUIStyle _helpHeadingStyle;
+        private GUIStyle _keyStyle;
 
         private InputActionRebindingExtensions.RebindingOperation _rebind;
         private string _rebindLabel;
@@ -73,9 +81,21 @@ namespace BoxCo.UI
 
         private void Update()
         {
-            // Read straight off the device rather than through an action: Escape is what leaves a rebind, so
-            // it must be the one key that can never itself be rebound.
-            if (Keyboard.current == null || !Keyboard.current.escapeKey.wasPressedThisFrame)
+            // Read straight off the device rather than through actions. Escape is what leaves a rebind, so it
+            // must be the one key that can never itself be rebound, and a help sheet that stops opening
+            // because somebody rebound its key is a help sheet nobody can get back.
+            if (Keyboard.current == null)
+            {
+                return;
+            }
+
+            if (Keyboard.current.f1Key.wasPressedThisFrame)
+            {
+                ToggleHelp();
+                return;
+            }
+
+            if (!Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 return;
             }
@@ -89,7 +109,7 @@ namespace BoxCo.UI
             switch (_screen)
             {
                 case Screen.Closed:
-                    Open();
+                    Open(Screen.Root, pauseWorld: true);
                     break;
 
                 case Screen.Settings:
@@ -102,14 +122,37 @@ namespace BoxCo.UI
             }
         }
 
-        private void Open()
+        /// <summary>
+        /// The sheet does not stop the world - reading what the keys do is not a reason for everyone else's
+        /// depot to freeze, and on a host playing alone it would pause a shift over a glance at the controls.
+        /// It does take the controls away, so nobody walks into a rack while reading.
+        /// </summary>
+        private void ToggleHelp()
         {
-            _screen = Screen.Root;
+            if (_screen == Screen.Help)
+            {
+                Close();
+                return;
+            }
+
+            if (_screen == Screen.Closed)
+            {
+                Open(Screen.Help, pauseWorld: false);
+            }
+        }
+
+        private void Open(Screen screen, bool pauseWorld)
+        {
+            _screen = screen;
 
             // Disabling the controller is what frees the mouse - it locks the cursor when it wakes and lets
             // it go when it sleeps, so there is one owner of the cursor rather than two disagreeing ones.
             SetPlayerEnabled(false);
-            GameSession.Instance?.SetWorldPaused(true);
+
+            if (pauseWorld)
+            {
+                GameSession.Instance?.SetWorldPaused(true);
+            }
         }
 
         private void Close()
@@ -142,10 +185,16 @@ namespace BoxCo.UI
             _titleStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold };
             _labelStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 14 };
 
-            GUI.color = new Color(0f, 0f, 0f, 0.75f);
+            GUI.color = new Color(0f, 0f, 0f, _screen == Screen.Help ? 0.72f : 0.75f);
             GUI.DrawTexture(new Rect(0f, 0f, UnityEngine.Screen.width, UnityEngine.Screen.height),
                 Texture2D.whiteTexture);
             GUI.color = Color.white;
+
+            if (_screen == Screen.Help)
+            {
+                DrawHelp();
+                return;
+            }
 
             float height = _screen == Screen.Root ? 200f : 440f;
             var panel = new Rect(
@@ -164,6 +213,168 @@ namespace BoxCo.UI
             }
 
             GUILayout.EndArea();
+        }
+
+        /// <summary>
+        /// Two halves: what the keys do on the left, what the depot expects of you on the right.
+        ///
+        /// Russian, unlike every other string in the game. That is a deliberate exception for a sheet whose
+        /// only readers right now are the two people making this - and it is also the first place the
+        /// language question (A19) will have to be answered for real, because a Russian help sheet over
+        /// English prompts is not a state anything ships in.
+        /// </summary>
+        private void DrawHelp()
+        {
+            _helpStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 15, wordWrap = true };
+            _helpHeadingStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 15,
+                fontStyle = FontStyle.Bold,
+                normal = { textColor = new Color(0.62f, 0.78f, 0.95f) }
+            };
+
+            _keyStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                fontSize = 15,
+                alignment = TextAnchor.MiddleRight,
+                fontStyle = FontStyle.Bold
+            };
+
+            float margin = 56f;
+            float columnWidth = (UnityEngine.Screen.width - margin * 3f) * 0.5f;
+            float top = 92f;
+            float height = UnityEngine.Screen.height - top - 64f;
+
+            GUI.Label(new Rect(margin, 32f, UnityEngine.Screen.width, 44f), "Как играть", _titleStyle);
+
+            GUILayout.BeginArea(new Rect(margin, top, columnWidth, height));
+            GUILayout.Label("УПРАВЛЕНИЕ", _helpHeadingStyle);
+            GUILayout.Space(6f);
+            KeyRow("Движение", MoveKeys());
+            KeyRow("Бег", KeyFor("Sprint"));
+            KeyRow("Прыжок", KeyFor("Jump"));
+            KeyRow("Взять, положить, нажать", KeyFor("Interact"));
+            KeyRow("Положить под ноги", KeyFor("Drop"));
+            KeyRow("Бросить", KeyFor("Drop") + " (удержать)");
+            KeyRow("Отказать клиенту", KeyFor("Refuse"));
+            KeyRow("Эта справка", "F1");
+            KeyRow("Меню", "Esc");
+
+            GUILayout.Space(18f);
+            GUILayout.Label("ГРУЗ", _helpHeadingStyle);
+            GUILayout.Space(6f);
+            Bullet("Коробка встаёт на другую, если она не шире.");
+            Bullet("Стопка рассыпается от броска, от удара другой коробкой, если в неё врезаться "
+                   + "или если поставить её криво.");
+            Bullet("Всё, на что можно что-то положить, — это сетка клеток: полка, кузов, прилавок, "
+                   + "поддон и крышка любой коробки.");
+            GUILayout.EndArea();
+
+            GUILayout.BeginArea(new Rect(margin * 2f + columnWidth, top, columnWidth, height));
+            GUILayout.Label("СМЕНА", _helpHeadingStyle);
+            GUILayout.Space(6f);
+            Bullet("Грузовик в западном боксе привозит посылки для этого города. Разгрузи его на южный "
+                   + "ряд стеллажей, по буквам секторов.");
+            Bullet("Погрузка открывается сама, как только кузов пуст. На отправку идёт то, что лежит "
+                   + "на северном ряду.");
+            Bullet("Красная кнопка в боксе отправляет грузовик и завершает день. Она же начинает "
+                   + "следующий — склад остаётся как был.");
+            Bullet("Маршрут дня — один-два случайных города, написан в шапке. Отправишь не туда — штраф, "
+                   + "но посылка вернётся следующим грузовиком.");
+
+            GUILayout.Space(14f);
+            GUILayout.Label("ОКНО", _helpHeadingStyle);
+            GUILayout.Space(6f);
+            Bullet("Песочный клиент называет код. Положи коробку с этим кодом на прилавок — заберёт сам. "
+                   + "Чужую не возьмёт и скажет об этом.");
+            Bullet("Синий клиент сам выкладывает одну-три посылки и уходит, когда прилавок разберут.");
+            Bullet("У каждого девяносто секунд терпения. Ушёл сам — штраф.");
+
+            GUILayout.Space(14f);
+            GUILayout.Label("БРАК", _helpHeadingStyle);
+            GUILayout.Space(6f);
+            Bullet("Тикает — слышно. Воняет — зелёное облако. Шевелится — коробка дрожит. "
+                   + "Течёт — синий фонтанчик из крышки.");
+            Bullet("Отнеси на поддон в изоляторе с нужной табличкой, к югу от зала. На поддоне замолкает, "
+                   + "снимешь — начинается снова.");
+            Bullet("Ночь в правильном изоляторе делает посылку обычной.");
+            Bullet("Осталась сломанной к отъезду грузовика — срабатывает, пропадает и дорого стоит.");
+
+            GUILayout.Space(14f);
+            GUILayout.Label("ОТЧЁТ", _helpHeadingStyle);
+            GUILayout.Space(6f);
+            Bullet("Заработок отдельно за выданное и за отправленное, каждый штраф своей строкой "
+                   + "и кто что сделал поимённо.");
+            GUILayout.EndArea();
+
+            GUI.Label(new Rect(margin, UnityEngine.Screen.height - 48f, UnityEngine.Screen.width, 30f),
+                "F1 или Esc — закрыть", _labelStyle);
+        }
+
+        private void KeyRow(string action, string key)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(action, _helpStyle);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label(key, _keyStyle, GUILayout.Width(160f));
+            GUILayout.EndHorizontal();
+        }
+
+        private void Bullet(string text)
+        {
+            GUILayout.Label("\u2022  " + text, _helpStyle);
+            GUILayout.Space(4f);
+        }
+
+        /// <summary>
+        /// Reads the keys off the bindings rather than writing them down. Every one of them can be rebound in
+        /// the settings, and a help sheet that still names the defaults is worse than none.
+        /// </summary>
+        private static string KeyFor(string actionName)
+        {
+            InputActionAsset actions = InputSystem.actions;
+            InputAction action = actions != null ? actions.FindAction($"Player/{actionName}") : null;
+            if (action == null)
+            {
+                return "?";
+            }
+
+            for (int i = 0; i < action.bindings.Count; i++)
+            {
+                InputBinding binding = action.bindings[i];
+                if (!binding.isComposite && IsKeyboardOrMouse(binding))
+                {
+                    return InputControlPath.ToHumanReadableString(
+                        binding.effectivePath, InputControlPath.HumanReadableStringOptions.OmitDevice);
+                }
+            }
+
+            return "?";
+        }
+
+        private static string MoveKeys()
+        {
+            InputActionAsset actions = InputSystem.actions;
+            InputAction move = actions != null ? actions.FindAction("Player/Move") : null;
+            if (move == null)
+            {
+                return "?";
+            }
+
+            var keys = new System.Text.StringBuilder();
+            for (int i = 0; i < move.bindings.Count; i++)
+            {
+                InputBinding binding = move.bindings[i];
+                if (binding.isComposite || !binding.isPartOfComposite || !IsKeyboardOrMouse(binding))
+                {
+                    continue;
+                }
+
+                keys.Append(InputControlPath.ToHumanReadableString(
+                    binding.effectivePath, InputControlPath.HumanReadableStringOptions.OmitDevice));
+            }
+
+            return keys.Length > 0 ? keys.ToString() : "?";
         }
 
         private void DrawRoot()
