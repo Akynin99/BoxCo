@@ -29,6 +29,18 @@ namespace BoxCo.Net
         public static NetworkPlayer Find(int clientId) =>
             Players.TryGetValue(clientId, out NetworkPlayer player) ? player : null;
 
+        /// <summary>The avatar belonging to the person at this machine, or null before one spawns.</summary>
+        public static NetworkPlayer Local { get; private set; }
+
+        /// <summary>Says something to whoever is sitting here. Refusals from the host arrive this way.</summary>
+        public static void LocalNotice(string message)
+        {
+            if (Local != null && Local._hud != null)
+            {
+                Local._hud.ShowNotice(message);
+            }
+        }
+
         [Header("Placeholder body")]
         [SerializeField] private float bodyHeight = 1.8f;
         [SerializeField] private float bodyRadius = 0.35f;
@@ -68,12 +80,28 @@ namespace BoxCo.Net
         public override void OnStopServer()
         {
             base.OnStopServer();
+
+            // A player who drops out must not take a parcel with them. The box falls where they stood, which
+            // is both the least surprising outcome and the only one that leaves the cargo recoverable.
+            if (_carrier != null && _carrier.Carried != null)
+            {
+                Parcel abandoned = _carrier.Carried;
+                _carrier.SetCarried(null);
+                abandoned.ServerRelease(Vector3.zero);
+            }
+
             Players.Remove(OwnerId);
         }
 
         public override void OnStopClient()
         {
             base.OnStopClient();
+
+            if (Local == this)
+            {
+                Local = null;
+            }
+
             if (!IsServerStarted)
             {
                 Players.Remove(OwnerId);
@@ -87,6 +115,11 @@ namespace BoxCo.Net
 
             SetLocalPartsEnabled(IsOwner);
             gameObject.name = IsOwner ? "Player (local)" : $"Player (remote {OwnerId})";
+
+            if (IsOwner)
+            {
+                Local = this;
+            }
 
             _bodyRenderers = PlayerBodyBuilder.Build(transform, OwnerId, bodyHeight, bodyRadius);
 

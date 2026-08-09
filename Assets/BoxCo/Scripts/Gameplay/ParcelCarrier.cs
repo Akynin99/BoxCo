@@ -1,3 +1,4 @@
+using BoxCo.Net;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -54,14 +55,21 @@ namespace BoxCo.Gameplay
             return !IsCarrying && parcel != null && parcel.State != ParcelState.Held;
         }
 
+        /// <summary>Client id of the person at this machine, or -1 before their avatar exists.</summary>
+        private static int LocalClientId => NetworkPlayer.Local != null ? NetworkPlayer.Local.OwnerId : -1;
+
         public void RequestPickUp(Parcel parcel)
         {
-            // The local check is a courtesy that saves a pointless round trip; the host runs the same one
-            // and its answer is the only one that counts.
-            if (CanPickUp(parcel))
+            // The local check is a courtesy that saves a pointless round trip; the host runs the same one and
+            // its answer is the only one that counts. Showing the result immediately is not a shortcut past
+            // that - it is a prediction the host can and will overturn.
+            if (!CanPickUp(parcel))
             {
-                parcel.ServerRequestPickUp();
+                return;
             }
+
+            parcel.PredictPlacement(ParcelPlacement.HeldBy(LocalClientId));
+            parcel.ServerRequestPickUp();
         }
 
         public bool CanPlace(StorageSurface surface, Vector2Int originCell)
@@ -77,7 +85,18 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            Carried.ServerRequestPlace(kind, surfaceId, originCell.x, originCell.y);
+            Parcel parcel = Carried;
+            parcel.PredictPlacement(new ParcelPlacement
+            {
+                State = ParcelState.Parked,
+                CarrierId = -1,
+                SurfaceKind = kind,
+                SurfaceId = surfaceId,
+                CellX = originCell.x,
+                CellY = originCell.y
+            });
+
+            parcel.ServerRequestPlace(kind, surfaceId, originCell.x, originCell.y);
         }
 
         /// <summary>
@@ -89,7 +108,9 @@ namespace BoxCo.Gameplay
         {
             if (IsCarrying)
             {
-                Carried.ServerRequestRelease(Vector3.zero, breakStack: false);
+                Parcel parcel = Carried;
+                parcel.PredictPlacement(ParcelPlacement.Loose);
+                parcel.ServerRequestRelease(Vector3.zero, breakStack: false);
             }
         }
 
@@ -97,7 +118,11 @@ namespace BoxCo.Gameplay
         {
             if (IsCarrying)
             {
-                Carried.ServerRequestRelease(direction.normalized * throwSpeed, breakStack: true);
+                // Only the leaving-the-hands part is predicted. The flight itself belongs to the host, and a
+                // second simulation guessing at it would only have to be corrected.
+                Parcel parcel = Carried;
+                parcel.PredictPlacement(ParcelPlacement.Loose);
+                parcel.ServerRequestRelease(direction.normalized * throwSpeed, breakStack: true);
             }
         }
 

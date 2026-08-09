@@ -17,8 +17,23 @@ namespace BoxCo.UI
         private const float PromptHeight = 28f;
         private const float CrosshairSize = 4f;
 
+        private const float NoticeSeconds = 2f;
+
         private PlayerInteractor _interactor;
         private GUIStyle _promptStyle;
+        private string _notice;
+        private float _noticeUntil;
+
+        /// <summary>
+        /// A short message that is not about what the player is looking at - so far, the host refusing
+        /// something this player had already been shown doing. Without it a refused action just snaps back
+        /// and reads as a glitch.
+        /// </summary>
+        public void ShowNotice(string message)
+        {
+            _notice = message;
+            _noticeUntil = Time.unscaledTime + NoticeSeconds;
+        }
 
         private void Awake()
         {
@@ -41,6 +56,15 @@ namespace BoxCo.UI
                 new Rect(centerX - CrosshairSize * 0.5f, centerY - CrosshairSize * 0.5f, CrosshairSize, CrosshairSize),
                 Texture2D.whiteTexture);
             GUI.color = Color.white;
+
+            if (!string.IsNullOrEmpty(_notice) && Time.unscaledTime < _noticeUntil)
+            {
+                var noticeArea = new Rect(centerX - 300f, centerY + 84f, 600f, PromptHeight);
+                GUI.color = new Color(0.5f, 0.1f, 0.08f, 0.8f);
+                GUI.DrawTexture(noticeArea, Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                GUI.Label(noticeArea, _notice, _promptStyle);
+            }
 
             string prompt = _interactor.Prompt;
             if (string.IsNullOrEmpty(prompt))

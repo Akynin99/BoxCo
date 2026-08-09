@@ -45,6 +45,7 @@ namespace BoxCo.Gameplay
 
         private Rigidbody _body;
         private Collider _collider;
+        private FishNet.Component.Transforming.NetworkTransform _networkTransform;
         private StorageSurface _top;
         private ParcelPlacement _appliedPlacement = ParcelPlacement.Loose;
         private bool _built;
@@ -144,6 +145,7 @@ namespace BoxCo.Gameplay
         {
             _body = GetComponent<Rigidbody>();
             _collider = GetComponent<Collider>();
+            _networkTransform = GetComponent<FishNet.Component.Transforming.NetworkTransform>();
             _definitionIndex.OnChange += OnDefinitionIndexChanged;
             _placement.OnChange += OnPlacementChanged;
         }
@@ -219,6 +221,15 @@ namespace BoxCo.Gameplay
             // that is now on a shelf - hands full forever, unable to pick anything up again.
             ReleaseFormerCarrier(placement);
             _appliedPlacement = placement;
+
+            // A parcel's transform is only worth syncing while it is falling. Held, it hangs off a hand that
+            // is already replicated; parked, it is derived from a surface and a cell that are already
+            // replicated. Syncing it anyway is not just wasted traffic - it actively fights the parenting,
+            // and it would drag a predicted pickup back onto the floor until the host confirmed it.
+            if (_networkTransform != null)
+            {
+                _networkTransform.enabled = placement.State == ParcelState.Loose;
+            }
 
             switch (placement.State)
             {
@@ -342,12 +353,46 @@ namespace BoxCo.Gameplay
         // client is simply predicting an answer it does not get to give.
         // ---------------------------------------------------------------------------------------------
 
+        /// <summary>
+        /// Shows the answer the client expects before the host has given it. Nothing tactile may wait for a
+        /// round trip - a hundred milliseconds on every one of several hundred pickups per shift is the
+        /// difference between a game about speed and a game about lag. If the host disagrees, it says so and
+        /// the parcel snaps back; that costs the loser of a race a visible jolt, which is honest and rare.
+        /// </summary>
+        public void PredictPlacement(ParcelPlacement placement)
+        {
+            // The host is not predicting anything: its request executes immediately and for real.
+            if (IsServerStarted)
+            {
+                return;
+            }
+
+            ApplyPlacement(placement);
+        }
+
+        /// <summary>Puts this client back on the authoritative state after a refused request.</summary>
+        [TargetRpc]
+        private void TargetRefuse(NetworkConnection connection, string reason)
+        {
+            ApplyPlacement(_placement.Value);
+            NetworkPlayer.LocalNotice(reason);
+        }
+
+        private void Refuse(NetworkConnection sender, string reason)
+        {
+            if (sender != null)
+            {
+                TargetRefuse(sender, reason);
+            }
+        }
+
         [ServerRpc(RequireOwnership = false)]
         public void ServerRequestPickUp(NetworkConnection sender = null)
         {
             NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
             if (player == null || player.Carrier == null || !player.Carrier.CanPickUp(this))
             {
+                Refuse(sender, "Someone got there first");
                 return;
             }
 
@@ -364,11 +409,21 @@ namespace BoxCo.Gameplay
 
             if (player == null || player.Carrier == null || player.Carrier.Carried != this)
             {
+                Refuse(sender, "You are not holding that");
                 return;
             }
 
-            if (surface == null || !surface.CanPlace(this, cell, out string _))
+            // Split rather than combined: a missing surface short circuits the call that would have produced
+            // a reason, and there would be no reason to send.
+            if (surface == null)
             {
+                Refuse(sender, "That spot is gone");
+                return;
+            }
+
+            if (!surface.CanPlace(this, cell, out string reason))
+            {
+                Refuse(sender, reason ?? "That spot is gone");
                 return;
             }
 
@@ -392,6 +447,7 @@ namespace BoxCo.Gameplay
             NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
             if (player == null || player.Carrier == null || player.Carrier.Carried != this)
             {
+                Refuse(sender, "You are not holding that");
                 return;
             }
 
