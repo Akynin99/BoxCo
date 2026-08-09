@@ -13,6 +13,8 @@ MonoBehaviour:
   m_Name: UiCatalog
   m_EditorClassIdentifier: Assembly-CSharp::BoxCo.UI.UiCatalog
   panelSettings: {fileID: 11400000, guid: 9d5caf77a34ff97438a7909989f6b72c, type: 2}
+  mainMenuScreen: {fileID: 9197481963319205126, guid: b0c10020000000000000000000000000, type: 3}
+  multiplayerScreen: {fileID: 9197481963319205126, guid: b0c10021000000000000000000000000, type: 3}
   pauseScreen: {fileID: 9197481963319205126, guid: b0c1001d000000000000000000000000, type: 3}
   settingsScreen: {fileID: 9197481963319205126, guid: b0c1001e000000000000000000000000, type: 3}
   helpScreen: {fileID: 9197481963319205126, guid: b0c1001f000000000000000000000000, type: 3}

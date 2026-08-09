@@ -9,16 +9,19 @@ using UnityEngine;
 namespace BoxCo.Net
 {
     /// <summary>
-    /// Starts and joins a local session, with a throwaway IMGUI panel for driving it by hand.
+    /// Starts or joins the session the player asked for.
     ///
-    /// This is the developer's door into the game, not the player's. Steam lobbies and invites arrive in
-    /// milestone M4; until then everything runs over Tugboat on localhost, which is what makes it possible to
-    /// test two clients on one machine in seconds.
+    /// There are two doors into the depot and this serves both. Through the main menu, SessionIntent says
+    /// host or join and this obeys it. Straight into the depot scene - which is how the game is developed,
+    /// and the only way Multiplayer Play Mode can work, since virtual players cannot click through a menu -
+    /// there is no intent, and it falls back to "host if you can, join if you cannot".
     ///
-    /// Starting is deliberately "host if you can, join if you cannot". Every instance runs the same scene
-    /// asset, so per-instance inspector settings cannot exist - a Multiplayer Play Mode virtual player reads
-    /// the same serialized flags as the editor that spawned it. Racing for the port and letting the loser
-    /// join is the only arrangement that needs no configuration to keep in sync.
+    /// That fallback exists because every instance runs the same scene asset, so per-instance inspector
+    /// settings cannot exist: a virtual player reads the same serialized flags as the editor that spawned
+    /// it. Racing for the port and letting the loser join is the only arrangement that needs no
+    /// configuration to stay in sync.
+    ///
+    /// Everything still runs over Tugboat; Steam replaces the transport later, not this flow.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SessionLauncher : MonoBehaviour
@@ -55,7 +58,20 @@ namespace BoxCo.Net
                 return;
             }
 
-            // Asking the operating system first, rather than trying and failing. FishNet logs a red error the
+            switch (SessionIntent.Mode)
+            {
+                case SessionMode.Host:
+                    StartHost();
+                    return;
+
+                case SessionMode.Join:
+                    joinAddress = SessionIntent.Address;
+                    Join();
+                    return;
+            }
+
+            // No intent, so the depot was entered directly. Asking the operating system first, rather than
+            // trying and failing. FishNet logs a red error the
             // moment a bind fails, before anything of ours can react, and a scary log line on every second
             // instance would train us to ignore exactly the message that matters when the port really is the
             // problem. The state based fallback below still covers two instances starting at the same moment.

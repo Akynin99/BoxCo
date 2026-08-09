@@ -20,6 +20,8 @@ namespace BoxCo.EditorTools
         private const string ThemePath = "Assets/BoxCo/UI/BoxCoTheme.tss";
         private const string PanelSettingsPath = "Assets/BoxCo/UI/BoxCoPanelSettings.asset";
         private const string CatalogPath = "Assets/BoxCo/Resources/UiCatalog.asset";
+        private const string MainMenuScreenPath = "Assets/BoxCo/UI/MainMenuScreen.uxml";
+        private const string MultiplayerScreenPath = "Assets/BoxCo/UI/MultiplayerScreen.uxml";
         private const string PauseScreenPath = "Assets/BoxCo/UI/PauseScreen.uxml";
         private const string SettingsScreenPath = "Assets/BoxCo/UI/SettingsScreen.uxml";
         private const string HelpScreenPath = "Assets/BoxCo/UI/HelpScreen.uxml";
@@ -46,11 +48,14 @@ namespace BoxCo.EditorTools
         private static void Build(bool log)
         {
             var theme = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(ThemePath);
+            var mainMenu = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(MainMenuScreenPath);
+            var multiplayer = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(MultiplayerScreenPath);
             var pause = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(PauseScreenPath);
             var settings = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(SettingsScreenPath);
             var help = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(HelpScreenPath);
 
-            if (theme == null || pause == null || settings == null || help == null)
+            if (theme == null || mainMenu == null || multiplayer == null
+                || pause == null || settings == null || help == null)
             {
                 Debug.LogError(
                     "[BOXCO] UI sources are missing or not imported yet, so the UI catalog was not built. "
@@ -82,7 +87,7 @@ namespace BoxCo.EditorTools
                 AssetDatabase.CreateAsset(catalog, CatalogPath);
             }
 
-            catalog.EditorWire(panel, pause, settings, help);
+            catalog.EditorWire(panel, mainMenu, multiplayer, pause, settings, help);
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
 

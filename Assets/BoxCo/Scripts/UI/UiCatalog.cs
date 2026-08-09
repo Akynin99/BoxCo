@@ -18,26 +18,34 @@ namespace BoxCo.UI
     public sealed class UiCatalog : ScriptableObject
     {
         [SerializeField] private PanelSettings panelSettings;
+        [SerializeField] private VisualTreeAsset mainMenuScreen;
+        [SerializeField] private VisualTreeAsset multiplayerScreen;
         [SerializeField] private VisualTreeAsset pauseScreen;
         [SerializeField] private VisualTreeAsset settingsScreen;
         [SerializeField] private VisualTreeAsset helpScreen;
 
         public PanelSettings PanelSettings => panelSettings;
+        public VisualTreeAsset MainMenuScreen => mainMenuScreen;
+        public VisualTreeAsset MultiplayerScreen => multiplayerScreen;
         public VisualTreeAsset PauseScreen => pauseScreen;
         public VisualTreeAsset SettingsScreen => settingsScreen;
         public VisualTreeAsset HelpScreen => helpScreen;
 
         public bool IsComplete =>
-            panelSettings != null && pauseScreen != null && settingsScreen != null && helpScreen != null;
+            panelSettings != null && mainMenuScreen != null && multiplayerScreen != null
+            && pauseScreen != null && settingsScreen != null && helpScreen != null;
 
         public static UiCatalog Load() => Resources.Load<UiCatalog>("UiCatalog");
 
 #if UNITY_EDITOR
         /// <summary>Editor-only wiring, so the fields can stay private without a custom inspector.</summary>
         public void EditorWire(
-            PanelSettings panel, VisualTreeAsset pause, VisualTreeAsset settings, VisualTreeAsset help)
+            PanelSettings panel, VisualTreeAsset mainMenu, VisualTreeAsset multiplayer,
+            VisualTreeAsset pause, VisualTreeAsset settings, VisualTreeAsset help)
         {
             panelSettings = panel;
+            mainMenuScreen = mainMenu;
+            multiplayerScreen = multiplayer;
             pauseScreen = pause;
             settingsScreen = settings;
             helpScreen = help;

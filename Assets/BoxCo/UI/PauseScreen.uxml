@@ -5,7 +5,8 @@
             <ui:Label name="world-state" text="" class="menu-subtitle" />
             <ui:Button name="resume" text="Продолжить" class="menu-button" />
             <ui:Button name="settings" text="Настройки" class="menu-button" />
-            <ui:Button name="quit" text="Выйти из игры" class="menu-button menu-button--danger" />
+            <ui:Button name="main-menu" text="В главное меню" class="menu-button" />
+            <ui:Button name="quit" text="Выйти" class="menu-button menu-button--danger" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>
