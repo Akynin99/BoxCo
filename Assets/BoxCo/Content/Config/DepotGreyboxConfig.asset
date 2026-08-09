@@ -35,6 +35,14 @@ MonoBehaviour:
   serviceCounterHeadroomCells: 4
   customerStandOffset: 1.1
   customerQueueSpacing: 1.3
+  waitingRoomOffsetX: 40
+  waitingRoomSize: {x: 12, y: 8}
+  waitingButtonHeight: 1.3
+  waitingButtonSize: {x: 0.6, y: 0.6, z: 0.14}
+  waitingFloorColor: {r: 0.28, g: 0.3, b: 0.33, a: 1}
+  inviteButtonColor: {r: 0.36, g: 0.52, b: 0.72, a: 1}
+  startButtonColor: {r: 0.35, g: 0.6, b: 0.38, a: 1}
+  crewSpacing: 1.6
   isolatorRoomSize: {x: 5, y: 5}
   isolatorRoomGap: 1
   isolatorPenCells: {x: 8, y: 8}

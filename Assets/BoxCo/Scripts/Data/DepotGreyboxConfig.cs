@@ -60,6 +60,21 @@ namespace BoxCo.Data
 
         public float customerQueueSpacing = 1.3f;
 
+        [Header("Waiting room (off to the side, with no way through to the depot)")]
+        [Tooltip("How far east of the hall the room sits. Far enough that nothing about the depot reaches " +
+                 "it - the two are meant to be separate places, not two ends of one building.")]
+        public float waitingRoomOffsetX = 40f;
+
+        public Vector2 waitingRoomSize = new Vector2(12f, 8f);
+        public float waitingButtonHeight = 1.3f;
+        public Vector3 waitingButtonSize = new Vector3(0.6f, 0.6f, 0.14f);
+        public Color waitingFloorColor = new Color(0.28f, 0.3f, 0.33f);
+        public Color inviteButtonColor = new Color(0.36f, 0.52f, 0.72f);
+        public Color startButtonColor = new Color(0.35f, 0.6f, 0.38f);
+
+        [Tooltip("Sideways gap between players standing in a row, used in the waiting room and on arrival.")]
+        public float crewSpacing = 1.6f;
+
         [Header("Isolator rooms (south of the hall, one per defect type)")]
         public Vector2 isolatorRoomSize = new Vector2(5f, 5f);
         public float isolatorRoomGap = 1f;

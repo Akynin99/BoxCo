@@ -9,8 +9,16 @@ namespace BoxCo.Gameplay
     /// </summary>
     public enum ShiftPhase : byte
     {
-        /// <summary>No shift yet. Players are in the depot, nothing is scored.</summary>
+        /// <summary>Nothing has started. The value a session holds before its first decision.</summary>
         Idle = 0,
+
+        /// <summary>
+        /// The crew is in the waiting room and the depot is empty.
+        ///
+        /// This is where a session sits between being created and being started, however long that takes -
+        /// which is the whole reason the room exists. Somebody who joins later skips it entirely.
+        /// </summary>
+        Waiting = 4,
 
         /// <summary>The truck is loaded and has to be emptied.</summary>
         Unloading = 1,

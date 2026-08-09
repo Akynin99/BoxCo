@@ -23,6 +23,7 @@ namespace BoxCo.UI
         [SerializeField] private VisualTreeAsset pauseScreen;
         [SerializeField] private VisualTreeAsset settingsScreen;
         [SerializeField] private VisualTreeAsset helpScreen;
+        [SerializeField] private VisualTreeAsset inviteScreen;
 
         public PanelSettings PanelSettings => panelSettings;
         public VisualTreeAsset MainMenuScreen => mainMenuScreen;
@@ -30,10 +31,12 @@ namespace BoxCo.UI
         public VisualTreeAsset PauseScreen => pauseScreen;
         public VisualTreeAsset SettingsScreen => settingsScreen;
         public VisualTreeAsset HelpScreen => helpScreen;
+        public VisualTreeAsset InviteScreen => inviteScreen;
 
         public bool IsComplete =>
             panelSettings != null && mainMenuScreen != null && multiplayerScreen != null
-            && pauseScreen != null && settingsScreen != null && helpScreen != null;
+            && pauseScreen != null && settingsScreen != null && helpScreen != null
+            && inviteScreen != null;
 
         public static UiCatalog Load() => Resources.Load<UiCatalog>("UiCatalog");
 
@@ -41,7 +44,8 @@ namespace BoxCo.UI
         /// <summary>Editor-only wiring, so the fields can stay private without a custom inspector.</summary>
         public void EditorWire(
             PanelSettings panel, VisualTreeAsset mainMenu, VisualTreeAsset multiplayer,
-            VisualTreeAsset pause, VisualTreeAsset settings, VisualTreeAsset help)
+            VisualTreeAsset pause, VisualTreeAsset settings, VisualTreeAsset help,
+            VisualTreeAsset invite)
         {
             panelSettings = panel;
             mainMenuScreen = mainMenu;
@@ -49,6 +53,7 @@ namespace BoxCo.UI
             pauseScreen = pause;
             settingsScreen = settings;
             helpScreen = help;
+            inviteScreen = invite;
         }
 #endif
     }

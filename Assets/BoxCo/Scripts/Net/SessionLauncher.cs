@@ -1,6 +1,7 @@
 using System;
 using System.Net;
 using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using BoxCo.Core;
 using FishNet;
 using FishNet.Transporting;
@@ -83,6 +84,38 @@ namespace BoxCo.Net
             else
             {
                 StartHost();
+            }
+        }
+
+        /// <summary>
+        /// What to hand a friend so they can join.
+        ///
+        /// The machine's own address on the local network, which is as far as this goes before Steam: the
+        /// invite panel shows it and the main menu takes it. Steam replaces what is behind this property,
+        /// not the panel that displays it.
+        /// </summary>
+        public static string RoomAddress
+        {
+            get
+            {
+                try
+                {
+                    foreach (IPAddress address in Dns.GetHostEntry(Dns.GetHostName()).AddressList)
+                    {
+                        if (address.AddressFamily == AddressFamily.InterNetwork
+                            && !IPAddress.IsLoopback(address))
+                        {
+                            return address.ToString();
+                        }
+                    }
+                }
+                catch (Exception exception)
+                {
+                    Debug.LogWarning($"[BOXCO] Could not read this machine's address ({exception.Message}).");
+                }
+
+                // Still useful: two instances on one machine is how this gets tested most days.
+                return "localhost";
             }
         }
 

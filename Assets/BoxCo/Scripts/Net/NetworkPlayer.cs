@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using BoxCo.Core;
+using BoxCo.Data;
 using BoxCo.Gameplay;
 using BoxCo.UI;
 using FishNet.Connection;
@@ -150,6 +152,11 @@ namespace BoxCo.Net
 
             _bodyRenderers = PlayerBodyBuilder.Build(transform, OwnerId, bodyHeight, bodyRadius);
 
+            if (IsOwner)
+            {
+                PlaceOnArrival();
+            }
+
             // The owner is inside their own head, so their body is only ever in the way. Everyone else needs
             // to be visible - that is the entire point of a co-op depot.
             foreach (Renderer renderer in _bodyRenderers)
@@ -157,6 +164,57 @@ namespace BoxCo.Net
                 renderer.enabled = !IsOwner;
             }
         }
+
+        /// <summary>
+        /// Puts a newly spawned player where the session currently is.
+        ///
+        /// Somebody arriving before the shift starts belongs in the waiting room; somebody who joined halfway
+        /// through a day belongs on the depot floor, because the room they missed has nothing in it and no
+        /// way out. One check, and late joining needs no special case anywhere else.
+        /// </summary>
+        private void PlaceOnArrival()
+        {
+            GameSession session = GameSession.Instance;
+            bool shiftRunning = session != null && session.Phase != ShiftPhase.Idle
+                                                && session.Phase != ShiftPhase.Waiting;
+
+            Teleport(shiftRunning
+                ? DepotGreyboxBuilder.CrewSpawn(Greybox, OwnerId)
+                : DepotGreyboxBuilder.WaitingStand(Greybox, OwnerId));
+        }
+
+        /// <summary>Called on every client when the shift begins, for the one avatar that client owns.</summary>
+        public void MoveToDepotFloor()
+        {
+            if (IsOwner)
+            {
+                Teleport(DepotGreyboxBuilder.CrewSpawn(Greybox, OwnerId));
+            }
+        }
+
+        /// <summary>
+        /// A character controller writes the transform every frame it is enabled, so setting a position
+        /// underneath one is undone before it is ever drawn. Switching it off around the move is the
+        /// documented way, and the only one that survives a teleport of any distance.
+        /// </summary>
+        private void Teleport(Vector3 position)
+        {
+            var controller = GetComponent<CharacterController>();
+            if (controller != null)
+            {
+                controller.enabled = false;
+                transform.position = position;
+                controller.enabled = true;
+                return;
+            }
+
+            transform.position = position;
+        }
+
+        private static DepotGreyboxConfig Greybox =>
+            GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Greybox
+                : null;
 
         private void SetLocalPartsEnabled(bool enabled)
         {

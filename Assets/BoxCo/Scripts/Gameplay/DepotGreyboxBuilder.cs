@@ -65,8 +65,89 @@ namespace BoxCo.Gameplay
             BuildCustomerRoom(root, config, balance, hallHalfZ);
             BuildIsolators(root, config, balance, defects, isolatorCentres, hallHalfZ);
             BuildRacks(root, config, balance, destinations);
+            BuildWaitingRoom(root, config);
 
             return root;
+        }
+
+        /// <summary>
+        /// The room the crew waits in, built off to one side with no door.
+        ///
+        /// Deliberately a separate place rather than a corner of the depot: it is going to become a train
+        /// car, and the moment it does, "walk out of the doors" replaces the teleport without anything else
+        /// in the flow changing. A room joined to the hall would have to be demolished to get there.
+        /// </summary>
+        private static void BuildWaitingRoom(Transform root, DepotGreyboxConfig config)
+        {
+            Vector2 size = config.waitingRoomSize;
+            var centre = new Vector3(config.waitingRoomOffsetX, 0f, 0f);
+            float halfX = size.x * 0.5f;
+            float halfZ = size.y * 0.5f;
+
+            BuildFloor(root, "Floor_WaitingRoom", centre, size, config.waitingFloorColor, config);
+            CreateBox(root, "Ceiling_WaitingRoom",
+                new Vector3(centre.x, config.wallHeight, centre.z),
+                new Vector3(size.x, config.wallThickness, size.y), config.wallColor);
+
+            var none = new List<Vector2>();
+            BuildWallAlongX(root, "Wall_Waiting_North", halfZ, size.x, none, config, centre.x);
+            BuildWallAlongX(root, "Wall_Waiting_South", -halfZ, size.x, none, config, centre.x);
+            BuildWallAlongZ(root, "Wall_Waiting_West", centre.x - halfX, size.y, none, config, 0f, centre.z);
+            BuildWallAlongZ(root, "Wall_Waiting_East", centre.x + halfX, size.y, none, config, 0f, centre.z);
+
+            // Both on the north wall, a stride apart, so neither can be missed while looking for the other.
+            BuildWaitingButton<InviteButton>(root, config, "InviteButton",
+                new Vector3(centre.x - 1.2f, config.waitingButtonHeight, halfZ), config.inviteButtonColor);
+
+            BuildWaitingButton<StartShiftButton>(root, config, "StartShiftButton",
+                new Vector3(centre.x + 1.2f, config.waitingButtonHeight, halfZ), config.startButtonColor);
+        }
+
+        private static void BuildWaitingButton<T>(
+            Transform root, DepotGreyboxConfig config, string name, Vector3 wallPoint, Color color)
+            where T : Component
+        {
+            Vector3 size = config.waitingButtonSize;
+
+            // Proud of the wall rather than flush with it, so the aim probe can find it from inside.
+            var position = new Vector3(
+                wallPoint.x, wallPoint.y, wallPoint.z - (config.wallThickness + size.z) * 0.5f);
+
+            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = name;
+            box.transform.SetParent(root, false);
+            box.transform.localPosition = position;
+            box.transform.localScale = size;
+            box.GetComponent<MeshRenderer>().sharedMaterial = GreyboxMaterials.Shared(color);
+            box.AddComponent<T>();
+        }
+
+        /// <summary>
+        /// Where one player stands while waiting, and where they arrive on the depot floor.
+        ///
+        /// Both are computed from the same config the rooms were built from, and both spread sideways by
+        /// index, so four people never arrive inside one another. Nothing about a position replicates - every
+        /// machine works out the same answer from the same numbers.
+        /// </summary>
+        public static Vector3 WaitingStand(DepotGreyboxConfig config, int index)
+        {
+            float x = config.waitingRoomOffsetX + Spread(config, index);
+            return new Vector3(x, 0f, -config.waitingRoomSize.y * 0.25f);
+        }
+
+        /// <summary>Where the crew lands in the hall when the shift starts. Clear of both rack rows.</summary>
+        public static Vector3 CrewSpawn(DepotGreyboxConfig config, int index)
+        {
+            float x = config.hallSize.x * 0.5f - 1.8f;
+            return new Vector3(x, 0f, Spread(config, index));
+        }
+
+        private static float Spread(DepotGreyboxConfig config, int index)
+        {
+            // Centred on zero and alternating out: 0, +1, -1, +2 ... so a crew of any size stays tidy.
+            int step = (index + 1) / 2;
+            float sign = index % 2 == 0 ? 1f : -1f;
+            return step * sign * config.crewSpacing;
         }
 
         /// <summary>Where each isolator door sits along the hall's south wall, spread around the middle.</summary>

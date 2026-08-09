@@ -1,5 +1,6 @@
 ﻿using BoxCo.Core;
 using BoxCo.Gameplay;
+using BoxCo.Net;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -26,8 +27,18 @@ namespace BoxCo.UI
             Closed,
             Root,
             Settings,
-            Help
+            Help,
+            Invite
         }
+
+        /// <summary>
+        /// The menu belonging to the person at this machine, so a button on a wall can open a panel.
+        ///
+        /// A static because the alternative is threading a reference from the greybox builder through the
+        /// interaction system to a component that is added at runtime, to reach the one instance that was
+        /// ever going to be the answer.
+        /// </summary>
+        public static PauseMenu Local { get; private set; }
 
         private PlayerController _controller;
         private PlayerInteractor _interactor;
@@ -37,6 +48,8 @@ namespace BoxCo.UI
         private VisualElement _pauseScreen;
         private VisualElement _settingsScreen;
         private VisualElement _helpScreen;
+        private VisualElement _inviteScreen;
+        private TextField _addressField;
         private Label _worldStateLabel;
         private SettingsPanel _settings;
 
@@ -73,6 +86,11 @@ namespace BoxCo.UI
 
         private void OnDestroy()
         {
+            if (Local == this)
+            {
+                Local = null;
+            }
+
             if (_uiHost != null)
             {
                 Destroy(_uiHost);
@@ -120,6 +138,7 @@ namespace BoxCo.UI
                     break;
 
                 case Screen.Settings:
+                case Screen.Invite:
                     _screen = Screen.Root;
                     ApplyVisibility();
                     break;
@@ -127,6 +146,30 @@ namespace BoxCo.UI
                 default:
                     Close();
                     break;
+            }
+        }
+
+        /// <summary>
+        /// Opens the invite panel, from the pause menu or from the button on the waiting room wall.
+        ///
+        /// Like the help sheet it does not stop the world: reading an address out to somebody is no reason
+        /// for a depot with other people in it to freeze.
+        /// </summary>
+        public void OpenInvite()
+        {
+            if (_uiHost == null)
+            {
+                return;
+            }
+
+            if (_screen == Screen.Closed)
+            {
+                Open(Screen.Invite, pauseWorld: false);
+            }
+            else
+            {
+                _screen = Screen.Invite;
+                ApplyVisibility();
             }
         }
 
@@ -229,9 +272,11 @@ namespace BoxCo.UI
             _pauseScreen = MenuScreens.Mount(root, catalog.PauseScreen);
             _settingsScreen = MenuScreens.Mount(root, catalog.SettingsScreen);
             _helpScreen = MenuScreens.Mount(root, catalog.HelpScreen);
+            _inviteScreen = MenuScreens.Mount(root, catalog.InviteScreen);
 
             _worldStateLabel = _pauseScreen.Q<Label>("world-state");
             _pauseScreen.Q<Button>("resume").clicked += Close;
+            _pauseScreen.Q<Button>("invite").clicked += OpenInvite;
             _pauseScreen.Q<Button>("main-menu").clicked += LeaveToMainMenu;
             _pauseScreen.Q<Button>("settings").clicked += () =>
             {
@@ -245,6 +290,12 @@ namespace BoxCo.UI
                 ApplyVisibility();
             });
 
+            _addressField = _inviteScreen.Q<TextField>("room-address");
+            _inviteScreen.Q<Button>("copy-address").clicked += () =>
+                GUIUtility.systemCopyBuffer = SessionLauncher.RoomAddress;
+            _inviteScreen.Q<Button>("invite-close").clicked += Close;
+
+            Local = this;
             ApplyVisibility();
         }
 
@@ -253,6 +304,12 @@ namespace BoxCo.UI
             MenuScreens.SetVisible(_pauseScreen, _screen == Screen.Root);
             MenuScreens.SetVisible(_settingsScreen, _screen == Screen.Settings);
             MenuScreens.SetVisible(_helpScreen, _screen == Screen.Help);
+            MenuScreens.SetVisible(_inviteScreen, _screen == Screen.Invite);
+
+            if (_screen == Screen.Invite && _addressField != null)
+            {
+                _addressField.SetValueWithoutNotify(SessionLauncher.RoomAddress);
+            }
 
             if (_screen == Screen.Root && _worldStateLabel != null)
             {

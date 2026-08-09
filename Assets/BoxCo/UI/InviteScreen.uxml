@@ -1,0 +1,12 @@
+﻿<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="invite-overlay" class="menu-overlay">
+        <ui:VisualElement class="menu-panel">
+            <ui:Label text="Пригласить друзей" class="menu-title" />
+            <ui:Label text="Передай этот адрес другу — он вводит его в главном меню, в «Мультиплеер»." class="menu-subtitle" />
+            <ui:TextField name="room-address" label="Адрес комнаты" readonly="true" />
+            <ui:Button name="copy-address" text="Скопировать" class="menu-button" />
+            <ui:Label class="menu-note" text="Стима пока нет, поэтому код комнаты — это адрес хоста в сети. В одной квартире работает сразу; через интернет понадобится проброс порта." />
+            <ui:Button name="invite-close" text="Закрыть" class="menu-button" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

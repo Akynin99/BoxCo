@@ -195,7 +195,7 @@ namespace BoxCo.UI
         private void DrawShift(float centerX)
         {
             GameSession session = GameSession.Instance;
-            if (session == null || session.Phase == ShiftPhase.Idle)
+            if (session == null || session.Phase == ShiftPhase.Idle || session.Phase == ShiftPhase.Waiting)
             {
                 return;
             }

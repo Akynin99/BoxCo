@@ -170,7 +170,10 @@ namespace BoxCo.Gameplay
             }
 
             CollectCounters();
-            BeginShift();
+
+            // The shift does not start with the session. Everyone waits in the room until somebody presses
+            // the button, which is the entire point of having a room.
+            _phase.Value = ShiftPhase.Waiting;
         }
 
         /// <summary>
@@ -256,6 +259,38 @@ namespace BoxCo.Gameplay
                 Debug.Log("[BOXCO] The shift ran out, so the truck left on its own.");
                 Dispatch();
             }
+        }
+
+        /// <summary>
+        /// Starts the first shift and brings the crew in from the waiting room.
+        ///
+        /// Anyone may press it. There is no host-only rule in a game with no roles, and a lobby where three
+        /// people wait on one person to notice a button is a worse problem than an impatient start.
+        /// </summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void ServerRequestStartShift(NetworkConnection sender = null)
+        {
+            if (_phase.Value != ShiftPhase.Waiting)
+            {
+                return;
+            }
+
+            BeginShift();
+            ObserversMoveCrewToDepot();
+        }
+
+        /// <summary>
+        /// Tells every client to walk its own avatar onto the depot floor.
+        ///
+        /// The server cannot simply place them: movement is client authoritative, so a position written by
+        /// the host would be overwritten by the owner's next update. Each machine moves the one body it
+        /// owns, and works out where from the same config everybody built the rooms from - so nothing about
+        /// the arrival travels except the fact that it happened.
+        /// </summary>
+        [ObserversRpc(BufferLast = true)]
+        private void ObserversMoveCrewToDepot()
+        {
+            NetworkPlayer.Local?.MoveToDepotFloor();
         }
 
         [ServerRpc(RequireOwnership = false)]
