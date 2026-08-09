@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using BoxCo.Gameplay;
 using BoxCo.UI;
 using FishNet.Object;
@@ -19,6 +20,15 @@ namespace BoxCo.Net
     [DisallowMultipleComponent]
     public sealed class NetworkPlayer : NetworkBehaviour
     {
+        /// <summary>
+        /// Every avatar in the session by client id. Replicated parcel state names its carrier with a
+        /// number, and this is what turns that number back into a pair of hands.
+        /// </summary>
+        private static readonly Dictionary<int, NetworkPlayer> Players = new Dictionary<int, NetworkPlayer>();
+
+        public static NetworkPlayer Find(int clientId) =>
+            Players.TryGetValue(clientId, out NetworkPlayer player) ? player : null;
+
         [Header("Placeholder body")]
         [SerializeField] private float bodyHeight = 1.8f;
         [SerializeField] private float bodyRadius = 0.35f;
@@ -47,9 +57,33 @@ namespace BoxCo.Net
             SetLocalPartsEnabled(false);
         }
 
+        public ParcelCarrier Carrier => _carrier;
+
+        public override void OnStartServer()
+        {
+            base.OnStartServer();
+            Players[OwnerId] = this;
+        }
+
+        public override void OnStopServer()
+        {
+            base.OnStopServer();
+            Players.Remove(OwnerId);
+        }
+
+        public override void OnStopClient()
+        {
+            base.OnStopClient();
+            if (!IsServerStarted)
+            {
+                Players.Remove(OwnerId);
+            }
+        }
+
         public override void OnStartClient()
         {
             base.OnStartClient();
+            Players[OwnerId] = this;
 
             SetLocalPartsEnabled(IsOwner);
             gameObject.name = IsOwner ? "Player (local)" : $"Player (remote {OwnerId})";

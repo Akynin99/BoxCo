@@ -1,15 +1,14 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// Holds at most one parcel and owns every way of letting go of it.
+    /// Holds at most one parcel and turns intent into a request.
     ///
-    /// Each action is split into <c>CanX</c> and <c>ApplyX</c> on purpose. Today <c>RequestX</c> simply runs
-    /// both locally. In milestone M2 the request becomes a server RPC, the host runs the same <c>CanX</c> as
-    /// its validation and the same <c>ApplyX</c> as its mutation, and clients run <c>ApplyX</c> from
-    /// replicated state. Keeping the seam here now means the networking layer adds no new rules.
+    /// It no longer changes anything itself. Each <c>RequestX</c> asks the host, the host runs the very same
+    /// <c>CanX</c> as its validation, and the parcel's replicated placement is what moves the box on every
+    /// machine including this one. The local check stays only to avoid asking for something obviously
+    /// impossible - it is a prediction of the answer, never the answer.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ParcelCarrier : MonoBehaviour
@@ -21,12 +20,16 @@ namespace BoxCo.Gameplay
         [SerializeField] private Vector3 handLocalPosition = new Vector3(0.35f, 0.8f, 0.8f);
         [SerializeField] private float throwSpeed = 6.5f;
 
-        private readonly List<Parcel> _releaseBuffer = new List<Parcel>();
-
         private Transform _hand;
 
         public Parcel Carried { get; private set; }
         public bool IsCarrying => Carried != null;
+
+        /// <summary>Where a carried parcel hangs. Other machines need it to show what this player holds.</summary>
+        public Transform Hand => _hand;
+
+        /// <summary>Called from replicated state rather than from input; the host has already decided.</summary>
+        internal void SetCarried(Parcel parcel) => Carried = parcel;
 
         private void Awake()
         {
@@ -53,9 +56,11 @@ namespace BoxCo.Gameplay
 
         public void RequestPickUp(Parcel parcel)
         {
+            // The local check is a courtesy that saves a pointless round trip; the host runs the same one
+            // and its answer is the only one that counts.
             if (CanPickUp(parcel))
             {
-                ApplyPickUp(parcel);
+                parcel.ServerRequestPickUp();
             }
         }
 
@@ -66,10 +71,13 @@ namespace BoxCo.Gameplay
 
         public void RequestPlace(StorageSurface surface, Vector2Int originCell)
         {
-            if (CanPlace(surface, originCell))
+            if (!CanPlace(surface, originCell)
+                || !SurfaceRegistry.Describe(surface, out SurfaceKind kind, out int surfaceId))
             {
-                ApplyPlace(surface, originCell);
+                return;
             }
+
+            Carried.ServerRequestPlace(kind, surfaceId, originCell.x, originCell.y);
         }
 
         /// <summary>
@@ -81,7 +89,7 @@ namespace BoxCo.Gameplay
         {
             if (IsCarrying)
             {
-                ApplyRelease(Vector3.zero, breakStack: false);
+                Carried.ServerRequestRelease(Vector3.zero, breakStack: false);
             }
         }
 
@@ -89,43 +97,9 @@ namespace BoxCo.Gameplay
         {
             if (IsCarrying)
             {
-                ApplyRelease(direction.normalized * throwSpeed, breakStack: true);
+                Carried.ServerRequestRelease(direction.normalized * throwSpeed, breakStack: true);
             }
         }
 
-        private void ApplyPickUp(Parcel parcel)
-        {
-            parcel.SetHeld(_hand);
-            Carried = parcel;
-        }
-
-        private void ApplyPlace(StorageSurface surface, Vector2Int originCell)
-        {
-            Parcel parcel = Carried;
-            Carried = null;
-            surface.Place(parcel, originCell);
-        }
-
-        private void ApplyRelease(Vector3 impulse, bool breakStack)
-        {
-            Parcel parcel = Carried;
-            Carried = null;
-
-            if (!breakStack)
-            {
-                parcel.SetLoose(impulse);
-                return;
-            }
-
-            // A thrown tower comes apart in the air. Keeping it rigid would mean nesting kinematic bodies
-            // inside a flying one, which PhysX does not model, and a stack that survives being hurled across
-            // the depot is a worse answer than one that scatters.
-            _releaseBuffer.Clear();
-            parcel.CollectStack(_releaseBuffer);
-            for (int i = _releaseBuffer.Count - 1; i >= 0; i--)
-            {
-                _releaseBuffer[i].SetLoose(impulse);
-            }
-        }
     }
 }

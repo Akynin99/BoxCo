@@ -15,10 +15,17 @@ namespace BoxCo.Gameplay
     /// </summary>
     public static class RackBuilder
     {
+        /// <summary>
+        /// Shelf ids are assigned from the rack index and the shelf index rather than a running counter, so
+        /// they stay stable if racks are ever built in a different order or only some of them are rebuilt.
+        /// </summary>
+        private const int ShelvesPerRackIdSpace = 16;
+
         public static Transform Build(
             DepotGreyboxConfig config,
             BalanceConfig balance,
             DestinationDefinition destination,
+            int rackIndex,
             Vector3 position,
             Transform parent)
         {
@@ -78,6 +85,7 @@ namespace BoxCo.Gameplay
 
                 var surface = anchor.gameObject.AddComponent<StorageSurface>();
                 surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, $"sector {label} rack");
+                surface.AssignShelfId(rackIndex * ShelvesPerRackIdSpace + shelf);
             }
 
             return root;

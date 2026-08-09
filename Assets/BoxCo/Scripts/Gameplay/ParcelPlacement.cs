@@ -1,0 +1,39 @@
+namespace BoxCo.Gameplay
+{
+    /// <summary>
+    /// Everything the network needs to know about where one parcel is.
+    ///
+    /// Deliberately one struct rather than several separate values. Sent apart, the state could arrive a
+    /// frame before the surface it refers to, and a client would briefly believe a parcel is parked on
+    /// nothing. One value changes once, atomically, and never describes a situation that never existed.
+    /// </summary>
+    public struct ParcelPlacement
+    {
+        public ParcelState State;
+
+        /// <summary>Client id of whoever is carrying it; meaningless unless the state is Held.</summary>
+        public int CarrierId;
+
+        public SurfaceKind SurfaceKind;
+
+        /// <summary>Shelf id, or the network object id of the parcel underneath.</summary>
+        public int SurfaceId;
+
+        public int CellX;
+        public int CellY;
+
+        public static ParcelPlacement Loose => new ParcelPlacement
+        {
+            State = ParcelState.Loose,
+            CarrierId = -1,
+            SurfaceKind = SurfaceKind.None
+        };
+
+        public static ParcelPlacement HeldBy(int carrierId) => new ParcelPlacement
+        {
+            State = ParcelState.Held,
+            CarrierId = carrierId,
+            SurfaceKind = SurfaceKind.None
+        };
+    }
+}

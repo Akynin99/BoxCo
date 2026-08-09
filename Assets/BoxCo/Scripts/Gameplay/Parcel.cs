@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using BoxCo.Core;
 using BoxCo.Data;
+using BoxCo.Net;
+using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
 using UnityEngine;
@@ -38,11 +40,13 @@ namespace BoxCo.Gameplay
     public sealed class Parcel : NetworkBehaviour, IInteractable
     {
         private readonly SyncVar<int> _definitionIndex = new SyncVar<int>(-1);
+        private readonly SyncVar<ParcelPlacement> _placement = new SyncVar<ParcelPlacement>(ParcelPlacement.Loose);
         private readonly List<Parcel> _stackBuffer = new List<Parcel>();
 
         private Rigidbody _body;
         private Collider _collider;
         private StorageSurface _top;
+        private ParcelPlacement _appliedPlacement = ParcelPlacement.Loose;
         private bool _built;
         private float _tiltBreakDegrees = 25f;
         private float _impactBreakImpulse = 2.5f;
@@ -141,12 +145,111 @@ namespace BoxCo.Gameplay
             _body = GetComponent<Rigidbody>();
             _collider = GetComponent<Collider>();
             _definitionIndex.OnChange += OnDefinitionIndexChanged;
+            _placement.OnChange += OnPlacementChanged;
         }
 
         public override void OnStartClient()
         {
             base.OnStartClient();
+            SurfaceRegistry.RegisterParcel(ObjectId, this);
             Build(_definitionIndex.Value);
+
+            // A late joiner sees a depot mid-shift, with parcels already in hands and on shelves.
+            if (!IsServerStarted)
+            {
+                ApplyPlacement(_placement.Value);
+            }
+        }
+
+        public override void OnStartServer()
+        {
+            base.OnStartServer();
+            SurfaceRegistry.RegisterParcel(ObjectId, this);
+        }
+
+        public override void OnStopClient()
+        {
+            base.OnStopClient();
+            SurfaceRegistry.UnregisterParcel(ObjectId);
+        }
+
+        /// <summary>
+        /// Clears the hands of whoever held this parcel before, unless they are still holding it. Tracked
+        /// locally rather than read from the change event, because the server applies its own decisions
+        /// without one.
+        /// </summary>
+        private void ReleaseFormerCarrier(ParcelPlacement next)
+        {
+            if (_appliedPlacement.State != ParcelState.Held)
+            {
+                return;
+            }
+
+            if (next.State == ParcelState.Held && next.CarrierId == _appliedPlacement.CarrierId)
+            {
+                return;
+            }
+
+            NetworkPlayer previousCarrier = NetworkPlayer.Find(_appliedPlacement.CarrierId);
+            if (previousCarrier != null && previousCarrier.Carrier != null
+                && previousCarrier.Carrier.Carried == this)
+            {
+                previousCarrier.Carrier.SetCarried(null);
+            }
+        }
+
+        private void OnPlacementChanged(ParcelPlacement previous, ParcelPlacement next, bool asServer)
+        {
+            // A host receives this twice, once as the server and once as its own client, and it already
+            // applied the change at the moment it made the decision. Testing only the flag would let the
+            // second delivery re-run the whole placement on the one machine that least needs it.
+            if (asServer || IsServerStarted)
+            {
+                return;
+            }
+
+            ApplyPlacement(next);
+        }
+
+        /// <summary>Rebuilds the local world from what the host says, without judging any of it.</summary>
+        private void ApplyPlacement(ParcelPlacement placement)
+        {
+            // Whoever was holding this has to be told they no longer are. Only the machine that made the
+            // decision cleared its own copy; every other machine kept a player standing there with a parcel
+            // that is now on a shelf - hands full forever, unable to pick anything up again.
+            ReleaseFormerCarrier(placement);
+            _appliedPlacement = placement;
+
+            switch (placement.State)
+            {
+                case ParcelState.Held:
+                    NetworkPlayer carrier = NetworkPlayer.Find(placement.CarrierId);
+                    if (carrier == null || carrier.Carrier == null)
+                    {
+                        return;
+                    }
+
+                    carrier.Carrier.SetCarried(this);
+                    SetHeld(carrier.Carrier.Hand);
+                    break;
+
+                case ParcelState.Parked:
+                    StorageSurface surface = SurfaceRegistry.Resolve(placement.SurfaceKind, placement.SurfaceId);
+                    if (surface == null)
+                    {
+                        Debug.LogWarning(
+                            $"[BOXCO] Parcel {DisplayName} is parked on a surface this machine cannot find " +
+                            $"({placement.SurfaceKind} {placement.SurfaceId}).", this);
+                        return;
+                    }
+
+                    surface.Place(this, new Vector2Int(placement.CellX, placement.CellY));
+                    break;
+
+                default:
+                    SetLoose(Vector3.zero);
+                    break;
+            }
         }
 
         /// <summary>Called on the server only, before the object is spawned.</summary>
@@ -231,6 +334,96 @@ namespace BoxCo.Gameplay
             }
         }
 
+        // ---------------------------------------------------------------------------------------------
+        // Requests and decisions.
+        //
+        // A client asks; the host decides. The validation the host runs is the very same Can* method the
+        // client used to draw its prompt, so the two can never drift into disagreeing about the rules - the
+        // client is simply predicting an answer it does not get to give.
+        // ---------------------------------------------------------------------------------------------
+
+        [ServerRpc(RequireOwnership = false)]
+        public void ServerRequestPickUp(NetworkConnection sender = null)
+        {
+            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
+            if (player == null || player.Carrier == null || !player.Carrier.CanPickUp(this))
+            {
+                return;
+            }
+
+            player.Carrier.SetCarried(this);
+            ServerApply(ParcelPlacement.HeldBy(sender.ClientId));
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        public void ServerRequestPlace(SurfaceKind kind, int surfaceId, int cellX, int cellY, NetworkConnection sender = null)
+        {
+            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
+            StorageSurface surface = SurfaceRegistry.Resolve(kind, surfaceId);
+            var cell = new Vector2Int(cellX, cellY);
+
+            if (player == null || player.Carrier == null || player.Carrier.Carried != this)
+            {
+                return;
+            }
+
+            if (surface == null || !surface.CanPlace(this, cell, out string _))
+            {
+                return;
+            }
+
+            // The cells are claimed by applying the placement, not here. Claiming them twice used to be
+            // harmless and is now simply redundant.
+            player.Carrier.SetCarried(null);
+            ServerApply(new ParcelPlacement
+            {
+                State = ParcelState.Parked,
+                CarrierId = -1,
+                SurfaceKind = kind,
+                SurfaceId = surfaceId,
+                CellX = cell.x,
+                CellY = cell.y
+            });
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        public void ServerRequestRelease(Vector3 impulse, bool breakStack, NetworkConnection sender = null)
+        {
+            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
+            if (player == null || player.Carrier == null || player.Carrier.Carried != this)
+            {
+                return;
+            }
+
+            player.Carrier.SetCarried(null);
+
+            // A thrown tower comes apart in the air; a tower set down deliberately stays standing.
+            if (breakStack)
+            {
+                BreakStack();
+            }
+
+            ServerRelease(impulse);
+        }
+
+        /// <summary>Server side release, also used when a stack is knocked apart.</summary>
+        internal void ServerRelease(Vector3 impulse)
+        {
+            ServerApply(ParcelPlacement.Loose);
+
+            if (impulse != Vector3.zero)
+            {
+                _body.linearVelocity = Vector3.zero;
+                _body.AddForce(impulse, ForceMode.VelocityChange);
+            }
+        }
+
+        private void ServerApply(ParcelPlacement placement)
+        {
+            _placement.Value = placement;
+            ApplyPlacement(placement);
+        }
+
         /// <summary>This parcel followed by everything stacked on it, base first.</summary>
         public void CollectStack(List<Parcel> into)
         {
@@ -267,7 +460,10 @@ namespace BoxCo.Gameplay
             State = ParcelState.Loose;
 
             transform.SetParent(null, true);
-            _body.isKinematic = false;
+
+            // Physics runs in one place. On a client the box is kinematic and simply follows what the
+            // network transform reports, or two simulations would fight over the same falling box.
+            _body.isKinematic = !IsServerStarted;
 
             // A stack set down keeps standing, so everything riding on it becomes solid again too.
             SetStackCollidersEnabled(true);
@@ -276,11 +472,6 @@ namespace BoxCo.Gameplay
             // against whichever shelf it used to sit under.
             RefreshHeadroom(_floorStackMaxCells);
 
-            if (impulse != Vector3.zero)
-            {
-                _body.linearVelocity = Vector3.zero;
-                _body.AddForce(impulse, ForceMode.VelocityChange);
-            }
         }
 
         internal void SetParked(StorageSurface surface, Vector2Int origin)
@@ -308,7 +499,9 @@ namespace BoxCo.Gameplay
         /// </summary>
         public void BreakStack()
         {
-            if (!HasStackedParcels)
+            // Collapsing a tower changes where several parcels are, which is game state. Only the host may
+            // decide it; everyone else finds out because each freed parcel replicates its new placement.
+            if (!IsServerStarted || !HasStackedParcels)
             {
                 return;
             }
@@ -319,15 +512,16 @@ namespace BoxCo.Gameplay
             // Top down, so each parcel leaves its supporting surface before that surface is freed.
             for (int i = _stackBuffer.Count - 1; i >= 1; i--)
             {
-                _stackBuffer[i].SetLoose(Vector3.zero);
+                _stackBuffer[i].ServerRelease(Vector3.zero);
             }
         }
 
         private void Update()
         {
             // Only a free standing tower can topple. Parked towers are held by a shelf, carried ones by a
-            // player, and a parcel with nothing on top has nothing to lose.
-            if (State != ParcelState.Loose || !HasStackedParcels)
+            // player, and a parcel with nothing on top has nothing to lose. And only the host judges it,
+            // since toppling is a decision about the world rather than a picture of it.
+            if (!IsServerStarted || State != ParcelState.Loose || !HasStackedParcels)
             {
                 return;
             }
@@ -340,6 +534,11 @@ namespace BoxCo.Gameplay
 
         private void OnCollisionEnter(Collision collision)
         {
+            if (!IsServerStarted)
+            {
+                return;
+            }
+
             Parcel root = StackRoot;
             if (root.State != ParcelState.Loose || !root.HasStackedParcels)
             {

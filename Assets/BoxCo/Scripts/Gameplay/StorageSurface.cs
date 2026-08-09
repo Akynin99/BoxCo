@@ -30,6 +30,18 @@ namespace BoxCo.Gameplay
         /// <summary>Parcel this surface belongs to, or null for a shelf.</summary>
         public Parcel Owner { get; private set; }
 
+        /// <summary>
+        /// Network identity for a shelf, assigned in build order. Negative means this surface is not a shelf
+        /// and is identified by its owning parcel instead.
+        /// </summary>
+        public int ShelfId { get; private set; } = -1;
+
+        public void AssignShelfId(int id)
+        {
+            ShelfId = id;
+            SurfaceRegistry.RegisterShelf(id, this);
+        }
+
         public Vector2Int Cells => cells;
         public int HeadroomCells => headroomCells;
         public float CellSize => cellSize;
@@ -130,10 +142,16 @@ namespace BoxCo.Gameplay
             return true;
         }
 
+        /// <summary>
+        /// Order matters and is not obvious: the parcel leaves its previous surface as part of being parked,
+        /// and when that previous surface is this one - which happens whenever the same placement is applied
+        /// twice - releasing after occupying would erase the entry that was just made. Park first, then claim
+        /// the cells, and applying the same placement any number of times lands on the same state.
+        /// </summary>
         public void Place(Parcel parcel, Vector2Int origin)
         {
-            Grid.Occupy(origin, parcel.FootprintXZ, parcel);
             parcel.SetParked(this, origin);
+            Grid.Occupy(origin, parcel.FootprintXZ, parcel);
         }
 
         public void Remove(Parcel parcel)

@@ -28,6 +28,9 @@ namespace BoxCo.Gameplay
                 return null;
             }
 
+            // Ids from a previous session must not resolve to shelves that no longer exist.
+            SurfaceRegistry.Clear();
+
             var root = new GameObject("Greybox").transform;
             root.SetParent(parent, false);
 
@@ -213,7 +216,7 @@ namespace BoxCo.Gameplay
                     config.zonePadSize,
                     destination.SignColor);
 
-                RackBuilder.Build(config, balance, destination, center, root);
+                RackBuilder.Build(config, balance, destination, i, center, root);
             }
         }
 
