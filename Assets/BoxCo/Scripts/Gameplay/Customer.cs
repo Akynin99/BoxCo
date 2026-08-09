@@ -109,6 +109,15 @@ namespace BoxCo.Gameplay
             }
         }
 
+        /// <summary>
+        /// Host side: gives back time that did not happen. A solo host can stop the world, and a customer
+        /// who was patient before a pause has to be exactly as patient after it.
+        /// </summary>
+        internal void ServerAddPatience(uint ticks)
+        {
+            _patienceEndTick.Value += ticks;
+        }
+
         /// <summary>Host side: someone ahead in the queue left, so shuffle up.</summary>
         public void ServerSetQueueSlot(int slot)
         {

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using BoxCo.Core;
 using BoxCo.Data;
 using UnityEngine;
 
@@ -90,7 +91,7 @@ namespace BoxCo.Gameplay
                 var source = go.AddComponent<AudioSource>();
                 source.clip = audio.ambienceLoop;
                 source.loop = true;
-                source.volume = audio.ambienceVolume;
+                AudioBuses.Register(source, AudioBus.Effects, audio.ambienceVolume);
                 source.spatialBlend = 1f;
                 source.rolloffMode = AudioRolloffMode.Linear;
                 source.minDistance = audio.ambienceMinDistance;

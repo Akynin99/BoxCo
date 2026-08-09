@@ -36,6 +36,11 @@ namespace BoxCo.Core
 
         private void Initialize()
         {
+            // Before the registry, because a volume or a frame cap applies to whatever loads next, and the
+            // player set these long before this session started.
+            GameSettings.Load();
+            GameSettings.LoadBindings(UnityEngine.InputSystem.InputSystem.actions);
+
             Registry = Resources.Load<DefinitionRegistry>(RegistryResourcePath);
             if (Registry == null)
             {

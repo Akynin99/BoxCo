@@ -1,3 +1,4 @@
+using BoxCo.Core;
 using BoxCo.Data;
 using UnityEngine;
 
@@ -24,12 +25,13 @@ namespace BoxCo.Gameplay
             _source.clip = defect.LoopSound;
             _source.loop = true;
             _source.playOnAwake = false;
-            _source.volume = config.defectVolume;
+
             _source.spatialBlend = 1f;
             _source.rolloffMode = config.defectRolloff;
             _source.minDistance = config.defectMinDistance;
             _source.maxDistance = config.defectMaxDistance;
             _source.dopplerLevel = 0f;
+            AudioBuses.Register(_source, AudioBus.Effects, config.defectVolume);
             _source.Play();
         }
     }

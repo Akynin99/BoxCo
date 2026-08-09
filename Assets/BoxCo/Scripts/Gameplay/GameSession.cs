@@ -51,6 +51,18 @@ namespace BoxCo.Gameplay
         private StorageSurface _bed;
         private DefinitionRegistry _registry;
         private uint _nextCustomerTick;
+        private bool _worldPaused;
+        private uint _pausedAtTick;
+
+        /// <summary>
+        /// Whether stopping the world is a legal thing to ask for.
+        ///
+        /// Only when one person is playing. Pausing is a solo courtesy; with a second player in the depot it
+        /// would be one person freezing somebody else's game, and there is no version of that worth having.
+        /// </summary>
+        public bool CanPauseWorld => IsServerStarted && ServerManager.Clients.Count <= 1;
+
+        public bool WorldPaused => _worldPaused;
 
         public ShiftPhase Phase => _phase.Value;
         public int ShiftNumber => _shiftNumber.Value;
@@ -157,6 +169,42 @@ namespace BoxCo.Gameplay
             BeginShift();
         }
 
+        /// <summary>
+        /// Stops or restarts the day. Every deadline in the shift is a tick number, so the time that passed
+        /// while nothing was happening is handed back to each of them on the way out - otherwise a pause
+        /// would quietly cost the crew a minute of their shift and a customer their patience.
+        /// </summary>
+        public void SetWorldPaused(bool paused)
+        {
+            if (!IsServerStarted || _worldPaused == paused || (paused && !CanPauseWorld))
+            {
+                return;
+            }
+
+            _worldPaused = paused;
+
+            if (paused)
+            {
+                _pausedAtTick = TimeManager.Tick;
+            }
+            else
+            {
+                uint slept = TimeManager.Tick - _pausedAtTick;
+                _shiftEndTick.Value += slept;
+                _nextCustomerTick += slept;
+                foreach (Customer customer in _queue)
+                {
+                    if (customer != null)
+                    {
+                        customer.ServerAddPatience(slept);
+                    }
+                }
+            }
+
+            Time.timeScale = paused ? 0f : 1f;
+            AudioListener.pause = paused;
+        }
+
         private void Update()
         {
             if (_bed == null)
@@ -170,6 +218,18 @@ namespace BoxCo.Gameplay
 
             if (!IsServerStarted)
             {
+                return;
+            }
+
+            // Somebody joined a paused game. Their world would be frozen and nothing they did would take, so
+            // the pause loses rather than the second player.
+            if (_worldPaused)
+            {
+                if (!CanPauseWorld)
+                {
+                    SetWorldPaused(false);
+                }
+
                 return;
             }
 

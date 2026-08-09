@@ -1,0 +1,171 @@
+using System;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace BoxCo.Core
+{
+    /// <summary>
+    /// Everything the player sets for themselves, and the only place it is written down.
+    ///
+    /// These are not game state. Volumes, key bindings and a frame cap belong to the machine somebody is
+    /// sitting at, not to the depot - they are never replicated, never in the save file, and a client and a
+    /// host may disagree about all of them. That is why they live in PlayerPrefs rather than anywhere near
+    /// the host's authoritative world.
+    /// </summary>
+    public static class GameSettings
+    {
+        /// <summary>Caps offered in the graphics section, highest first.</summary>
+        public static readonly int[] FrameRateOptions = { 240, 165, 144, 120, 90, 60, 30 };
+
+        private const string VolumeKey = "boxco.volume.";
+        private const string SensitivityKey = "boxco.look.sensitivity";
+        private const string SprintToggleKey = "boxco.sprint.toggle";
+        private const string FrameRateKey = "boxco.graphics.framerate";
+        private const string BindingsKey = "boxco.input.bindings";
+
+        private static readonly float[] Volumes = { 1f, 1f, 1f };
+
+        private static float _mouseSensitivity = 1f;
+        private static bool _sprintIsToggle;
+        private static int _frameRateCap = 60;
+        private static bool _loaded;
+
+        /// <summary>Raised whenever anything changes, so open UI and live audio follow without polling.</summary>
+        public static event Action Changed;
+
+        public static float MouseSensitivity
+        {
+            get => _mouseSensitivity;
+            set
+            {
+                _mouseSensitivity = Mathf.Clamp(value, 0.2f, 3f);
+                PlayerPrefs.SetFloat(SensitivityKey, _mouseSensitivity);
+                Commit();
+            }
+        }
+
+        public static bool SprintIsToggle
+        {
+            get => _sprintIsToggle;
+            set
+            {
+                _sprintIsToggle = value;
+                PlayerPrefs.SetInt(SprintToggleKey, value ? 1 : 0);
+                Commit();
+            }
+        }
+
+        public static int FrameRateCap
+        {
+            get => _frameRateCap;
+            set
+            {
+                _frameRateCap = Mathf.Max(1, value);
+                PlayerPrefs.SetInt(FrameRateKey, _frameRateCap);
+                ApplyFrameRate();
+                Commit();
+            }
+        }
+
+        public static float VolumeOf(AudioBus bus)
+        {
+            int index = (int)bus;
+            return index >= 0 && index < Volumes.Length ? Volumes[index] : 1f;
+        }
+
+        public static void SetVolume(AudioBus bus, float value)
+        {
+            int index = (int)bus;
+            if (index < 0 || index >= Volumes.Length)
+            {
+                return;
+            }
+
+            Volumes[index] = Mathf.Clamp01(value);
+            PlayerPrefs.SetFloat(VolumeKey + bus, Volumes[index]);
+            AudioBuses.Apply();
+            Commit();
+        }
+
+        /// <summary>Reads everything back and applies it. Safe to call more than once.</summary>
+        public static void Load()
+        {
+            if (_loaded)
+            {
+                return;
+            }
+
+            _loaded = true;
+
+            foreach (AudioBus bus in Enum.GetValues(typeof(AudioBus)))
+            {
+                Volumes[(int)bus] = PlayerPrefs.GetFloat(VolumeKey + bus, 1f);
+            }
+
+            _mouseSensitivity = PlayerPrefs.GetFloat(SensitivityKey, 1f);
+            _sprintIsToggle = PlayerPrefs.GetInt(SprintToggleKey, 0) == 1;
+
+            // Sixty by default rather than uncapped: this is a co-op game people will run alongside a voice
+            // client, and an unbounded frame rate on a greybox burns a laptop for nothing.
+            _frameRateCap = PlayerPrefs.GetInt(FrameRateKey, 60);
+
+            ApplyFrameRate();
+            AudioBuses.Apply();
+        }
+
+        /// <summary>
+        /// Restores rebound keys. Called once the input asset exists, which is later than everything else
+        /// here - the actions are a project setting and are not loaded before the first scene.
+        /// </summary>
+        public static void LoadBindings(InputActionAsset actions)
+        {
+            if (actions == null)
+            {
+                return;
+            }
+
+            string json = PlayerPrefs.GetString(BindingsKey, string.Empty);
+            if (!string.IsNullOrEmpty(json))
+            {
+                actions.LoadBindingOverridesFromJson(json);
+            }
+        }
+
+        public static void SaveBindings(InputActionAsset actions)
+        {
+            if (actions == null)
+            {
+                return;
+            }
+
+            PlayerPrefs.SetString(BindingsKey, actions.SaveBindingOverridesAsJson());
+            Commit();
+        }
+
+        public static void ResetBindings(InputActionAsset actions)
+        {
+            if (actions == null)
+            {
+                return;
+            }
+
+            actions.RemoveAllBindingOverrides();
+            PlayerPrefs.DeleteKey(BindingsKey);
+            Commit();
+        }
+
+        private static void ApplyFrameRate()
+        {
+            // VSync outranks targetFrameRate, so a cap that is quietly ignored is the usual reason a setting
+            // like this appears to do nothing.
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = _frameRateCap;
+        }
+
+        private static void Commit()
+        {
+            PlayerPrefs.Save();
+            Changed?.Invoke();
+        }
+    }
+}

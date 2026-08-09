@@ -34,6 +34,7 @@ namespace BoxCo.Gameplay
         private InputAction _jumpAction;
         private float _pitch;
         private float _verticalSpeed;
+        private bool _sprintLatched;
 
         private void Awake()
         {
@@ -81,12 +82,8 @@ namespace BoxCo.Gameplay
 
         private void Update()
         {
-            // Escape releases the mouse so the editor stays usable without stopping play mode.
-            if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
-            {
-                SetCursorLocked(Cursor.lockState != CursorLockMode.Locked);
-            }
-
+            // Escape belongs to the pause menu, which switches this component off - and switching it off is
+            // what frees the cursor. Two owners of the cursor lock is how you get a menu you cannot click.
             if (Cursor.lockState == CursorLockMode.Locked)
             {
                 ApplyLook();
@@ -102,7 +99,7 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            Vector2 delta = _lookAction.ReadValue<Vector2>() * lookSensitivity;
+            Vector2 delta = _lookAction.ReadValue<Vector2>() * lookSensitivity * GameSettings.MouseSensitivity;
             transform.Rotate(Vector3.up, delta.x, Space.World);
 
             _pitch = Mathf.Clamp(_pitch - delta.y, -maxPitch, maxPitch);
@@ -112,8 +109,7 @@ namespace BoxCo.Gameplay
         private void ApplyMovement()
         {
             Vector2 input = _moveAction != null ? _moveAction.ReadValue<Vector2>() : Vector2.zero;
-            bool sprinting = _sprintAction != null && _sprintAction.IsPressed();
-            float speed = sprinting ? sprintSpeed : walkSpeed;
+            float speed = IsSprinting() ? sprintSpeed : walkSpeed;
 
             Vector3 horizontal = (transform.right * input.x + transform.forward * input.y) * speed;
 
@@ -132,6 +128,31 @@ namespace BoxCo.Gameplay
             }
 
             _controller.Move((horizontal + Vector3.up * _verticalSpeed) * Time.deltaTime);
+        }
+
+        /// <summary>
+        /// Held or latched, depending on the setting. A shift is twelve minutes of running, and holding a key
+        /// for all of it is the kind of thing people quietly stop playing over.
+        /// </summary>
+        private bool IsSprinting()
+        {
+            if (_sprintAction == null)
+            {
+                return false;
+            }
+
+            if (!GameSettings.SprintIsToggle)
+            {
+                _sprintLatched = false;
+                return _sprintAction.IsPressed();
+            }
+
+            if (_sprintAction.WasPressedThisFrame())
+            {
+                _sprintLatched = !_sprintLatched;
+            }
+
+            return _sprintLatched;
         }
 
         /// <summary>
