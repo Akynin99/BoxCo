@@ -172,6 +172,12 @@ namespace BoxCo.Gameplay
         {
             _body = GetComponent<Rigidbody>();
             _collider = GetComponent<Collider>();
+
+            // Speculative contacts stop a dropped box from ever getting inside the floor in the first place,
+            // and the depenetration clamp makes sure that anything which does get in is walked out rather
+            // than launched. Both are cheap; a box shot across the room by the solver is not.
+            _body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            _body.maxDepenetrationVelocity = 1f;
             _networkTransform = GetComponent<FishNet.Component.Transforming.NetworkTransform>();
             _definitionIndex.OnChange += OnDefinitionIndexChanged;
             _placement.OnChange += OnPlacementChanged;
@@ -693,7 +699,47 @@ namespace BoxCo.Gameplay
             CollectStack(_stackBuffer);
             foreach (Parcel parcel in _stackBuffer)
             {
+                // Switched off and on again rather than straight on. Unity forgets a collider's ignore pairs
+                // when it is disabled, and that is the only way to forget them - a parcel that has just left
+                // one tower for another must not still be phasing through its old neighbours.
+                parcel._collider.enabled = false;
                 parcel._collider.enabled = enabled;
+            }
+
+            if (enabled)
+            {
+                StackRoot.ApplyStackCollisionIgnores();
+            }
+        }
+
+        /// <summary>
+        /// Stops a tower from fighting itself.
+        ///
+        /// A parcel standing on another one stays kinematic while the parcel underneath falls, and a
+        /// kinematic body has infinite mass: any contact between the two is resolved by moving the lower one,
+        /// and the direction available is down. The floor then pushes it back out at depenetration speed. On
+        /// screen that reads as the bottom box dipping a corner through the ground and firing upwards, taking
+        /// the stack apart - which is exactly what it is.
+        ///
+        /// Ignoring the pairs also means a tower no longer reports collisions with itself, so the impact that
+        /// breaks a stack can only ever come from outside it.
+        /// </summary>
+        private void ApplyStackCollisionIgnores()
+        {
+            _stackBuffer.Clear();
+            CollectStack(_stackBuffer);
+
+            for (int i = 0; i < _stackBuffer.Count; i++)
+            {
+                for (int j = i + 1; j < _stackBuffer.Count; j++)
+                {
+                    Collider above = _stackBuffer[i]._collider;
+                    Collider below = _stackBuffer[j]._collider;
+                    if (above != null && below != null && above.enabled && below.enabled)
+                    {
+                        Physics.IgnoreCollision(above, below, true);
+                    }
+                }
             }
         }
 
