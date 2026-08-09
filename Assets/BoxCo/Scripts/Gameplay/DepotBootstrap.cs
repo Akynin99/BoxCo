@@ -82,6 +82,13 @@ namespace BoxCo.Gameplay
 
         private void SpawnWorld(DefinitionRegistry registry)
         {
+            // With a shift running, the cargo in the depot is the truck's manifest and what customers hand
+            // in. Sample parcels would be neither, and they would be scored as if they were.
+            if (SpawnSession(registry))
+            {
+                return;
+            }
+
             // The audio spike lays out its own parcels, so the ordinary sample row would only clutter it.
             var spike = GetComponent<DepotAudioSpike>();
             if (spike != null && spike.enabled)
@@ -91,6 +98,19 @@ namespace BoxCo.Gameplay
             }
 
             SpawnSampleParcels(registry, _greybox);
+        }
+
+        private bool SpawnSession(DefinitionRegistry registry)
+        {
+            if (registry.SessionPrefab == null)
+            {
+                Debug.LogWarning("[BOXCO] No session prefab in the registry, so the depot runs without a shift.", this);
+                return false;
+            }
+
+            GameObject instance = Instantiate(registry.SessionPrefab);
+            InstanceFinder.ServerManager.Spawn(instance);
+            return true;
         }
 
         private void SpawnSampleParcels(DefinitionRegistry registry, Transform parent)

@@ -119,4 +119,5 @@ value for one of them. Pressing Play therefore always exercises the networked pa
 single-player shortcut that would rot.
 
 To iterate on carrying offline, disable the NetworkManager object — the depot then spawns its sample parcels
-again. It skips them in a networked session on purpose, because parcels do not replicate yet.
+again. In a session it does not, because the shift decides what cargo exists: sample boxes would be scored as
+if a truck had brought them.

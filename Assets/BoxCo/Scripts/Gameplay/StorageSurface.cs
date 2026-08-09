@@ -99,6 +99,15 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
+            // A surface can be switched off while it still exists - the truck bed once the truck has gone.
+            // Checked here rather than at the prompt so the host refuses it too, since a client that has not
+            // heard about the phase yet will happily predict a placement onto it.
+            if (!enabled)
+            {
+                reason = $"The {displayName} is closed";
+                return false;
+            }
+
             if (Owner != null && !Owner.IsUpright)
             {
                 reason = "That parcel is tipped over";

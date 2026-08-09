@@ -13,12 +13,13 @@ MonoBehaviour:
   m_Name: BalanceConfig
   m_EditorClassIdentifier:
   shiftLengthSeconds: 720
-  truckIntervalSeconds: 90
-  truckStaySeconds: 45
-  parcelsPerShiftSolo: 35
-  parcelsPerShiftFourPlayers: 110
+  truckRoutesMin: 1
+  truckRoutesMax: 2
+  parcelsPerShiftSolo: 14
+  parcelsPerShiftFourPlayers: 45
   defectsPerShiftMin: 1
   defectsPerShiftMax: 2
+  leftoverOutboundParcels: 4
   payoutBySize:
   - 8
   - 12
@@ -31,8 +32,13 @@ MonoBehaviour:
   penaltyCustomerLeft: 15
   customerPatienceSeconds: 90
   maxActiveParcels: 150
-  parcelDimensions:
-  - {x: 0.35, y: 0.28, z: 0.35}
-  - {x: 0.5, y: 0.4, z: 0.5}
-  - {x: 0.7, y: 0.55, z: 0.6}
-  - {x: 0.95, y: 0.75, z: 0.8}
+  floorStackMaxCells: 6
+  stackTiltBreakDegrees: 25
+  stackImpactBreakImpulse: 2.5
+  stackBumpSpeed: 2.5
+  cellSize: 0.3
+  parcelFootprints:
+  - {x: 1, y: 1, z: 1}
+  - {x: 2, y: 1, z: 2}
+  - {x: 2, y: 2, z: 2}
+  - {x: 3, y: 2, z: 3}

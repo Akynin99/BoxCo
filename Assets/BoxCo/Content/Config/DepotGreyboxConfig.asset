@@ -12,23 +12,40 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b0c00008000000000000000000000000, type: 3}
   m_Name: DepotGreyboxConfig
   m_EditorClassIdentifier:
-  interiorSize: {x: 24, y: 16}
+  hallSize: {x: 24, y: 16}
   wallHeight: 4
   wallThickness: 0.3
-  dockOpeningWidth: 6
-  dockPadSize: {x: 5, y: 6}
-  windowOffsetX: 8
-  windowOpeningWidth: 3
+  doorWidth: 3
+  truckBaySize: {x: 12, y: 12}
+  dockGateWidth: 6
+  truckBedCells: {x: 12, y: 8}
+  truckBedHeadroomCells: 6
+  truckBedHeight: 0.6
+  truckPanelThickness: 0.12
+  truckColor: {r: 0.3, g: 0.36, b: 0.44, a: 1}
+  dispatchButtonHeight: 1.3
+  dispatchButtonSize: {x: 0.5, y: 0.5, z: 0.12}
+  dispatchButtonColor: {r: 0.72, g: 0.24, b: 0.2, a: 1}
+  customerRoomSize: {x: 14, y: 7}
+  serviceWindowCount: 1
+  serviceWindowWidth: 3
   windowSillHeight: 1.1
   windowOpeningHeight: 1.4
-  zonePadSize: {x: 4, y: 3}
-  zonePadZ: -4.5
-  zonePadSpacing: 4.6
-  zonePadFirstX: -6.9
-  isolatorPadCenter: {x: -9, y: 0, z: 6}
-  isolatorPadSize: {x: 3, y: 3}
+  isolatorRoomSize: {x: 5, y: 5}
+  isolatorRoomGap: 1
+  inboundRackRowZ: -3.4
+  outboundRackRowZ: 3.4
+  rackSpacing: 5.4
+  rackShelfCount: 2
+  shelfCellsWide: 8
+  shelfCellsDeep: 3
+  shelfHeadroomCells: 3
+  rackFirstShelfHeight: 0.55
+  rackShelfThickness: 0.08
+  rackSignHeight: 0.16
+  rackColor: {r: 0.44, g: 0.43, b: 0.4, a: 1}
   floorColor: {r: 0.32, g: 0.32, b: 0.34, a: 1}
   wallColor: {r: 0.55, g: 0.53, b: 0.48, a: 1}
-  dockPadColor: {r: 0.62, g: 0.5, b: 0.2, a: 1}
-  isolatorPadColor: {r: 0.65, g: 0.2, b: 0.18, a: 1}
-  windowPadColor: {r: 0.25, g: 0.45, b: 0.6, a: 1}
+  dockFloorColor: {r: 0.42, g: 0.36, b: 0.24, a: 1}
+  isolatorFloorColor: {r: 0.4, g: 0.24, b: 0.22, a: 1}
+  customerFloorColor: {r: 0.26, g: 0.33, b: 0.4, a: 1}

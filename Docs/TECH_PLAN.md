@@ -5,11 +5,13 @@ the GDD disagree, the GDD wins on *what the game is* and this plan wins on *how 
 
 ## 1. The game in one paragraph
 
-Co-op depot simulator for 1–4 players (demo). Trucks arrive in waves (~90 s), players unload the dock, sort
-parcels into four storage sectors, hand them to customers at the window, and carry the rare defective parcel
-(ticking, leaking) to the isolator. A shift is 12 minutes. One resource: money. Between shifts: five
-purchases and free rebuilding of the warehouse. The end of shift report attributes every mistake by name.
-Solo is playable with one AI worker.
+Co-op depot simulator for 1–4 players (demo). A shift is one truck and about 12 minutes. It arrives loaded
+with parcels addressed to this town; players empty it, sort them onto the racks and hand them over at the
+window. Meanwhile customers walk up with parcels addressed *elsewhere*, which are taken in, stored, and then
+loaded into that same truck before it leaves. The rare defective parcel (ticking, leaking) goes to the
+isolator instead. Dispatching the truck ends the day and opens the report, which attributes every mistake by
+name. One resource: money. Between shifts: five purchases and free rebuilding of the warehouse. Solo is
+playable with one AI worker.
 
 Four consequences that drive every technical decision:
 
@@ -18,6 +20,47 @@ Four consequences that drive every technical decision:
 - **Chaos is the product.** No roles, no station locks. Nothing may be gated behind one player.
 - **Audio is a mechanic, not polish.** Defect detection is perceptual — a 3D sound everyone nearby hears.
 - **Networking is the main risk**, and the GDD pre-empts it with three rules (see §4).
+
+### The day, end to end (decided 2026-08-09, extends the GDD)
+
+Cargo moves in two directions, and the truck is the clock.
+
+| Phase | What is possible | Ends when |
+|---|---|---|
+| **Unloading** | The truck is full. Parcels come out, get sorted onto the racks, get handed to customers. Customers also start arriving with parcels of their own. | The last parcel leaves the truck bed |
+| **Loading** | The empty truck accepts parcels. Anything on the racks may be put in — correctly or not. | A player presses the dispatch button, or the shift timer runs out |
+| **Report** | Nothing. The truck is closed and gone. | The players close it |
+
+- **Inbound cargo is addressed here.** Almost all of what the truck brings is for a customer in this town: it
+  is sorted, then collected at the window against a pickup code. The exception is a parcel this depot itself
+  misrouted on an earlier day, which comes back still addressed away and has to be shipped again.
+- **Outbound cargo is addressed away.** Only customers produce it. It is taken in at the window, stored like
+  anything else, and its whole purpose is to be in the truck when the truck leaves.
+- **The truck's route is random and may be two destinations at once.** A parcel loaded for a destination the
+  truck is not visiting is a paid mistake, charged once when the truck goes; a later truck brings it back and
+  it has to be shipped correctly after all.
+- **Nothing is finished in one day.** A customer may hand in a parcel for a city no truck is visiting this
+  shift, so outbound cargo waits on the racks for the right route. The warehouse carries over between shifts
+  and the depot is never empty at the start of a day. Storage is therefore a resource before the shop ever
+  sells more of it.
+- **The two phases never overlap.** Loading cannot begin while a single parcel is still on the bed, which
+  makes "is the truck empty" the only state the phase machine has to watch, and makes the switch legible in
+  the room rather than announced by UI.
+
+The report is itemised by where the money came from — handed to customers, shipped out — and every penalty is
+a line of its own with the name of whoever earned it. That is the one part of the design that must not be
+simplified: the whole co-op hypothesis is that the day ends with an argument about the list.
+
+Two things this needs from systems that already exist, and nothing more: **the truck bed is a
+`StorageSurface`** with a cell grid, exactly like a shelf, and **the service window sill is another one** —
+that is how a parcel physically changes hands in either direction. Loading is placement, unloading is a pick
+up, and both are already networked. The new code is the phase machine, the route roll, the scoring and the
+button.
+
+The consequence for content is that a destination is now two kinds of thing: **local** destinations name
+sectors of this town and are what inbound parcels are sorted by, **remote** ones are cities the truck drives
+to and are what outbound parcels are addressed to. That is a flag on `DestinationDefinition` and more assets,
+not a second system — rack sectors are still generated one per destination.
 
 ## 2. Architecture
 
@@ -33,7 +76,7 @@ Four consequences that drive every technical decision:
 | Layer | What | Where |
 |---|---|---|
 | Definitions | Immutable authored content + balance | `Assets/BoxCo/Content`, indexed by `DefinitionRegistry` |
-| Authoritative state | SyncTypes + host-only simulation (waves, customers, economy, event log) | FishNet behaviours, host services |
+| Authoritative state | SyncTypes + host-only simulation (shift phases, the truck, customers, economy, event log) | FishNet behaviours, host services |
 | Presentation | Meshes, stickers, audio, particles, UI | local on every client |
 | Persistence | JSON snapshot of the same records | host only, one slot |
 
@@ -88,14 +131,17 @@ Four rules that came out of actually building it, each earned the hard way:
 | Bucket | Parcel | Elsewhere |
 |---|---|---|
 | Static definition | id, size class, sticker, destination, route, defect, reveal text, spawn weight, fragile flag; cell footprint per size class in `BalanceConfig` | destinations, defects, equipment, customer archetypes, `BalanceConfig` |
-| Networked authoritative | instance id, definition index, lifecycle state, carrier, defect active, pickup code, supporting surface + origin cell | phase + end time, money, cell grids, truck manifest, customer queue, layout, claims |
+| Networked authoritative | instance id, definition index, lifecycle state, carrier, defect active, pickup code, supporting surface + origin cell | phase + end time, money, cell grids, today's truck route, customer queue, layout, claims |
 | Host-only runtime | perishable decay timer, `placedBy` for attribution | wave schedule, event log, AI job queue |
 | Persistent | parked records: surface + origin cell + definition (+ decay) | money, shift number, purchases, layout, format version |
 | Local / visual | mesh, sticker, code text, tick sound, puddle decals, placement ghost | animation, HUD, report screen, customer barks |
 
-Parcel lifecycle (authoritative): `InTruckManifest → Held(player) → InFlight → Loose → Parked(surface, cell)
-→ HandedOver`, with `Lost` when a truck leaves loaded and `Spoiled` when a cold parcel decays outside the
-fridge. A parcel parked on another parcel's top surface is how a stack is represented — there is no separate
+Parcel lifecycle (authoritative): `Held(player) → InFlight → Loose → Parked(surface, cell)`, entered either
+from the truck bed or from a customer at the window, and left by `HandedOver` (to a customer) or `Dispatched`
+(the truck drove off with it). A `Dispatched` parcel whose destination the truck was not visiting is charged
+as a misroute and comes back in a later manifest, so nothing but `Spoiled` — a cold parcel that decayed
+outside the fridge — actually removes a parcel from the game. Being in the truck is not a lifecycle state:
+the bed is a storage surface, so a parcel waiting there is `Parked` like any other. A parcel parked on another parcel's top surface is how a stack is represented — there is no separate
 stack object.
 
 **The contract this buys:** a new parcel type, destination, price or reveal line is an asset. A new defect is
@@ -149,6 +195,12 @@ Estimates are clean solo days — a dependency ordering, not a promise.
 cell grid described in §2, with stacking. That was scope added deliberately, because the fridge, the pallet
 truck and the pickup counter now cost a configuration rather than a system.
 
+**M3 so far:** the phase machine, the truck and the report exist. The truck bed and the racks are the same
+component with different cell counts, so unloading and loading needed no placement code of their own - only a
+host that spawns a manifest into the bed, watches it empty, and scores what is on it when the truck goes.
+Outbound cargo is seeded on the floor as a placeholder until customers can hand it in. Still to build:
+customers and the queue, the pickup window and its codes, and attribution by player in the report.
+
 **Audio spike result (2026-08-09): passed.** A ticking parcel among ten, in a depot with four spatialised
 noise sources, is found by ear quickly and without hesitation. The GDD's central bet — that a defect can
 announce itself well enough to be hunted — holds, so the isolator, the missed-defect penalty and the whole
@@ -160,7 +212,7 @@ condition that actually matters.
 | M0 | ✅ Foundation: stack compiles, folders, definition registry, greybox, offline controller | 2–3 | R7 version compatibility |
 | M1 | ✅ Offline carry slice: interaction, carrying, throwing, cell grid, stacking, audio spike | 2–3 | carrying feels good; a tick is audible |
 | M2 | ✅ Same over the network, 2 players, races, disconnects, prediction | 5–6 | **first multiplayer interaction test — passed** |
-| M3 | Crude shift: truck → racks → window → money → report | 5–6 | **first 2-player gameplay test** |
+| M3 | Crude shift, both directions: truck unload → racks → window → take-in → truck load → dispatch → report → next day on the same racks | 7–9 | **first 2-player gameplay test** |
 | M4 | Steam invites, 4 players, ticking defect, isolator | 5–6 | **the gate: is it audible, is it funny** |
 | M5 | 25 parcel types, conveyor, leaking, sorting audit, report v1, full 12 minutes | 6–8 | **first full shift** |
 | M6 | Shop: pallet truck, fridge + perishables | 4–5 | does new cargo really break the layout |
@@ -175,32 +227,42 @@ closes rather than continues. The plan deliberately spends no day on M5+ before 
 
 ## 6. Schedule reality
 
-Sum: ~50–60 clean days, i.e. 10–12 weeks solo for the full demo. The GDD's "3–4 weeks" is realistic only up
+Sum: ~52–63 clean days, i.e. 11–13 weeks solo for the full demo — M3 grew by the second cargo flow (A22). The GDD's "3–4 weeks" is realistic only up
 to the M4 gate (~20 days), which is almost certainly what it meant. Decide on the full demo after the gate.
 Cuts that do not damage the core hypothesis (chaos co-op + attribution + perceptual defects), in order:
 AI worker; warehouse expansion; second conveyor; leaking defect; customer archetypes down to one model.
-Never cut: the report with attribution, waves + window + queue, ticking + isolator, the 25 stickers, basic
+Never cut: the report with attribution, the truck's two phases, window + queue, ticking + isolator, the 25 stickers, basic
 build mode, saving.
 
 ## 7. GDD ambiguities
 
-None of these block M0–M2. A4, A5 and A12 are wanted before M3.
+None of these block M0–M2. A4, A5 and A12 were wanted before M3 and are answered. A23, A24, A26, A29 and A30 came out of A22 and were agreed on
+2026-08-09. They are still guesses at a mechanic the GDD does not contain rather than things the GDD says,
+so they are worth re-reading once the loop is playable — A29 in particular can only be settled by playing.
 
 | # | Question | Placeholder until answered |
 |---|---|---|
 | A1 | Demo scope lists 4 stations, §5 lists 6 (packing, cleaning) | no packing station; cleaning is what happens to puddles (A8) |
 | A2 | Fragile cargo appears in the balance table and report but not the demo scope | `fragile` flag exists in data, no mechanic |
 | A3 | Pallet truck is both a base dock tool and purchase #1 | start without it, so the first purchase is felt |
-| A4 | ✅ **Answered:** a destination is where the parcel is addressed to. Each destination owns a rack sector, sorting means putting a parcel in the sector its address belongs to, and the pickup code carries that sector | — |
+| A4 | ✅ **Answered:** a destination is where the parcel is addressed to. Each destination owns a rack sector, sorting means putting a parcel in the sector its address belongs to, and the pickup code carries that sector. **Amended by A22:** inbound parcels are all addressed to this town, so they cannot be sorted by city. A destination gains a local/remote flag — local ones are town sectors and sort the inbound flow, remote ones are truck routes and address the outbound flow | — |
 | A5 | ✅ **Answered:** an isolated parcel can be taken back out and handed over. A customer whose parcel is lost for good can be turned away by the player. A customer whose parcel is merely still somewhere in the depot comes back on a later day | — |
 | A6 | When is a sorting mistake locked in? | wrong handover instantly; sector mistakes audited at end of shift, so re-sorting fixes them |
 | A6b | **Does a parcel merely thrown onto a shelf count as sorted?** It lies there physically but occupies no cells, so the end of shift audit cannot see it. Three options: it does not count (throwing is fast but has to be tidied up), it counts (snapping becomes optional), or it settles into free cells by itself. This changes the tempo of the whole sorting loop and is needed before M5. | does not count — a loose parcel is invisible to storage |
 | A7 | Is spoiled perishable the same as the leaking defect? | separate `Spoiled` state: lost payout, not a 150 penalty |
 | A8 | What cleans up puddles with no cleaning station? | they evaporate after N seconds; slippery while present |
 | A9 | Is isolated cargo paid for? Does it still bang? Superseded in part by A5: the customer does come and the parcel can be fetched back out, so what is the penalty for handing over a parcel that is still defective? | fetching it out and handing it over pays normally but counts as a delivered defect; bang only outside the isolator |
-| A20 | ✅ **Agreed:** turning a customer away and customers returning on a later day both wait for persistence. In M3 an unserved customer simply leaves | — |
+| A20 | ✅ **Agreed:** turning a customer away and customers returning on a later day both wait. Note that A25 removed the stated reason — M3 now runs day after day on the same racks, so "a later day" exists and this is only scope, not a missing system. In M3 an unserved customer simply leaves | — |
 | A21 | ✅ **Answered:** one isolator per defect type. Four were named, not three - ticking, leaking, moving, stinking - which is exactly the `DefectBehaviour` set, so the rooms are generated one per registered defect rather than counted in code. Adding a defect asset adds its room | — |
-| A22 | ⚠️ **Answered: taking parcels *from* customers is a new mechanic.** This is a second cargo flow the GDD does not have anywhere - not in the shift loop, not in the economy, not in the report. It inverts the depot: today cargo enters by truck and leaves by window; this makes it also enter by window, and presumably leave by truck. Needed before it can be built: does an outgoing parcel have to be sorted or stored before collection, does the truck gain a loading phase, is it paid on acceptance or on dispatch, and does it count toward the shift's parcel quota? **Recommended: build it after M5**, once the one-directional loop is proven - a second flow doubles the debugging surface of a loop that does not exist yet | outbound only until the questions above are answered |
+| A22 | ✅ **Answered, and it replaces the GDD's shift structure.** Cargo runs both ways: the truck brings parcels addressed here (plus this depot's own misroutes coming back), customers bring only parcels addressed away. Outbound cargo is stored like any other and loaded into the same truck. The truck has an unloading phase and a loading phase, the second beginning the moment the bed is empty; a dispatch button closes it, and its departure ends the day. Loading a parcel for a destination the truck is not visiting is a penalty. See §1 "The day, end to end". It lands in M3, not after M5 — deferring it would mean building the shift loop twice | — |
+| A23 | ✅ **Agreed.** The GDD's waves are gone: it describes trucks every ~90 s across a 12-minute shift, A22 describes one truck whose departure *is* the end of the day. These cannot both be true, and the truck wins. It describes trucks arriving every ~90 s across a 12-minute shift; A22 describes one truck whose departure *is* the end of the day. These cannot both be true | one truck per shift. Its cargo is sized to fill the 12 minutes. Revisit at M5 when the full shift is first tuned |
+| A24 | ✅ **Agreed:** the shift timer forces the truck out; the button only ends the day early. | the shift timer forces the truck out; the button only ends it early. An unbounded day is not a state the report can be written from |
+| A25 | ✅ **Answered:** yes, a customer may hand in a parcel for a city the truck is not visiting today. It stays in the warehouse until a truck goes there. Note the two different meanings of "saved": cargo surviving **from one shift to the next inside a session** is just state that nobody clears, and belongs in M3; cargo surviving **quitting the game** is a file, and stays in M7 | — |
+| A26 | ✅ **Agreed:** paid on dispatch. | on dispatch. The report the design asks for has a "shipped" line, and paying at both ends would double-count. Accepting a parcel and never shipping it earns nothing and costs nothing |
+| A27 | ✅ **Answered:** yes, a parcel handed in by a customer can be defective. Inspection now has two doors instead of one, which is the strongest version of the mechanic — a stranger puts a ticking box on your counter and walks off | the rule is in from M3; the spawn weight for defective take-ins stays at 0 until M4, because until the isolator exists such a parcel has nowhere to go |
+| A28 | ✅ **Answered:** a parcel sent to the wrong city is not lost — a later truck returns it, and it must then be shipped correctly. The penalty is charged once, when it leaves | — |
+| A29 | ✅ **Agreed on a starting value, but this one is only settled by playing.** How many remote destinations against how many routes a day? With N cities and 2 routes an outbound parcel waits ~N/2 shifts, and the racks quietly fill with cargo nobody can ship yet | 2–3 remote destinations in M3, so a parcel rarely waits more than a day. This is the number that decides whether storage pressure is a mechanic or a softlock, and only playing can set it |
+| A30 | ✅ **Agreed.** Follows from A27: what may a player do with a defective parcel a customer is holding out? Refuse it at the window, take it and isolate it, or take it and ship it? | take it, and it is then an ordinary defect — isolating it is right and shipping it is a penalty. Refusing at the window is the same feature as turning a customer away (A20), so it waits for the same milestone |
 | A10 | Does ticking explode mid-shift? | no, only at end of shift |
 | A11 | Solo promises an AI worker, but hiring is purchase #5 at 5000 | one free AI in solo from shift one; the purchase is an extra hire |
 | A12 | ✅ **Answered:** rooms, not one hall. A large central rack room, and from it doors to the isolator space, to the customer room with the service windows, and to the truck bay | — |
@@ -224,10 +286,10 @@ M0 foundation → M1 carry/snap offline → M2 the same networked (2p)
 | Check | After | Clean days in |
 |---|---|---|
 | First multiplayer interaction test — **passed 2026-08-09** | M2 | ~10 |
-| First 2-player gameplay test | M3 | ~15 |
-| First 4-player chaos/fun test | M4 | ~21 |
-| First full 12-minute shift | M5 | ~28 |
-| First progression playtest | M7 | ~39 |
+| First 2-player gameplay test | M3 | ~17 |
+| First 4-player chaos/fun test | M4 | ~23 |
+| First full 12-minute shift | M5 | ~30 |
+| First progression playtest | M7 | ~41 |
 
 ## 9. Post-demo / EA
 

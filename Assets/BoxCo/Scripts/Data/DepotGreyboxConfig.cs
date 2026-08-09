@@ -22,6 +22,23 @@ namespace BoxCo.Data
         public Vector2 truckBaySize = new Vector2(12f, 12f);
         public float dockGateWidth = 6f;
 
+        [Header("The truck (parked in the bay, open end facing the hall)")]
+        [Tooltip("The cargo bed, in storage cells. This is the whole capacity of a day in both directions: " +
+                 "what arrives has to come out of it, and what ships has to fit back in.")]
+        public Vector2Int truckBedCells = new Vector2Int(12, 8);
+
+        [Tooltip("Cells of clear space above the bed, which is what decides how high cargo can be stacked.")]
+        public int truckBedHeadroomCells = 6;
+
+        public float truckBedHeight = 0.6f;
+        public float truckPanelThickness = 0.12f;
+        public Color truckColor = new Color(0.3f, 0.36f, 0.44f);
+
+        [Header("Dispatch button (on the bay wall)")]
+        public float dispatchButtonHeight = 1.3f;
+        public Vector3 dispatchButtonSize = new Vector3(0.5f, 0.5f, 0.12f);
+        public Color dispatchButtonColor = new Color(0.72f, 0.24f, 0.2f);
+
         [Header("Customer room (north of the hall)")]
         public Vector2 customerRoomSize = new Vector2(14f, 7f);
         public int serviceWindowCount = 1;
@@ -34,7 +51,11 @@ namespace BoxCo.Data
         public float isolatorRoomGap = 1f;
 
         [Header("Sorting racks in the hall")]
-        public float rackRowZ = 0f;
+        [Tooltip("Cargo waiting for a customer sorts into one row, cargo waiting for a truck into the other. " +
+                 "Same racks, opposite directions of travel.")]
+        public float inboundRackRowZ = -3.4f;
+
+        public float outboundRackRowZ = 3.4f;
         public float rackSpacing = 5.4f;
 
         [Header("Sorting racks (measured in storage cells, not metres)")]

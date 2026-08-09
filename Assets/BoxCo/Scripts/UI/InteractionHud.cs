@@ -4,11 +4,11 @@ using UnityEngine;
 namespace BoxCo.UI
 {
     /// <summary>
-    /// Crosshair and interaction prompt, drawn with IMGUI.
+    /// Crosshair, interaction prompt, shift banner and the end of day report, all drawn with IMGUI.
     ///
-    /// This is scaffolding, not the HUD. A real canvas arrives with the shift timer and money readout in
-    /// milestone M3; until then IMGUI costs no prefabs, no fonts and no scene wiring, and deleting it later
-    /// costs one file.
+    /// This is scaffolding, not the HUD. A real canvas is worth building once the report has to name players
+    /// and the numbers stop changing every day; until then IMGUI costs no prefabs, no fonts and no scene
+    /// wiring, and deleting it later costs one file.
     /// </summary>
     [DisallowMultipleComponent]
     [RequireComponent(typeof(PlayerInteractor))]
@@ -21,6 +21,8 @@ namespace BoxCo.UI
 
         private PlayerInteractor _interactor;
         private GUIStyle _promptStyle;
+        private GUIStyle _bannerStyle;
+        private GUIStyle _reportStyle;
         private string _notice;
         private float _noticeUntil;
 
@@ -48,8 +50,24 @@ namespace BoxCo.UI
                 fontSize = 16
             };
 
+            _bannerStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 18
+            };
+
+            _reportStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.UpperLeft,
+                fontSize = 16,
+                padding = new RectOffset(24, 24, 18, 18)
+            };
+
             float centerX = Screen.width * 0.5f;
             float centerY = Screen.height * 0.5f;
+
+            DrawShift(centerX);
+            DrawReport(centerX, centerY);
 
             GUI.color = new Color(1f, 1f, 1f, 0.65f);
             GUI.DrawTexture(
@@ -78,6 +96,61 @@ namespace BoxCo.UI
             GUI.DrawTexture(area, Texture2D.whiteTexture);
             GUI.color = Color.white;
             GUI.Label(area, prompt, _promptStyle);
+        }
+
+        private void DrawShift(float centerX)
+        {
+            GameSession session = GameSession.Instance;
+            if (session == null || session.Phase == ShiftPhase.Idle)
+            {
+                return;
+            }
+
+            string state = session.Phase switch
+            {
+                ShiftPhase.Unloading => $"unloading  ·  {Clock(session.SecondsRemaining)} left",
+                ShiftPhase.Loading => $"loading for {session.RouteLabel()}  ·  {Clock(session.SecondsRemaining)} left",
+                _ => "the truck has gone"
+            };
+
+            var area = new Rect(centerX - 320f, 12f, 640f, 32f);
+            GUI.color = new Color(0f, 0f, 0f, 0.5f);
+            GUI.DrawTexture(area, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            GUI.Label(area, $"Shift {session.ShiftNumber}  ·  {state}  ·  ${session.Money}", _bannerStyle);
+        }
+
+        private void DrawReport(float centerX, float centerY)
+        {
+            GameSession session = GameSession.Instance;
+            if (session == null || session.Phase != ShiftPhase.Report)
+            {
+                return;
+            }
+
+            ShiftReport report = session.Report;
+            var area = new Rect(centerX - 240f, centerY - 170f, 480f, 260f);
+
+            GUI.color = new Color(0f, 0f, 0f, 0.82f);
+            GUI.DrawTexture(area, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            string body =
+                $"End of shift {report.ShiftNumber}\n\n"
+                + $"Handed to customers      {report.DeliveredCount}      +${report.DeliveredPay}\n"
+                + $"Shipped out              {report.ShippedCount}      +${report.ShippedPay}\n"
+                + $"Sent to the wrong town   {report.MisroutedCount}      -${report.MisroutePenalty}\n\n"
+                + $"Day                      {(report.Net >= 0 ? "+" : "-")}${Mathf.Abs(report.Net)}\n"
+                + $"Depot                    ${report.MoneyAfter}\n\n"
+                + "Misrouted parcels come back on a later truck.";
+
+            GUI.Label(area, body, _reportStyle);
+        }
+
+        private static string Clock(float seconds)
+        {
+            int whole = Mathf.Max(0, Mathf.CeilToInt(seconds));
+            return $"{whole / 60:00}:{whole % 60:00}";
         }
     }
 }

@@ -13,28 +13,41 @@ namespace BoxCo.Data
     public sealed class BalanceConfig : ScriptableObject
     {
         [Header("Shift")]
+        [Tooltip("Hard end of the day. The truck leaves on its own when this runs out, so a crew that never " +
+                 "presses the dispatch button still gets a report.")]
         public float shiftLengthSeconds = 720f;
-        public float truckIntervalSeconds = 90f;
 
-        [Tooltip("How long a truck waits at the dock before leaving with whatever is still on board.")]
-        public float truckStaySeconds = 45f;
+        [Header("The truck")]
+        [Tooltip("How many destinations one truck visits. Rolled fresh every day from the remote " +
+                 "destinations, so a parcel may have to wait for a shift whose route includes its town.")]
+        public int truckRoutesMin = 1;
+
+        public int truckRoutesMax = 2;
 
         [Header("Volume")]
-        [Tooltip("Parcels per shift with a single player. Four players get the four player number.")]
-        public int parcelsPerShiftSolo = 35;
+        [Tooltip("Parcels in the truck with a single player. Four players get the four player number. " +
+                 "Whatever does not fit on the bed is not loaded, so this is a target rather than a promise.")]
+        public int parcelsPerShiftSolo = 14;
 
-        public int parcelsPerShiftFourPlayers = 110;
+        public int parcelsPerShiftFourPlayers = 45;
         public int defectsPerShiftMin = 1;
         public int defectsPerShiftMax = 2;
 
+        [Tooltip("Outbound parcels already waiting in the depot when a shift begins. Placeholder for the " +
+                 "customers who will hand them in - remove it once the queue exists.")]
+        public int leftoverOutboundParcels = 4;
+
         [Header("Payout")]
-        [Tooltip("Base payout per delivered parcel, indexed by ParcelSize.")]
+        [Tooltip("Base payout per parcel, indexed by ParcelSize. Paid when a customer collects it, and " +
+                 "again in the other direction when the truck carries one away to the right town.")]
         public int[] payoutBySize = { 8, 12, 16, 20 };
 
         [Tooltip("Payout for a perishable parcel that reached its customer in time.")]
         public int payoutColdRoute = 30;
 
         [Header("Penalties")]
+        [Tooltip("Charged once, when a truck leaves carrying a parcel for a town it is not visiting. The " +
+                 "parcel itself is not lost - a later truck brings it back to be shipped properly.")]
         public int penaltyWrongDestination = 25;
         public int penaltyBrokenFragile = 60;
         public int penaltyMissedDefect = 150;

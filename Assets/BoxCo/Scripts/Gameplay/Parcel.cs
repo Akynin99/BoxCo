@@ -474,6 +474,29 @@ namespace BoxCo.Gameplay
             }
         }
 
+        /// <summary>
+        /// Puts a parcel on a surface with no player behind it - a truck manifest, or cargo the depot is
+        /// seeded with. It skips the checks the request path runs because there is nobody to refuse: this is
+        /// the host arranging its own world, not answering a client.
+        /// </summary>
+        internal void ServerPark(StorageSurface surface, Vector2Int origin)
+        {
+            if (!IsServerStarted || !SurfaceRegistry.Describe(surface, out SurfaceKind kind, out int surfaceId))
+            {
+                return;
+            }
+
+            ServerApply(new ParcelPlacement
+            {
+                State = ParcelState.Parked,
+                CarrierId = -1,
+                SurfaceKind = kind,
+                SurfaceId = surfaceId,
+                CellX = origin.x,
+                CellY = origin.y
+            });
+        }
+
         private void ServerApply(ParcelPlacement placement)
         {
             _placement.Value = placement;

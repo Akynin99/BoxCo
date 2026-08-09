@@ -1,0 +1,24 @@
+namespace BoxCo.Gameplay
+{
+    /// <summary>
+    /// What part of the day the depot is in. The truck is the clock: it arrives full, and the moment the last
+    /// parcel comes off its bed it stops being cargo to unload and starts being space to fill.
+    ///
+    /// This is also the gate on what the host will accept at all - a request that makes no sense in the
+    /// current phase is refused rather than defended against everywhere it could go wrong.
+    /// </summary>
+    public enum ShiftPhase : byte
+    {
+        /// <summary>No shift yet. Players are in the depot, nothing is scored.</summary>
+        Idle = 0,
+
+        /// <summary>The truck is loaded and has to be emptied.</summary>
+        Unloading = 1,
+
+        /// <summary>The bed is clear and takes outbound cargo until someone sends the truck away.</summary>
+        Loading = 2,
+
+        /// <summary>The truck has gone. The day's money is on the wall and the next shift has not begun.</summary>
+        Report = 3
+    }
+}

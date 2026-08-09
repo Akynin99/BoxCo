@@ -26,9 +26,9 @@ namespace BoxCo.Gameplay
             IReadOnlyList<DefectDefinition> defects,
             Transform parent)
         {
-            if (config == null)
+            if (config == null || balance == null)
             {
-                Debug.LogError("[BOXCO] No greybox config assigned in the definition registry.");
+                Debug.LogError("[BOXCO] The definition registry needs both a greybox config and a balance config.");
                 return null;
             }
 
@@ -61,7 +61,7 @@ namespace BoxCo.Gameplay
             BuildWallAlongZ(root, "Wall_Hall_West", -hallHalfX, config.hallSize.y, westDoors, config);
             BuildWallAlongZ(root, "Wall_Hall_East", hallHalfX, config.hallSize.y, new List<Vector2>(), config);
 
-            BuildTruckBay(root, config, hallHalfX);
+            BuildTruckBay(root, config, balance, hallHalfX);
             BuildCustomerRoom(root, config, hallHalfZ);
             BuildIsolators(root, config, defects, isolatorCentres, hallHalfZ);
             BuildRacks(root, config, balance, destinations);
@@ -88,7 +88,8 @@ namespace BoxCo.Gameplay
             return centres;
         }
 
-        private static void BuildTruckBay(Transform root, DepotGreyboxConfig config, float hallHalfX)
+        private static void BuildTruckBay(
+            Transform root, DepotGreyboxConfig config, BalanceConfig balance, float hallHalfX)
         {
             Vector2 size = config.truckBaySize;
             float centreX = -(hallHalfX + size.x * 0.5f);
@@ -105,6 +106,32 @@ namespace BoxCo.Gameplay
             BuildWallAlongX(root, "Wall_Bay_South", -halfZ, size.x, new List<Vector2>(), config, centreX);
             BuildWallAlongZ(root, "Wall_Bay_Outer", centreX - halfX, size.y,
                 new List<Vector2> { new Vector2(-gate, gate) }, config);
+
+            // Parked against the outer wall with its open end towards the hall, so unloading is a straight
+            // walk rather than a lap around the vehicle.
+            float truckWidth = Mathf.Max(1, config.truckBedCells.x) * balance.cellSize;
+            TruckBuilder.Build(config, balance, new Vector3(centreX - halfX * 0.5f + truckWidth * 0.5f, 0f, 0f), root);
+
+            BuildDispatchButton(root, config, new Vector3(centreX + 2.5f, 0f, halfZ));
+        }
+
+        private static void BuildDispatchButton(Transform root, DepotGreyboxConfig config, Vector3 wallPoint)
+        {
+            Vector3 size = config.dispatchButtonSize;
+
+            // Proud of the wall rather than flush with it, so the aim probe can find it from inside the bay.
+            var position = new Vector3(
+                wallPoint.x,
+                config.dispatchButtonHeight,
+                wallPoint.z - (config.wallThickness + size.z) * 0.5f);
+
+            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = "DispatchButton";
+            box.transform.SetParent(root, false);
+            box.transform.localPosition = position;
+            box.transform.localScale = size;
+            box.GetComponent<MeshRenderer>().sharedMaterial = GreyboxMaterials.Shared(config.dispatchButtonColor);
+            box.AddComponent<DispatchButton>();
         }
 
         private static void BuildCustomerRoom(Transform root, DepotGreyboxConfig config, float hallHalfZ)
@@ -202,7 +229,30 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            float first = -(destinations.Count - 1) * config.rackSpacing * 0.5f;
+            int inbound = 0;
+            int outbound = 0;
+            foreach (DestinationDefinition destination in destinations)
+            {
+                if (destination == null)
+                {
+                    continue;
+                }
+
+                if (destination.IsLocal)
+                {
+                    inbound++;
+                }
+                else
+                {
+                    outbound++;
+                }
+            }
+
+            // Two rows facing each other: parcels waiting for a customer on one side, parcels waiting for a
+            // truck on the other. Rack ids stay tied to the destination's position in the registry rather
+            // than to its position in a row, so moving the rows around cannot renumber a shelf.
+            int placedInbound = 0;
+            int placedOutbound = 0;
             for (int i = 0; i < destinations.Count; i++)
             {
                 DestinationDefinition destination = destinations[i];
@@ -211,8 +261,13 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
-                var centre = new Vector3(first + i * config.rackSpacing, 0f, config.rackRowZ);
-                RackBuilder.Build(config, balance, destination, i, centre, root);
+                bool local = destination.IsLocal;
+                int count = local ? inbound : outbound;
+                int position = local ? placedInbound++ : placedOutbound++;
+
+                float x = -(count - 1) * config.rackSpacing * 0.5f + position * config.rackSpacing;
+                float z = local ? config.inboundRackRowZ : config.outboundRackRowZ;
+                RackBuilder.Build(config, balance, destination, i, new Vector3(x, 0f, z), root);
             }
         }
 

@@ -28,6 +28,10 @@ namespace BoxCo.Data
         [Tooltip("The one prefab every parcel in the game is spawned from. Which parcel it becomes is data.")]
         [SerializeField] private GameObject parcelPrefab;
 
+        [Tooltip("Carries the shift: phases, the truck's route, the money and the report. Spawned by the " +
+                 "host, so a depot running without a network manager simply has no shift.")]
+        [SerializeField] private GameObject sessionPrefab;
+
         private ParcelDefinition[] _parcelTable;
         private DestinationDefinition[] _destinationTable;
         private DefectDefinition[] _defectTable;
@@ -42,6 +46,7 @@ namespace BoxCo.Data
         public DepotGreyboxConfig Greybox => greybox;
         public AudioConfig Audio => audio;
         public GameObject ParcelPrefab => parcelPrefab;
+        public GameObject SessionPrefab => sessionPrefab;
 
         public IReadOnlyList<ParcelDefinition> Parcels => _parcelTable;
         public IReadOnlyList<DestinationDefinition> Destinations => _destinationTable;
