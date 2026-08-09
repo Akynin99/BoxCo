@@ -19,8 +19,8 @@ MonoBehaviour:
   truckBaySize: {x: 12, y: 12}
   dockGateWidth: 6
   truckBedCells: {x: 12, y: 8}
-  truckBedHeadroomCells: 6
-  truckBedHeight: 0.6
+  truckBedHeadroomCells: 8
+  truckBedHeight: 0.25
   truckPanelThickness: 0.12
   truckColor: {r: 0.3, g: 0.36, b: 0.44, a: 1}
   dispatchButtonHeight: 1.3

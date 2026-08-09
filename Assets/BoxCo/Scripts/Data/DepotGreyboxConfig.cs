@@ -27,10 +27,13 @@ namespace BoxCo.Data
                  "what arrives has to come out of it, and what ships has to fit back in.")]
         public Vector2Int truckBedCells = new Vector2Int(12, 8);
 
-        [Tooltip("Cells of clear space above the bed, which is what decides how high cargo can be stacked.")]
-        public int truckBedHeadroomCells = 6;
+        [Tooltip("Cells of clear space above the bed. It decides how high cargo can be stacked, and it is " +
+                 "also the ceiling players walk under, so it has to stay well clear of their 1.8 m.")]
+        public int truckBedHeadroomCells = 8;
 
-        public float truckBedHeight = 0.6f;
+        [Tooltip("Lip at the open end. Players walk in rather than climb in, so this must stay under the " +
+                 "character controller's 0.3 m step.")]
+        public float truckBedHeight = 0.25f;
         public float truckPanelThickness = 0.12f;
         public Color truckColor = new Color(0.3f, 0.36f, 0.44f);
 
