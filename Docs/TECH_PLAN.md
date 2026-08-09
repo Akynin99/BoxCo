@@ -126,6 +126,21 @@ Four rules that came out of actually building it, each earned the hard way:
 - **Every refusal is answered.** A silent no is indistinguishable from a dropped keypress, and the losing side
   of a race is exactly who most needs to be told what happened.
 
+### Interface (decided 2026-08-09)
+
+Everything on screen today - the prompt, the shift banner, the address card, the report, the pause menu and
+its settings - is **IMGUI**, drawn from code in `OnGUI`. That is a deliberate placeholder, not a choice of UI
+framework: it costs no prefabs, no canvas assets and no inspector wiring, which is what let each mechanic
+arrive with a readable interface on the same day it was built.
+
+It cannot ship. IMGUI allocates every frame, does not scale with resolution, has no gamepad navigation and
+cannot be styled. The pause menu in particular is the most photographed screen in the game.
+
+**The replacement is UI Toolkit, after the M4 gate.** Not uGUI: menus with tabs, sliders and a rebinding list
+are exactly what UXML and USS are for, the markup lives apart from the code so a designer can move things
+without a programmer, and it is the system Unity is actually developing. Building it before the gate would be
+a day spent on a demo that might not exist.
+
 ## 3. Core data model
 
 | Bucket | Parcel | Elsewhere |
@@ -195,11 +210,17 @@ Estimates are clean solo days — a dependency ordering, not a promise.
 cell grid described in §2, with stacking. That was scope added deliberately, because the fridge, the pallet
 truck and the pickup counter now cost a configuration rather than a system.
 
-**M3 so far:** the phase machine, the truck and the report exist. The truck bed and the racks are the same
-component with different cell counts, so unloading and loading needed no placement code of their own - only a
-host that spawns a manifest into the bed, watches it empty, and scores what is on it when the truck goes.
-Outbound cargo is seeded on the floor as a placeholder until customers can hand it in. Still to build:
-customers and the queue, the pickup window and its codes, and attribution by player in the report.
+**M3 is built and unproven.** The phase machine, the truck, the window, the queue, the economy and a report
+that names players all exist and run. The truck bed, the counter and the racks are one component with
+different cell counts, so unloading, loading and both directions of handover needed no placement code of
+their own. A pause menu with persisted settings came along with it, which was not in the plan and is worth
+the day it cost the moment somebody else has to play this.
+
+What closes M3 is not more code: **a player build and a two-player session.** Play mode is not proof, and the
+one milestone nobody built shipped magenta.
+
+The three loose ends going into M4: defects do not spawn at all yet, A9 needs an answer before the isolator
+can score anything, and A29 - how many towns against how many routes - can only be settled by playing.
 
 **Audio spike result (2026-08-09): passed.** A ticking parcel among ten, in a depot with four spatialised
 noise sources, is found by ear quickly and without hesitation. The GDD's central bet — that a defect can
@@ -220,7 +241,7 @@ condition that actually matters.
 | M8 | Solo AI worker | 4–5 | solo playability |
 | M9 | Reconnect and session resilience | 3–4 | R8 state integrity |
 | M10 | Performance and proxy LOD | 3–4 | R6 |
-| M11 | Polish to a complete demo | 5–7 | — |
+| M11 | Polish to a complete demo, including the real interface in UI Toolkit (see §2) | 5–7 | — |
 
 **M4 is a real gate.** The GDD says that if nobody laughs after twenty minutes with four people, the project
 closes rather than continues. The plan deliberately spends no day on M5+ before that check.
