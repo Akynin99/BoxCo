@@ -62,6 +62,41 @@ sectors of this town and are what inbound parcels are sorted by, **remote** ones
 to and are what outbound parcels are addressed to. That is a flag on `DestinationDefinition` and more assets,
 not a second system — rack sectors are still generated one per destination.
 
+### Entering a session (decided 2026-08-10)
+
+The game opens on a main menu, offline: Multiplayer, Settings, Customisation (a stub until it is designed),
+Quit. Multiplayer either creates a room or joins one by address. Creating or joining loads the gameplay scene
+once, and that is the last load a player ever sees — from the moment a session exists, every transition is
+physical.
+
+Players spawn in a **waiting room**: a closed room apart from the depot floor, with nothing to do in it but
+wait for friends. A physical button on its wall opens the invite panel; a second button, host-only, starts
+the shift, which today teleports the crew onto the depot floor. That teleport is a seam, not a shortcut: the
+room is meant to become a mail train car — windows showing movement, a tunnel hiding whatever ever needs
+streaming, walking out of the doors replacing the teleport — and none of the flow changes when it does. Late
+joiners during a shift skip the room and arrive on the floor.
+
+Before Steam, an invite is an address: the panel shows the host's address with a copy button, and the main
+menu can join by one. It is one view; Steam later replaces its backend, not the flow. A host who leaves ends
+the session for everyone — there is no host migration, by plan.
+
+The dev loop survives untouched: pressing Play in `Depot` still auto-hosts or auto-joins and skips the menu,
+because Multiplayer Play Mode virtual players cannot click through one. The menu path is exercised from
+`Boot`.
+
+### The truck arrives (decided 2026-08-10)
+
+The truck stops being parked scenery. It waits on the street west of the hall, drives up when the shift
+starts, and docks against the wall; the garage door opens onto the open end of its bed, so the doorway is
+sealed by the truck itself and there is never a way outside. Dispatch closes the door and the truck drives
+off. A window beside the door is how the crew watches it come and go.
+
+Two phases carry the theatre — `TruckArriving` and `TruckLeaving` — and everything else derives: the door is
+a pure function of phase, and the truck moves kinematically from the phase-change tick on every client, which
+is the conveyor rule applied to a lorry. Parked parcels ride the bed for free, because a parked parcel's
+position comes from its surface rather than the network. Customers stop teleporting the same way: the queue
+slot replicates as before, and the walk to it is local presentation.
+
 ## 2. Architecture
 
 1. **The host is the only writer of game state.** Clients send intent, the host validates and mutates, the
@@ -80,8 +115,9 @@ not a second system — rack sectors are still generated one per destination.
 | Presentation | Meshes, stickers, audio, particles, UI | local on every client |
 | Persistence | JSON snapshot of the same records | host only, one slot |
 
-Scenes: `Boot` (services, network manager) → `Depot` (the only gameplay scene; lobby, shift, build mode and
-the report are phases and UI on top of it).
+Scenes: `Boot` (services, then the offline main menu) → `Depot` (the only gameplay scene; the waiting room
+and the depot floor are two areas of one world, and the shift, build mode and the report are phases and UI
+on top of it). Entering a room loads `Depot` once; nothing loads after that — see §1.
 
 ### Storage model
 
@@ -136,10 +172,13 @@ arrive with a readable interface on the same day it was built.
 It cannot ship. IMGUI allocates every frame, does not scale with resolution, has no gamepad navigation and
 cannot be styled. The pause menu in particular is the most photographed screen in the game.
 
-**The replacement is UI Toolkit, after the M4 gate.** Not uGUI: menus with tabs, sliders and a rebinding list
-are exactly what UXML and USS are for, the markup lives apart from the code so a designer can move things
-without a programmer, and it is the system Unity is actually developing. Building it before the gate would be
-a day spent on a demo that might not exist.
+**The replacement is UI Toolkit, pulled forward into M4.5 (2026-08-10)**: the main menu and the waiting room
+need real menus anyway, so the whole migration rides along — menus first, HUD second, done when `OnGUI`
+appears nowhere. Not uGUI: menus with tabs, sliders and a rebinding list are exactly what UXML and USS are
+for, the markup lives apart from the code so a designer can move things without a programmer, and it is the
+system Unity is actually developing. Two risks are named up front, and both are checked in a player build in
+the first stage rather than the last: the font must cover Cyrillic, and runtime click handling under the
+Input System package must be proven.
 
 ## 3. Core data model
 
@@ -210,6 +249,30 @@ Estimates are clean solo days — a dependency ordering, not a promise.
 cell grid described in §2, with stacking. That was scope added deliberately, because the fridge, the pallet
 truck and the pickup counter now cost a configuration rather than a system.
 
+**M4's solo half is built (2026-08-10).** All four defects exist and are findable: ticking is heard,
+stinking hangs in a haze, a live parcel twitches, a leak spouts from the lid. Isolator rooms have pens, a
+night in the right pen turns a parcel back into ordinary cargo, and anything still broken when the truck
+leaves goes off and costs 150 with somebody's name on it. What is left of M4 needs people: Steam invites,
+four players, and re-running the audio spike with everyone talking at once. De-gated on 2026-08-10 — it runs
+whenever people are available, and nothing waits for it (see §5).
+
+Three decisions worth keeping:
+
+- **A defect belongs to the box, not to the type.** It was authored on `ParcelDefinition` and that made the
+  parcel card read the defect out loud - a type that always ticks is a label players learn instead of a sound
+  they hunt. It is now instance state rolled by the host at spawn, and the authored field survives only for
+  content that is meant to be always suspicious.
+- **Only the mesh shakes.** The collider, the cell grid and anything stacked on top hang off the parcel root,
+  so a twitching box occupies exactly the cells it did and towers on it stand still. Shaking the root would
+  have made a live parcel unstackable.
+- **A defect with no signal never spawns.** Detectability is a property of the asset - a sound, an effect or a
+  shake - and a defect authored without one stays out of the world rather than shipping an unavoidable
+  penalty.
+
+Beyond the plan, and worth the days they cost the moment anybody else plays this: a pause menu that stops the
+world only in solo, settings that persist, a rebindable control scheme, and an F1 sheet. All IMGUI, all
+placeholder (§2).
+
 **M3 is built and unproven.** The phase machine, the truck, the window, the queue, the economy and a report
 that names players all exist and run. The truck bed, the counter and the racks are one component with
 different cell counts, so unloading, loading and both directions of handover needed no placement code of
@@ -234,7 +297,8 @@ condition that actually matters.
 | M1 | ✅ Offline carry slice: interaction, carrying, throwing, cell grid, stacking, audio spike | 2–3 | carrying feels good; a tick is audible |
 | M2 | ✅ Same over the network, 2 players, races, disconnects, prediction | 5–6 | **first multiplayer interaction test — passed** |
 | M3 | Crude shift, both directions: truck unload → racks → window → take-in → truck load → dispatch → report → next day on the same racks | 7–9 | **first 2-player gameplay test** |
-| M4 | Steam invites, 4 players, ticking defect, isolator | 5–6 | **the gate: is it audible, is it funny** |
+| M4 | Steam invites, 4 players, audio re-test — floats until people are available; ~~defects, isolator~~ ✅ | 5–6 | is it audible, is it funny — **de-gated 2026-08-10**, blocks nothing |
+| M4.5 | Front end: main menu, waiting room, invite-by-address, UI Toolkit everywhere, the arriving truck, walking customers | 7–9 | menu → room → shift, two players, in a build |
 | M5 | 25 parcel types, conveyor, leaking, sorting audit, report v1, full 12 minutes | 6–8 | **first full shift** |
 | M6 | Shop: pallet truck, fridge + perishables | 4–5 | does new cargo really break the layout |
 | M7 | Build mode, expansion, save | 6–7 | **first progression playtest** |
@@ -243,13 +307,18 @@ condition that actually matters.
 | M10 | Performance and proxy LOD | 3–4 | R6 |
 | M11 | Polish to a complete demo, including the real interface in UI Toolkit (see §2) | 5–7 | — |
 
-**M4 is a real gate.** The GDD says that if nobody laughs after twenty minutes with four people, the project
-closes rather than continues. The plan deliberately spends no day on M5+ before that check.
+**The M4 gate was removed on 2026-08-10, by the designer's call.** The four-player fun check still exists —
+the GDD's question of whether anybody laughs has not been answered, only postponed — but it needs people who
+are not currently available, and waiting on it had started to block everything else. It now floats: it runs
+whenever there are hands, no later milestone waits for it, and the plan accepts that some built work may end
+up postdating a failed check.
 
 ## 6. Schedule reality
 
-Sum: ~52–63 clean days, i.e. 11–13 weeks solo for the full demo — M3 grew by the second cargo flow (A22). The GDD's "3–4 weeks" is realistic only up
-to the M4 gate (~20 days), which is almost certainly what it meant. Decide on the full demo after the gate.
+Sum: ~59–72 clean days, i.e. 12–15 weeks solo for the full demo — M3 grew by the second cargo flow (A22),
+and M4.5 added the front end: menu, waiting room, UI Toolkit and the truck that actually arrives. The GDD's
+"3–4 weeks" was realistic up to the four-player check (~20 days), which is almost certainly what it meant;
+that check is now unscheduled, so the full-demo decision has no fixed date either.
 Cuts that do not damage the core hypothesis (chaos co-op + attribution + perceptual defects), in order:
 AI worker; warehouse expansion; second conveyor; leaking defect; customer archetypes down to one model.
 Never cut: the report with attribution, the truck's two phases, window + queue, ticking + isolator, the 25 stickers, basic
@@ -285,6 +354,9 @@ so they are worth re-reading once the loop is playable — A29 in particular can
 | A28 | ✅ **Answered:** a parcel sent to the wrong city is not lost — a later truck returns it, and it must then be shipped correctly. The penalty is charged once, when it leaves | — |
 | A29 | ✅ **Agreed on a starting value, but this one is only settled by playing.** How many remote destinations against how many routes a day? With N cities and 2 routes an outbound parcel waits ~N/2 shifts, and the racks quietly fill with cargo nobody can ship yet | 2–3 remote destinations in M3, so a parcel rarely waits more than a day. This is the number that decides whether storage pressure is a mechanic or a softlock, and only playing can set it |
 | A30 | ✅ **Agreed.** Follows from A27: what may a player do with a defective parcel a customer is holding out? Refuse it at the window, take it and isolate it, or take it and ship it? | take it, and it is then an ordinary defect — isolating it is right and shipping it is a penalty. Refusing at the window is the same feature as turning a customer away (A20), so it waits for the same milestone |
+| A31 | The new menus force the language half of A19 early: Russian menus over English prompts is not a state anything ships in | the visible interface speaks Russian for now, matching the people who will playtest it; proper localisation stays an M11 question |
+| A32 | What is a room code before Steam? | the host's address, on the invite panel with a copy button, joined by a field in the main menu. One view — Steam later replaces its backend, not the flow |
+| A33 | How long does the truck take to drive in and out? | a few seconds each, in `BalanceConfig`. Pure theatre, tuned by eye |
 | A10 | Does ticking explode mid-shift? | no, only at end of shift |
 | A11 | Solo promises an AI worker, but hiring is purchase #5 at 5000 | one free AI in solo from shift one; the purchase is an extra hire |
 | A12 | ✅ **Answered:** rooms, not one hall. A large central rack room, and from it doors to the isolator space, to the customer room with the service windows, and to the truck bay | — |
@@ -300,18 +372,22 @@ so they are worth re-reading once the loop is playable — A29 in particular can
 
 ```
 M0 foundation → M1 carry/snap offline → M2 the same networked (2p)
-  → M3 crude shift → M4 Steam + 4p + ticking  ◀── GATE
+  → M3 crude shift → M4.5 front end
   → M5 content + conveyor + full 12 minutes → M6 shop → M7 build mode + save
   → M8 AI, M9 reconnect, M10 performance → M11 polish → complete demo
+
+M4 (Steam, 4 players, the fun check) floats beside the path: it runs whenever
+people are available, and nothing waits for it.
 ```
 
 | Check | After | Clean days in |
 |---|---|---|
 | First multiplayer interaction test — **passed 2026-08-09** | M2 | ~10 |
 | First 2-player gameplay test | M3 | ~17 |
-| First 4-player chaos/fun test | M4 | ~23 |
-| First full 12-minute shift | M5 | ~30 |
-| First progression playtest | M7 | ~41 |
+| Menu → room → shift, two players, in a build | M4.5 | ~25 |
+| First full 12-minute shift | M5 | ~32 |
+| First progression playtest | M7 | ~43 |
+| First 4-player chaos/fun test | M4 | whenever people are available (+5–6 days when it runs) |
 
 ## 9. Post-demo / EA
 
