@@ -5,12 +5,15 @@ using UnityEngine;
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// Assembles the placeholder depot shell out of boxes: floor, four walls, a dock gate in the west
-    /// wall, a pickup window in the north wall, and floor pads marking where the stations will go.
+    /// Assembles the placeholder depot: a central rack hall with rooms hanging off its walls - the truck bay
+    /// to the west, the customer room with the service windows to the north, and one isolator room per defect
+    /// type to the south.
     ///
-    /// Generated at runtime rather than authored, because the real floor plan is still an open question
-    /// (A12) and a temporary layout that is a handful of numbers is cheaper to argue about than geometry.
-    /// This whole file disappears when the authored layout lands in milestone M3.
+    /// The isolators are counted from the registered defects rather than written down as a number. A defect
+    /// is already an asset; its room should be too, or the two would drift the first time one is added.
+    ///
+    /// Generated rather than authored while the floor plan is still settling. This whole file is meant to be
+    /// deleted once the layout is worth building by hand.
     /// </summary>
     public static class DepotGreyboxBuilder
     {
@@ -20,6 +23,7 @@ namespace BoxCo.Gameplay
             DepotGreyboxConfig config,
             BalanceConfig balance,
             IReadOnlyList<DestinationDefinition> destinations,
+            IReadOnlyList<DefectDefinition> defects,
             Transform parent)
         {
             if (config == null)
@@ -34,171 +38,171 @@ namespace BoxCo.Gameplay
             var root = new GameObject("Greybox").transform;
             root.SetParent(parent, false);
 
-            float width = config.interiorSize.x;
-            float depth = config.interiorSize.y;
-            float thickness = config.wallThickness;
-            float height = config.wallHeight;
+            float hallHalfX = config.hallSize.x * 0.5f;
+            float hallHalfZ = config.hallSize.y * 0.5f;
+            float half = config.doorWidth * 0.5f;
 
-            BuildFloor(root, config, width, depth, thickness);
-            BuildSolidWalls(root, config, width, depth, thickness, height);
-            BuildWestWallWithDockGate(root, config, width, depth, thickness, height);
-            BuildNorthWallWithWindow(root, config, width, depth, thickness, height);
-            BuildStationPads(root, config, balance, width, depth, destinations);
+            int isolatorCount = defects?.Count ?? 0;
+            List<float> isolatorCentres = IsolatorCentres(config, isolatorCount);
+
+            BuildFloor(root, "Floor_Hall", Vector3.zero, config.hallSize, config.floorColor, config);
+
+            // Hall walls, each carrying the doorways of whatever is attached beyond it.
+            var northDoors = new List<Vector2> { new Vector2(-half, half) };
+            var westDoors = new List<Vector2> { new Vector2(-half, half) };
+            var southDoors = new List<Vector2>();
+            foreach (float centre in isolatorCentres)
+            {
+                southDoors.Add(new Vector2(centre - half, centre + half));
+            }
+
+            BuildWallAlongX(root, "Wall_Hall_North", hallHalfZ, config.hallSize.x, northDoors, config);
+            BuildWallAlongX(root, "Wall_Hall_South", -hallHalfZ, config.hallSize.x, southDoors, config);
+            BuildWallAlongZ(root, "Wall_Hall_West", -hallHalfX, config.hallSize.y, westDoors, config);
+            BuildWallAlongZ(root, "Wall_Hall_East", hallHalfX, config.hallSize.y, new List<Vector2>(), config);
+
+            BuildTruckBay(root, config, hallHalfX);
+            BuildCustomerRoom(root, config, hallHalfZ);
+            BuildIsolators(root, config, defects, isolatorCentres, hallHalfZ);
+            BuildRacks(root, config, balance, destinations);
 
             return root;
         }
 
-        private static void BuildFloor(Transform root, DepotGreyboxConfig config, float width, float depth, float thickness)
+        /// <summary>Where each isolator door sits along the hall's south wall, spread around the middle.</summary>
+        private static List<float> IsolatorCentres(DepotGreyboxConfig config, int count)
         {
-            CreateBox(
-                root,
-                "Floor",
-                new Vector3(0f, -thickness * 0.5f, 0f),
-                new Vector3(width + thickness * 2f, thickness, depth + thickness * 2f),
-                config.floorColor);
-        }
-
-        private static void BuildSolidWalls(
-            Transform root, DepotGreyboxConfig config, float width, float depth, float thickness, float height)
-        {
-            // South (-Z) and east (+X) have no openings in the placeholder layout.
-            CreateBox(
-                root,
-                "Wall_South",
-                new Vector3(0f, height * 0.5f, -(depth * 0.5f + thickness * 0.5f)),
-                new Vector3(width + thickness * 2f, height, thickness),
-                config.wallColor);
-
-            CreateBox(
-                root,
-                "Wall_East",
-                new Vector3(width * 0.5f + thickness * 0.5f, height * 0.5f, 0f),
-                new Vector3(thickness, height, depth),
-                config.wallColor);
-        }
-
-        private static void BuildWestWallWithDockGate(
-            Transform root, DepotGreyboxConfig config, float width, float depth, float thickness, float height)
-        {
-            // Full height gate centred on Z = 0: trucks back straight into it.
-            float x = -(width * 0.5f + thickness * 0.5f);
-            float halfGate = Mathf.Clamp(config.dockOpeningWidth, 0f, depth) * 0.5f;
-            float segmentLength = depth * 0.5f - halfGate;
-
-            if (segmentLength <= 0f)
+            var centres = new List<float>(count);
+            if (count <= 0)
             {
-                Debug.LogWarning("[BOXCO] Dock opening is as wide as the west wall; no wall segments left.");
+                return centres;
+            }
+
+            float step = config.isolatorRoomSize.x + config.isolatorRoomGap;
+            float first = -(count - 1) * step * 0.5f;
+            for (int i = 0; i < count; i++)
+            {
+                centres.Add(first + i * step);
+            }
+
+            return centres;
+        }
+
+        private static void BuildTruckBay(Transform root, DepotGreyboxConfig config, float hallHalfX)
+        {
+            Vector2 size = config.truckBaySize;
+            float centreX = -(hallHalfX + size.x * 0.5f);
+            var centre = new Vector3(centreX, 0f, 0f);
+
+            BuildFloor(root, "Floor_TruckBay", centre, size, config.dockFloorColor, config);
+
+            float halfX = size.x * 0.5f;
+            float halfZ = size.y * 0.5f;
+            float gate = config.dockGateWidth * 0.5f;
+
+            // The wall facing the hall is the hall's own, and it already has the doorway.
+            BuildWallAlongX(root, "Wall_Bay_North", halfZ, size.x, new List<Vector2>(), config, centreX);
+            BuildWallAlongX(root, "Wall_Bay_South", -halfZ, size.x, new List<Vector2>(), config, centreX);
+            BuildWallAlongZ(root, "Wall_Bay_Outer", centreX - halfX, size.y,
+                new List<Vector2> { new Vector2(-gate, gate) }, config);
+        }
+
+        private static void BuildCustomerRoom(Transform root, DepotGreyboxConfig config, float hallHalfZ)
+        {
+            Vector2 size = config.customerRoomSize;
+            float centreZ = hallHalfZ + size.y * 0.5f;
+            var centre = new Vector3(0f, 0f, centreZ);
+
+            BuildFloor(root, "Floor_CustomerRoom", centre, size, config.customerFloorColor, config);
+
+            float halfX = size.x * 0.5f;
+            float halfZ = size.y * 0.5f;
+
+            BuildWallAlongZ(root, "Wall_Customer_West", -halfX, size.y, new List<Vector2>(), config, 0f, centreZ);
+            BuildWallAlongZ(root, "Wall_Customer_East", halfX, size.y, new List<Vector2>(), config, 0f, centreZ);
+
+            // The far wall is the street side: service windows are holes in it, not doorways, so a customer
+            // never walks in. The counter below and the lintel above are what make it a window.
+            BuildServiceWindows(root, config, centreZ + halfZ, size.x);
+        }
+
+        private static void BuildServiceWindows(Transform root, DepotGreyboxConfig config, float z, float width)
+        {
+            int count = Mathf.Max(1, config.serviceWindowCount);
+            float step = width / (count + 1);
+            float halfWindow = config.serviceWindowWidth * 0.5f;
+            float sill = Mathf.Max(0f, config.windowSillHeight);
+            float top = Mathf.Min(config.wallHeight, sill + Mathf.Max(0f, config.windowOpeningHeight));
+
+            var gaps = new List<Vector2>(count);
+            for (int i = 0; i < count; i++)
+            {
+                float centre = -width * 0.5f + step * (i + 1);
+                gaps.Add(new Vector2(centre - halfWindow, centre + halfWindow));
+
+                CreateBox(root, $"Window_Counter_{i}",
+                    new Vector3(centre, sill * 0.5f, z),
+                    new Vector3(config.serviceWindowWidth, sill, config.wallThickness), config.wallColor);
+
+                if (top < config.wallHeight)
+                {
+                    CreateBox(root, $"Window_Lintel_{i}",
+                        new Vector3(centre, (top + config.wallHeight) * 0.5f, z),
+                        new Vector3(config.serviceWindowWidth, config.wallHeight - top, config.wallThickness),
+                        config.wallColor);
+                }
+            }
+
+            BuildWallAlongX(root, "Wall_Customer_Street", z, width, gaps, config);
+        }
+
+        private static void BuildIsolators(
+            Transform root,
+            DepotGreyboxConfig config,
+            IReadOnlyList<DefectDefinition> defects,
+            List<float> centres,
+            float hallHalfZ)
+        {
+            if (defects == null)
+            {
                 return;
             }
 
-            float segmentCenter = halfGate + segmentLength * 0.5f;
+            Vector2 size = config.isolatorRoomSize;
+            float centreZ = -(hallHalfZ + size.y * 0.5f);
+            float halfX = size.x * 0.5f;
+            float halfZ = size.y * 0.5f;
 
-            CreateBox(
-                root,
-                "Wall_West_South",
-                new Vector3(x, height * 0.5f, -segmentCenter),
-                new Vector3(thickness, height, segmentLength),
-                config.wallColor);
-
-            CreateBox(
-                root,
-                "Wall_West_North",
-                new Vector3(x, height * 0.5f, segmentCenter),
-                new Vector3(thickness, height, segmentLength),
-                config.wallColor);
-        }
-
-        private static void BuildNorthWallWithWindow(
-            Transform root, DepotGreyboxConfig config, float width, float depth, float thickness, float height)
-        {
-            float z = depth * 0.5f + thickness * 0.5f;
-            float halfWindow = config.windowOpeningWidth * 0.5f;
-            float limit = width * 0.5f - halfWindow;
-            float windowX = Mathf.Clamp(config.windowOffsetX, -limit, limit);
-
-            float sill = Mathf.Max(0f, config.windowSillHeight);
-            float openingTop = Mathf.Min(height, sill + Mathf.Max(0f, config.windowOpeningHeight));
-
-            float westSegment = windowX - halfWindow - (-width * 0.5f);
-            float eastSegment = width * 0.5f - (windowX + halfWindow);
-
-            if (westSegment > 0f)
+            for (int i = 0; i < centres.Count && i < defects.Count; i++)
             {
-                CreateBox(
-                    root,
-                    "Wall_North_West",
-                    new Vector3(-width * 0.5f + westSegment * 0.5f, height * 0.5f, z),
-                    new Vector3(westSegment, height, thickness),
-                    config.wallColor);
-            }
+                DefectDefinition defect = defects[i];
+                string label = defect != null ? defect.Id : $"unknown_{i}";
+                float centreX = centres[i];
 
-            if (eastSegment > 0f)
-            {
-                CreateBox(
-                    root,
-                    "Wall_North_East",
-                    new Vector3(width * 0.5f - eastSegment * 0.5f, height * 0.5f, z),
-                    new Vector3(eastSegment, height, thickness),
-                    config.wallColor);
-            }
+                BuildFloor(root, $"Floor_Isolator_{label}", new Vector3(centreX, 0f, centreZ), size,
+                    config.isolatorFloorColor, config);
 
-            if (sill > 0f)
-            {
-                CreateBox(
-                    root,
-                    "Window_Counter",
-                    new Vector3(windowX, sill * 0.5f, z),
-                    new Vector3(config.windowOpeningWidth, sill, thickness),
-                    config.wallColor);
-            }
-
-            if (openingTop < height)
-            {
-                CreateBox(
-                    root,
-                    "Window_Lintel",
-                    new Vector3(windowX, (openingTop + height) * 0.5f, z),
-                    new Vector3(config.windowOpeningWidth, height - openingTop, thickness),
-                    config.wallColor);
+                BuildWallAlongX(root, $"Wall_Isolator_{label}_Far", centreZ - halfZ, size.x,
+                    new List<Vector2>(), config, centreX);
+                BuildWallAlongZ(root, $"Wall_Isolator_{label}_West", centreX - halfX, size.y,
+                    new List<Vector2>(), config, 0f, centreZ);
+                BuildWallAlongZ(root, $"Wall_Isolator_{label}_East", centreX + halfX, size.y,
+                    new List<Vector2>(), config, 0f, centreZ);
             }
         }
 
-        private static void BuildStationPads(
+        private static void BuildRacks(
             Transform root,
             DepotGreyboxConfig config,
             BalanceConfig balance,
-            float width,
-            float depth,
             IReadOnlyList<DestinationDefinition> destinations)
         {
-            CreatePad(
-                root,
-                "Pad_Dock",
-                new Vector3(-width * 0.5f + config.dockPadSize.x * 0.5f, 0f, 0f),
-                config.dockPadSize,
-                config.dockPadColor);
-
-            CreatePad(
-                root,
-                "Pad_PickupWindow",
-                new Vector3(config.windowOffsetX, 0f, depth * 0.5f - 1.5f),
-                new Vector2(config.windowOpeningWidth + 1f, 2.5f),
-                config.windowPadColor);
-
-            CreatePad(
-                root,
-                "Pad_Isolator",
-                config.isolatorPadCenter,
-                config.isolatorPadSize,
-                config.isolatorPadColor);
-
             if (destinations == null)
             {
                 return;
             }
 
-            // One pad per sorting destination, in registry order, coloured by its sign colour. These are
-            // markers only: real racks with real slots arrive in M1 and M3.
+            float first = -(destinations.Count - 1) * config.rackSpacing * 0.5f;
             for (int i = 0; i < destinations.Count; i++)
             {
                 DestinationDefinition destination = destinations[i];
@@ -207,17 +211,80 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
-                var center = new Vector3(config.zonePadFirstX + i * config.zonePadSpacing, 0f, config.zonePadZ);
-
-                CreatePad(
-                    root,
-                    $"Pad_Sector_{destination.Letter}",
-                    center,
-                    config.zonePadSize,
-                    destination.SignColor);
-
-                RackBuilder.Build(config, balance, destination, i, center, root);
+                var centre = new Vector3(first + i * config.rackSpacing, 0f, config.rackRowZ);
+                RackBuilder.Build(config, balance, destination, i, centre, root);
             }
+        }
+
+        private static void BuildFloor(
+            Transform root, string name, Vector3 centre, Vector2 size, Color color, DepotGreyboxConfig config)
+        {
+            CreateBox(root, name,
+                new Vector3(centre.x, -config.wallThickness * 0.5f, centre.z),
+                new Vector3(size.x, config.wallThickness, size.y), color);
+        }
+
+        /// <summary>
+        /// A wall running along X at a fixed Z, cut by any number of gaps. Gaps are given as intervals in the
+        /// wall's own coordinates, which is what lets one hall wall carry four isolator doorways without the
+        /// caller doing arithmetic.
+        /// </summary>
+        private static void BuildWallAlongX(
+            Transform root, string name, float z, float length, List<Vector2> gaps,
+            DepotGreyboxConfig config, float offsetX = 0f)
+        {
+            foreach (Vector2 segment in Segments(length, gaps))
+            {
+                float centre = (segment.x + segment.y) * 0.5f;
+                CreateBox(root, name,
+                    new Vector3(offsetX + centre, config.wallHeight * 0.5f, z),
+                    new Vector3(segment.y - segment.x, config.wallHeight, config.wallThickness),
+                    config.wallColor);
+            }
+        }
+
+        private static void BuildWallAlongZ(
+            Transform root, string name, float x, float length, List<Vector2> gaps,
+            DepotGreyboxConfig config, float unusedX = 0f, float offsetZ = 0f)
+        {
+            foreach (Vector2 segment in Segments(length, gaps))
+            {
+                float centre = (segment.x + segment.y) * 0.5f;
+                CreateBox(root, name,
+                    new Vector3(x, config.wallHeight * 0.5f, offsetZ + centre),
+                    new Vector3(config.wallThickness, config.wallHeight, segment.y - segment.x),
+                    config.wallColor);
+            }
+        }
+
+        /// <summary>Turns a wall length and its holes into the solid stretches between them.</summary>
+        private static List<Vector2> Segments(float length, List<Vector2> gaps)
+        {
+            var segments = new List<Vector2>();
+            float cursor = -length * 0.5f;
+            float end = length * 0.5f;
+
+            if (gaps != null)
+            {
+                gaps.Sort((a, b) => a.x.CompareTo(b.x));
+                foreach (Vector2 gap in gaps)
+                {
+                    float from = Mathf.Clamp(gap.x, cursor, end);
+                    if (from > cursor)
+                    {
+                        segments.Add(new Vector2(cursor, from));
+                    }
+
+                    cursor = Mathf.Max(cursor, Mathf.Clamp(gap.y, cursor, end));
+                }
+            }
+
+            if (cursor < end)
+            {
+                segments.Add(new Vector2(cursor, end));
+            }
+
+            return segments;
         }
 
         private static void CreateBox(Transform parent, string name, Vector3 center, Vector3 size, Color color)
@@ -228,18 +295,6 @@ namespace BoxCo.Gameplay
             box.transform.localPosition = center;
             box.transform.localScale = size;
             box.GetComponent<MeshRenderer>().sharedMaterial = GreyboxMaterials.Shared(color);
-        }
-
-        private static void CreatePad(Transform parent, string name, Vector3 center, Vector2 size, Color color)
-        {
-            // Pads are walk-over markers, so they get no collider of their own.
-            GameObject pad = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            pad.name = name;
-            pad.transform.SetParent(parent, false);
-            pad.transform.localPosition = new Vector3(center.x, PadThickness * 0.5f, center.z);
-            pad.transform.localScale = new Vector3(size.x, PadThickness, size.y);
-            pad.GetComponent<MeshRenderer>().sharedMaterial = GreyboxMaterials.Shared(color);
-            Object.Destroy(pad.GetComponent<Collider>());
         }
     }
 }

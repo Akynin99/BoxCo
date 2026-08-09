@@ -11,25 +11,31 @@ namespace BoxCo.Data
     public sealed class DepotGreyboxConfig : ScriptableObject
     {
         [Header("Shell")]
-        public Vector2 interiorSize = new Vector2(24f, 16f);
+        [Tooltip("The central rack hall. Every other room hangs off one of its walls.")]
+        public Vector2 hallSize = new Vector2(24f, 16f);
+
         public float wallHeight = 4f;
         public float wallThickness = 0.3f;
+        public float doorWidth = 3f;
 
-        [Header("Dock opening (west wall)")]
-        public float dockOpeningWidth = 6f;
-        public Vector2 dockPadSize = new Vector2(5f, 6f);
+        [Header("Truck bay (west of the hall)")]
+        public Vector2 truckBaySize = new Vector2(12f, 12f);
+        public float dockGateWidth = 6f;
 
-        [Header("Pickup window (north wall)")]
-        public float windowOffsetX = 8f;
-        public float windowOpeningWidth = 3f;
+        [Header("Customer room (north of the hall)")]
+        public Vector2 customerRoomSize = new Vector2(14f, 7f);
+        public int serviceWindowCount = 1;
+        public float serviceWindowWidth = 3f;
         public float windowSillHeight = 1.1f;
         public float windowOpeningHeight = 1.4f;
 
-        [Header("Sorting zone pads")]
-        public Vector2 zonePadSize = new Vector2(4f, 3f);
-        public float zonePadZ = -4.5f;
-        public float zonePadSpacing = 4.6f;
-        public float zonePadFirstX = -6.9f;
+        [Header("Isolator rooms (south of the hall, one per defect type)")]
+        public Vector2 isolatorRoomSize = new Vector2(5f, 5f);
+        public float isolatorRoomGap = 1f;
+
+        [Header("Sorting racks in the hall")]
+        public float rackRowZ = 0f;
+        public float rackSpacing = 5.4f;
 
         [Header("Sorting racks (measured in storage cells, not metres)")]
         public int rackShelfCount = 2;
@@ -45,15 +51,11 @@ namespace BoxCo.Data
         public float rackSignHeight = 0.16f;
         public Color rackColor = new Color(0.44f, 0.43f, 0.4f);
 
-        [Header("Isolator pad")]
-        public Vector3 isolatorPadCenter = new Vector3(-9f, 0f, 6f);
-        public Vector2 isolatorPadSize = new Vector2(3f, 3f);
-
         [Header("Colours")]
         public Color floorColor = new Color(0.32f, 0.32f, 0.34f);
         public Color wallColor = new Color(0.55f, 0.53f, 0.48f);
-        public Color dockPadColor = new Color(0.62f, 0.5f, 0.2f);
-        public Color isolatorPadColor = new Color(0.65f, 0.2f, 0.18f);
-        public Color windowPadColor = new Color(0.25f, 0.45f, 0.6f);
+        public Color dockFloorColor = new Color(0.42f, 0.36f, 0.24f);
+        public Color isolatorFloorColor = new Color(0.4f, 0.24f, 0.22f);
+        public Color customerFloorColor = new Color(0.26f, 0.33f, 0.4f);
     }
 }

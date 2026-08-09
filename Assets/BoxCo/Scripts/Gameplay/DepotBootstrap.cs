@@ -30,7 +30,7 @@ namespace BoxCo.Gameplay
             }
 
             Transform greybox = DepotGreyboxBuilder.Build(
-                registry.Greybox, registry.Balance, registry.Destinations, transform);
+                registry.Greybox, registry.Balance, registry.Destinations, registry.Defects, transform);
 
             _greybox = greybox;
 
