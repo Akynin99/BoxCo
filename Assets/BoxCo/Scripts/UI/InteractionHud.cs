@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using BoxCo.Data;
 using BoxCo.Gameplay;
 using BoxCo.Net;
@@ -28,8 +28,10 @@ namespace BoxCo.UI
         private GUIStyle _reportStyle;
         private GUIStyle _addressStyle;
         private GUIStyle _letterStyle;
+        private GUIStyle _cornerStyle;
         private string _notice;
         private float _noticeUntil;
+        private float _fps;
 
         /// <summary>
         /// A short message that is not about what the player is looking at - so far, the host refusing
@@ -45,6 +47,18 @@ namespace BoxCo.UI
         private void Awake()
         {
             _interactor = GetComponent<PlayerInteractor>();
+        }
+
+        /// <summary>
+        /// Smoothed here rather than in OnGUI, which runs more than once a frame - a counter sampled from
+        /// the layout pass and the repaint pass counts the same frame twice and reads high.
+        ///
+        /// Unscaled, so a solo host who paused the world still sees what the machine is actually doing.
+        /// </summary>
+        private void Update()
+        {
+            float instant = 1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime);
+            _fps = _fps <= 0f ? instant : Mathf.Lerp(_fps, instant, 0.08f);
         }
 
         private void OnGUI()
@@ -81,10 +95,17 @@ namespace BoxCo.UI
                 fontStyle = FontStyle.Bold
             };
 
+            _cornerStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 14
+            };
+
             float centerX = Screen.width * 0.5f;
             float centerY = Screen.height * 0.5f;
 
             DrawShift(centerX);
+            DrawCorner();
             DrawAddress();
             DrawReport(centerX, centerY);
 
@@ -115,6 +136,35 @@ namespace BoxCo.UI
             GUI.DrawTexture(area, Texture2D.whiteTexture);
             GUI.color = Color.white;
             GUI.Label(area, prompt, _promptStyle);
+        }
+
+        /// <summary>
+        /// The two things that belong in a corner: how the machine is coping, and the way out to the help
+        /// sheet. Both faint enough to ignore, because neither is part of the job.
+        /// </summary>
+        private void DrawCorner()
+        {
+            const float width = 138f;
+            const float rowHeight = 26f;
+            float left = Screen.width - 20f - width;
+
+            var meter = new Rect(left, 12f, width, rowHeight);
+            GUI.color = new Color(0f, 0f, 0f, 0.42f);
+            GUI.DrawTexture(meter, Texture2D.whiteTexture);
+
+            // Amber and red are for looking at during a performance pass, not for the player to worry about.
+            int frames = Mathf.RoundToInt(_fps);
+            GUI.color = frames < 20 ? new Color(0.92f, 0.42f, 0.36f)
+                : frames < 30 ? new Color(0.94f, 0.78f, 0.38f)
+                : new Color(1f, 1f, 1f, 0.82f);
+            GUI.Label(meter, $"{frames} FPS", _cornerStyle);
+
+            var hint = new Rect(left, 12f + rowHeight + 6f, width, rowHeight);
+            GUI.color = new Color(0f, 0f, 0f, 0.42f);
+            GUI.DrawTexture(hint, Texture2D.whiteTexture);
+            GUI.color = new Color(1f, 1f, 1f, 0.82f);
+            GUI.Label(hint, "F1 — обучение", _cornerStyle);
+            GUI.color = Color.white;
         }
 
         private void DrawShift(float centerX)
