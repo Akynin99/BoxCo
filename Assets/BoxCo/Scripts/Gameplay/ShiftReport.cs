@@ -5,8 +5,9 @@ namespace BoxCo.Gameplay
     /// placement is one value: the numbers are read together, and a report that arrives half updated would
     /// show a total that matches none of its lines.
     ///
-    /// Attribution by player is what makes this screen the point of the game, and it is not here yet - these
-    /// are depot totals. The event log that names who did what lands with the customers.
+    /// These are the depot's totals. Who did what is in the event log next to it, because attribution is a
+    /// list of incidents rather than a column of numbers - "Player 2 gave B-14 to the wrong person" is the
+    /// sentence the design is built around, and it cannot be summed.
     /// </summary>
     public struct ShiftReport
     {
@@ -16,6 +17,9 @@ namespace BoxCo.Gameplay
         public int DeliveredCount;
 
         public int DeliveredPay;
+
+        /// <summary>Parcels taken in over the counter to be posted.</summary>
+        public int TakenInCount;
 
         /// <summary>Parcels the truck carried to a town it was actually visiting.</summary>
         public int ShippedCount;
@@ -27,8 +31,15 @@ namespace BoxCo.Gameplay
 
         public int MisroutePenalty;
 
+        /// <summary>Customers who ran out of patience and walked off.</summary>
+        public int CustomersLeftCount;
+
+        public int CustomersLeftPenalty;
+
         public int MoneyAfter;
 
-        public int Net => DeliveredPay + ShippedPay - MisroutePenalty;
+        public int Penalties => MisroutePenalty + CustomersLeftPenalty;
+
+        public int Net => DeliveredPay + ShippedPay - Penalties;
     }
 }

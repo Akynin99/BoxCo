@@ -28,11 +28,11 @@ namespace BoxCo.Gameplay
                     return true;
 
                 case ShiftPhase.Loading:
-                    prompt = $"[E] Send the truck to {session.RouteLabel()}";
+                    prompt = $"[LMB] Send the truck to {session.RouteLabel()}";
                     return true;
 
                 case ShiftPhase.Report:
-                    prompt = $"[E] Start shift {session.ShiftNumber + 1}";
+                    prompt = $"[LMB] Start shift {session.ShiftNumber + 1}";
                     return true;
 
                 default:

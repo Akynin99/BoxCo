@@ -14,6 +14,11 @@ namespace BoxCo.Gameplay
     /// </summary>
     public static class ParcelFactory
     {
+        // Handed out in order rather than rolled, so two parcels on the same rack never read alike. Two
+        // digits is what fits on a sticker; after a hundred parcels the numbers come round again, which is
+        // only a problem once a shift is long enough for a customer to still be waiting by then.
+        private static int _nextPickupCode;
+
         public static Parcel Create(
             ParcelDefinition definition,
             DefinitionRegistry registry,
@@ -58,7 +63,8 @@ namespace BoxCo.Gameplay
 
             // Set before spawning: the definition index rides along with the spawn message, so a client never
             // sees a parcel that exists but has no idea what it is.
-            parcel.ServerInitialize(definitionIndex, registry);
+            _nextPickupCode = _nextPickupCode % 99 + 1;
+            parcel.ServerInitialize(definitionIndex, _nextPickupCode, registry);
             InstanceFinder.ServerManager.Spawn(parcel.gameObject);
 
             return parcel;

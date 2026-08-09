@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using BoxCo.Data;
 using BoxCo.Gameplay;
+using BoxCo.Net;
 using UnityEngine;
 
 namespace BoxCo.UI
@@ -176,7 +178,11 @@ namespace BoxCo.UI
 
             var text = new Rect(chip.xMax + 14f, area.y + 14f, area.width - chip.width - 42f, area.height - 20f);
             string title = carried ? $"{Prettify(definition.Id)}  (in hand)" : Prettify(definition.Id);
-            GUI.Label(text, $"{title}\n{(destination != null ? destination.DisplayName : "no address")}\n{Status(destination)}",
+
+            // The code first, because at the window it is the only thing that matters: a customer reads one
+            // out and the player has to match it against the box in their hands.
+            GUI.Label(text,
+                $"{parcel.PickupCode}   {title}\n{(destination != null ? destination.DisplayName : "no address")}\n{Status(destination)}",
                 _addressStyle);
         }
 
@@ -223,9 +229,9 @@ namespace BoxCo.UI
             }
 
             ShiftReport report = session.Report;
-            var area = new Rect(centerX - 240f, centerY - 170f, 480f, 260f);
+            var area = new Rect(centerX - 280f, centerY - 230f, 560f, 440f);
 
-            GUI.color = new Color(0f, 0f, 0f, 0.82f);
+            GUI.color = new Color(0f, 0f, 0f, 0.85f);
             GUI.DrawTexture(area, Texture2D.whiteTexture);
             GUI.color = Color.white;
 
@@ -233,12 +239,49 @@ namespace BoxCo.UI
                 $"End of shift {report.ShiftNumber}\n\n"
                 + $"Handed to customers      {report.DeliveredCount}      +${report.DeliveredPay}\n"
                 + $"Shipped out              {report.ShippedCount}      +${report.ShippedPay}\n"
-                + $"Sent to the wrong town   {report.MisroutedCount}      -${report.MisroutePenalty}\n\n"
+                + $"Taken in over the counter {report.TakenInCount}\n"
+                + $"Sent to the wrong town   {report.MisroutedCount}      -${report.MisroutePenalty}\n"
+                + $"Gave up waiting          {report.CustomersLeftCount}      -${report.CustomersLeftPenalty}\n\n"
                 + $"Day                      {(report.Net >= 0 ? "+" : "-")}${Mathf.Abs(report.Net)}\n"
                 + $"Depot                    ${report.MoneyAfter}\n\n"
-                + "Misrouted parcels come back on a later truck.";
+                + Blame(session)
+                + "\nMisrouted parcels come back on a later truck.";
 
             GUI.Label(area, body, _reportStyle);
+        }
+
+        /// <summary>
+        /// Who did what. The whole co-op premise is that the day ends with an argument about this list, so it
+        /// names people rather than summing the depot - a mistake with nobody's name on it is just weather.
+        /// </summary>
+        private static string Blame(GameSession session)
+        {
+            var lines = new System.Text.StringBuilder();
+            var earned = new Dictionary<int, int>();
+            var mistakes = new Dictionary<int, int>();
+
+            foreach (ShiftEvent entry in session.Events)
+            {
+                Dictionary<int, int> bucket = entry.Amount < 0 ? mistakes : earned;
+                bucket.TryGetValue(entry.ClientId, out int running);
+                bucket[entry.ClientId] = running + Mathf.Abs(entry.Amount);
+            }
+
+            foreach (KeyValuePair<int, int> pair in earned)
+            {
+                mistakes.TryGetValue(pair.Key, out int lost);
+                lines.Append($"{NetworkPlayer.NameFor(pair.Key),-12} +${pair.Value}   -${lost}\n");
+            }
+
+            foreach (KeyValuePair<int, int> pair in mistakes)
+            {
+                if (!earned.ContainsKey(pair.Key))
+                {
+                    lines.Append($"{NetworkPlayer.NameFor(pair.Key),-12} +$0   -${pair.Value}\n");
+                }
+            }
+
+            return lines.Length == 0 ? "" : "By hand\n" + lines;
         }
 
         private static string Clock(float seconds)

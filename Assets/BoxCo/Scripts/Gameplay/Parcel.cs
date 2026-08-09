@@ -40,6 +40,7 @@ namespace BoxCo.Gameplay
     public sealed class Parcel : NetworkBehaviour, IInteractable
     {
         private readonly SyncVar<int> _definitionIndex = new SyncVar<int>(-1);
+        private readonly SyncVar<int> _pickupCode = new SyncVar<int>(0);
         private readonly SyncVar<ParcelPlacement> _placement = new SyncVar<ParcelPlacement>(ParcelPlacement.Loose);
         private readonly List<Parcel> _stackBuffer = new List<Parcel>();
 
@@ -140,6 +141,32 @@ namespace BoxCo.Gameplay
         }
 
         public string DisplayName => Definition != null ? Definition.Id : name;
+
+        /// <summary>
+        /// What a customer reads out at the window: the sector letter and a number, so a code says both which
+        /// rack to walk to and which of the parcels on it is the right one.
+        /// </summary>
+        public string PickupCode
+        {
+            get
+            {
+                string letter = Definition != null && Definition.Destination != null
+                    ? Definition.Destination.Letter
+                    : "?";
+
+                return $"{letter}-{_pickupCode.Value:00}";
+            }
+        }
+
+        /// <summary>The number half of the code, for anything that has to quote it without holding the box.</summary>
+        public int PickupCodeNumber => _pickupCode.Value;
+
+        /// <summary>
+        /// Host only: the last player to pick this parcel up or put it down. This is the whole attribution
+        /// mechanism - a mistake at the window or in the truck belongs to whoever put the box there, and
+        /// nothing else about a parcel remembers a person.
+        /// </summary>
+        internal int LastHandledBy { get; private set; } = -1;
 
         private void Awake()
         {
@@ -268,9 +295,10 @@ namespace BoxCo.Gameplay
         /// definition because that index is what travels: the caller has to have resolved it anyway, and a
         /// parcel that spawned without one would be a box nobody can name.
         /// </summary>
-        public void ServerInitialize(int definitionIndex, DefinitionRegistry registry)
+        public void ServerInitialize(int definitionIndex, int pickupCode, DefinitionRegistry registry)
         {
             _definitionIndex.Value = definitionIndex;
+            _pickupCode.Value = pickupCode;
             Build(definitionIndex);
         }
 
@@ -401,6 +429,7 @@ namespace BoxCo.Gameplay
             }
 
             player.Carrier.SetCarried(this);
+            LastHandledBy = sender.ClientId;
             ServerApply(ParcelPlacement.HeldBy(sender.ClientId));
         }
 
@@ -434,6 +463,7 @@ namespace BoxCo.Gameplay
             // The cells are claimed by applying the placement, not here. Claiming them twice used to be
             // harmless and is now simply redundant.
             player.Carrier.SetCarried(null);
+            LastHandledBy = sender.ClientId;
             ServerApply(new ParcelPlacement
             {
                 State = ParcelState.Parked,
@@ -689,8 +719,8 @@ namespace BoxCo.Gameplay
 
             int stacked = StackedCount;
             prompt = stacked > 0
-                ? $"[E] Pick up {DisplayName} and {stacked} on top"
-                : $"[E] Pick up {DisplayName}";
+                ? $"[LMB] Pick up {DisplayName} and {stacked} on top"
+                : $"[LMB] Pick up {DisplayName}";
 
             return true;
         }

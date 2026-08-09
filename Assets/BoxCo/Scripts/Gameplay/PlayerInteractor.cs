@@ -24,11 +24,16 @@ namespace BoxCo.Gameplay
 
         [SerializeField] private LayerMask hitMask = ~0;
 
+        [Tooltip("How long the release key has to be down before letting go becomes a throw. Long enough " +
+                 "that a normal press never throws, short enough that a throw does not feel like a wind-up.")]
+        [SerializeField] private float throwHoldSeconds = 0.25f;
+
         private readonly RaycastHit[] _hits = new RaycastHit[16];
 
         private InputAction _interactAction;
-        private InputAction _dropAction;
-        private InputAction _throwAction;
+        private InputAction _releaseAction;
+        private float _releaseHeldSince = -1f;
+        private bool _throwFired;
         private PlacementGhost _ghost;
         private IInteractable _target;
         private Parcel _highlighted;
@@ -70,8 +75,7 @@ namespace BoxCo.Gameplay
             }
 
             _interactAction = actions.FindAction("Player/Interact");
-            _dropAction = actions.FindAction("Player/Drop");
-            _throwAction = actions.FindAction("Player/Attack");
+            _releaseAction = actions.FindAction("Player/Drop");
         }
 
         private void OnDisable()
@@ -95,18 +99,57 @@ namespace BoxCo.Gameplay
                 Activate();
             }
 
-            // Letting go has its own key rather than sharing the context action. Sorting means running up to
-            // a rack and pressing interact several hundred times a shift, and a mis-aimed press that drops
-            // the parcel on the floor instead of shelving it is a punishment for the game's own imprecision.
-            if (_dropAction != null && _dropAction.WasPressedThisFrame() && Carrier.IsCarrying)
+            UpdateRelease();
+        }
+
+        /// <summary>
+        /// One key for both ways of giving a parcel up: a tap puts it down, holding throws it.
+        ///
+        /// Letting go has its own key rather than sharing the context action. Sorting means running up to a
+        /// rack and pressing interact several hundred times a shift, and a mis-aimed press that drops the
+        /// parcel on the floor instead of shelving it is a punishment for the game's own imprecision.
+        ///
+        /// The tap and the hold are told apart here rather than by a Hold interaction on the binding. That
+        /// interaction swallows the press until it has decided what it was, which made an earlier key feel
+        /// broken; timing it locally keeps the tap instant, which is the case that happens all shift.
+        /// </summary>
+        private void UpdateRelease()
+        {
+            if (_releaseAction == null)
+            {
+                return;
+            }
+
+            if (_releaseAction.WasPressedThisFrame())
+            {
+                _releaseHeldSince = Time.unscaledTime;
+                _throwFired = false;
+            }
+
+            // Fires while the key is still down rather than waiting for the release, so a throw happens at
+            // the moment it was decided on and not a beat later.
+            if (!_throwFired && _releaseHeldSince >= 0f && _releaseAction.IsPressed()
+                && Time.unscaledTime - _releaseHeldSince >= throwHoldSeconds)
+            {
+                _throwFired = true;
+                if (Carrier.IsCarrying)
+                {
+                    Carrier.RequestThrow(aimSource.forward);
+                }
+            }
+
+            if (!_releaseAction.WasReleasedThisFrame())
+            {
+                return;
+            }
+
+            if (!_throwFired && _releaseHeldSince >= 0f && Carrier.IsCarrying)
             {
                 Carrier.RequestDrop();
             }
 
-            if (_throwAction != null && _throwAction.WasPressedThisFrame() && Carrier.IsCarrying)
-            {
-                Carrier.RequestThrow(aimSource.forward);
-            }
+            _releaseHeldSince = -1f;
+            _throwFired = false;
         }
 
         private void UpdateTarget()
@@ -150,7 +193,7 @@ namespace BoxCo.Gameplay
             // Carrying something and aiming at nothing useful still has an answer, so say what it is.
             if (_target == null && Carrier.IsCarrying)
             {
-                Prompt = "[G] Put down     [LMB] Throw";
+                Prompt = "[Q] Put down     [hold Q] Throw";
             }
 
             SetFocus(focus);

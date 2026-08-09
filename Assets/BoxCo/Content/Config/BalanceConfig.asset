@@ -19,7 +19,6 @@ MonoBehaviour:
   parcelsPerShiftFourPlayers: 45
   defectsPerShiftMin: 1
   defectsPerShiftMax: 2
-  leftoverOutboundParcels: 4
   payoutBySize:
   - 8
   - 12
@@ -31,6 +30,9 @@ MonoBehaviour:
   penaltyMissedDefect: 150
   penaltyCustomerLeft: 15
   customerPatienceSeconds: 90
+  customerIntervalSeconds: 14
+  customerQueueMax: 4
+  customerPostParcelsMax: 3
   maxActiveParcels: 150
   floorStackMaxCells: 6
   stackTiltBreakDegrees: 25

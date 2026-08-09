@@ -32,6 +32,9 @@ namespace BoxCo.Data
                  "host, so a depot running without a network manager simply has no shift.")]
         [SerializeField] private GameObject sessionPrefab;
 
+        [Tooltip("One prefab for everyone who turns up at a window. What they want is data, like a parcel.")]
+        [SerializeField] private GameObject customerPrefab;
+
         private ParcelDefinition[] _parcelTable;
         private DestinationDefinition[] _destinationTable;
         private DefectDefinition[] _defectTable;
@@ -45,6 +48,7 @@ namespace BoxCo.Data
         public AudioConfig Audio => audio;
         public GameObject ParcelPrefab => parcelPrefab;
         public GameObject SessionPrefab => sessionPrefab;
+        public GameObject CustomerPrefab => customerPrefab;
 
         public IReadOnlyList<ParcelDefinition> Parcels => _parcelTable;
         public IReadOnlyList<DestinationDefinition> Destinations => _destinationTable;

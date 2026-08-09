@@ -236,7 +236,7 @@ namespace BoxCo.Gameplay
             Vector2Int origin = GetOriginCell(interactor.AimPoint, carried.FootprintXZ);
 
             prompt = CanPlace(carried, origin, out string reason)
-                ? $"[E] Place on the {displayName}"
+                ? $"[LMB] Place on the {displayName}"
                 : reason;
 
             return true;

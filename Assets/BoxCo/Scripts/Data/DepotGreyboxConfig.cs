@@ -49,6 +49,17 @@ namespace BoxCo.Data
         public float windowSillHeight = 1.1f;
         public float windowOpeningHeight = 1.4f;
 
+        [Tooltip("The counter inside each window, in storage cells deep. This is where a parcel physically " +
+                 "changes hands in either direction, so it is a storage surface like any shelf.")]
+        public int serviceCounterDepthCells = 3;
+
+        public int serviceCounterHeadroomCells = 4;
+
+        [Tooltip("How far outside the wall the first customer stands, and the gap between those behind them.")]
+        public float customerStandOffset = 1.1f;
+
+        public float customerQueueSpacing = 1.3f;
+
         [Header("Isolator rooms (south of the hall, one per defect type)")]
         public Vector2 isolatorRoomSize = new Vector2(5f, 5f);
         public float isolatorRoomGap = 1f;

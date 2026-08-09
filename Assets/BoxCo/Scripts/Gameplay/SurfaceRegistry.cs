@@ -47,6 +47,13 @@ namespace BoxCo.Gameplay
             Shelves[id] = surface;
         }
 
+        /// <summary>
+        /// Every parcel that currently exists here. The host uses it to answer "what is in this depot" when a
+        /// customer turns up asking for something; a client sees only what it has been told about, which is
+        /// the same set, because parcels are not culled yet.
+        /// </summary>
+        public static IEnumerable<Parcel> AllParcels => Parcels.Values;
+
         public static void RegisterParcel(int objectId, Parcel parcel) => Parcels[objectId] = parcel;
 
         public static void UnregisterParcel(int objectId) => Parcels.Remove(objectId);

@@ -33,10 +33,6 @@ namespace BoxCo.Data
         public int defectsPerShiftMin = 1;
         public int defectsPerShiftMax = 2;
 
-        [Tooltip("Outbound parcels already waiting in the depot when a shift begins. Placeholder for the " +
-                 "customers who will hand them in - remove it once the queue exists.")]
-        public int leftoverOutboundParcels = 4;
-
         [Header("Payout")]
         [Tooltip("Base payout per parcel, indexed by ParcelSize. Paid when a customer collects it, and " +
                  "again in the other direction when the truck carries one away to the right town.")]
@@ -49,6 +45,7 @@ namespace BoxCo.Data
         [Tooltip("Charged once, when a truck leaves carrying a parcel for a town it is not visiting. The " +
                  "parcel itself is not lost - a later truck brings it back to be shipped properly.")]
         public int penaltyWrongDestination = 25;
+
         public int penaltyBrokenFragile = 60;
         public int penaltyMissedDefect = 150;
         public int penaltyCustomerLeft = 15;
@@ -56,6 +53,17 @@ namespace BoxCo.Data
         [Header("Customers")]
         // Not specified in the GDD. Placeholder until the designer sets an actual patience curve.
         public float customerPatienceSeconds = 90f;
+
+        [Tooltip("Gap between arrivals. The queue is what makes the window a bottleneck, so this and the " +
+                 "queue length together decide whether sorting or serving is the harder job.")]
+        public float customerIntervalSeconds = 14f;
+
+        [Tooltip("How many customers can be at one window at once, the one being served included.")]
+        public int customerQueueMax = 4;
+
+        [Tooltip("Most parcels one person turns up to post. They put down what fits on the counter and hold " +
+                 "the rest, so a big armful is a queue that stops moving until the counter is cleared.")]
+        public int customerPostParcelsMax = 3;
 
         [Header("Performance")]
         [Tooltip("Hard cap on parcels alive in the world at once. Excess stays inside truck manifests.")]

@@ -31,6 +31,10 @@ MonoBehaviour:
   serviceWindowWidth: 3
   windowSillHeight: 1.1
   windowOpeningHeight: 1.4
+  serviceCounterDepthCells: 3
+  serviceCounterHeadroomCells: 4
+  customerStandOffset: 1.1
+  customerQueueSpacing: 1.3
   isolatorRoomSize: {x: 5, y: 5}
   isolatorRoomGap: 1
   inboundRackRowZ: -3.4

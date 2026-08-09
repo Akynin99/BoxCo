@@ -62,7 +62,7 @@ namespace BoxCo.Gameplay
             BuildWallAlongZ(root, "Wall_Hall_East", hallHalfX, config.hallSize.y, new List<Vector2>(), config);
 
             BuildTruckBay(root, config, balance, hallHalfX);
-            BuildCustomerRoom(root, config, hallHalfZ);
+            BuildCustomerRoom(root, config, balance, hallHalfZ);
             BuildIsolators(root, config, defects, isolatorCentres, hallHalfZ);
             BuildRacks(root, config, balance, destinations);
 
@@ -134,7 +134,8 @@ namespace BoxCo.Gameplay
             box.AddComponent<DispatchButton>();
         }
 
-        private static void BuildCustomerRoom(Transform root, DepotGreyboxConfig config, float hallHalfZ)
+        private static void BuildCustomerRoom(
+            Transform root, DepotGreyboxConfig config, BalanceConfig balance, float hallHalfZ)
         {
             Vector2 size = config.customerRoomSize;
             float centreZ = hallHalfZ + size.y * 0.5f;
@@ -150,13 +151,13 @@ namespace BoxCo.Gameplay
 
             // The far wall is the street side: service windows are holes in it, not doorways, so a customer
             // never walks in. The counter below and the lintel above are what make it a window.
-            BuildServiceWindows(root, config, centreZ + halfZ, size.x);
+            BuildServiceWindows(root, config, balance, centreZ + halfZ, size.x);
         }
 
-        private static void BuildServiceWindows(Transform root, DepotGreyboxConfig config, float z, float width)
+        private static void BuildServiceWindows(
+            Transform root, DepotGreyboxConfig config, BalanceConfig balance, float z, float width)
         {
             int count = Mathf.Max(1, config.serviceWindowCount);
-            float step = width / (count + 1);
             float halfWindow = config.serviceWindowWidth * 0.5f;
             float sill = Mathf.Max(0f, config.windowSillHeight);
             float top = Mathf.Min(config.wallHeight, sill + Mathf.Max(0f, config.windowOpeningHeight));
@@ -164,10 +165,10 @@ namespace BoxCo.Gameplay
             var gaps = new List<Vector2>(count);
             for (int i = 0; i < count; i++)
             {
-                float centre = -width * 0.5f + step * (i + 1);
+                float centre = WindowOffsetX(config, width, i);
                 gaps.Add(new Vector2(centre - halfWindow, centre + halfWindow));
 
-                CreateBox(root, $"Window_Counter_{i}",
+                CreateBox(root, $"Window_Apron_{i}",
                     new Vector3(centre, sill * 0.5f, z),
                     new Vector3(config.serviceWindowWidth, sill, config.wallThickness), config.wallColor);
 
@@ -178,9 +179,66 @@ namespace BoxCo.Gameplay
                         new Vector3(config.serviceWindowWidth, config.wallHeight - top, config.wallThickness),
                         config.wallColor);
                 }
+
+                BuildServiceCounter(root, config, balance, i, centre, z, sill);
             }
 
             BuildWallAlongX(root, "Wall_Customer_Street", z, width, gaps, config);
+        }
+
+        /// <summary>
+        /// The counter under one window: a storage surface reaching from the wall into the room.
+        ///
+        /// It is the same component as a shelf on purpose. A parcel changes hands in both directions here -
+        /// out to a customer collecting one, in from a customer posting one - and both of those are already
+        /// nothing more than placing and picking up.
+        /// </summary>
+        private static void BuildServiceCounter(
+            Transform root, DepotGreyboxConfig config, BalanceConfig balance,
+            int index, float centreX, float wallZ, float sill)
+        {
+            float cell = balance.cellSize;
+            int cellsWide = Mathf.Max(1, Mathf.RoundToInt(config.serviceWindowWidth / cell));
+            int cellsDeep = Mathf.Max(1, config.serviceCounterDepthCells);
+            int headroom = Mathf.Max(1, config.serviceCounterHeadroomCells);
+
+            float counterWidth = cellsWide * cell;
+            float counterDepth = cellsDeep * cell;
+
+            // Reaches inwards from the street wall, so it is the players who can put things on it.
+            var anchor = new GameObject($"Counter_{index}").transform;
+            anchor.SetParent(root, false);
+            anchor.localPosition = new Vector3(centreX - counterWidth * 0.5f, sill, wallZ - counterDepth);
+            anchor.localRotation = Quaternion.identity;
+
+            CreateBox(anchor, "Board",
+                new Vector3(counterWidth * 0.5f, -config.rackShelfThickness * 0.5f, counterDepth * 0.5f),
+                new Vector3(counterWidth, config.rackShelfThickness, counterDepth), config.rackColor);
+
+            var surface = anchor.gameObject.AddComponent<StorageSurface>();
+            surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, "counter");
+            surface.AssignShelfId(SurfaceIds.ServiceWindow + index);
+        }
+
+        /// <summary>Offset of one window along the street wall. Shared so customers stand where the hole is.</summary>
+        private static float WindowOffsetX(DepotGreyboxConfig config, float wallWidth, int index)
+        {
+            int count = Mathf.Max(1, config.serviceWindowCount);
+            float step = wallWidth / (count + 1);
+            return -wallWidth * 0.5f + step * (index + 1);
+        }
+
+        /// <summary>
+        /// Where a customer stands to be served at a window, counted outwards from the street wall. Built
+        /// from the same numbers as the window itself: a queue that lines up somewhere else is worse than no
+        /// queue at all.
+        /// </summary>
+        public static Vector3 CustomerStand(DepotGreyboxConfig config, int windowIndex, int queueSlot)
+        {
+            float wallZ = config.hallSize.y * 0.5f + config.customerRoomSize.y;
+            float x = WindowOffsetX(config, config.customerRoomSize.x, windowIndex);
+            float z = wallZ + config.customerStandOffset + queueSlot * config.customerQueueSpacing;
+            return new Vector3(x, 0f, z);
         }
 
         private static void BuildIsolators(

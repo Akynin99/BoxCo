@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using BoxCo.Gameplay;
 using BoxCo.UI;
+using FishNet.Connection;
 using FishNet.Object;
 using UnityEngine;
 
@@ -39,6 +40,28 @@ namespace BoxCo.Net
             {
                 Local._hud.ShowNotice(message);
             }
+        }
+
+        /// <summary>
+        /// What this player is called in the report. A placeholder: the connection number is the only name
+        /// the host has until there is a lobby or a Steam identity to ask, and it changes between sessions,
+        /// so nothing may ever store it.
+        /// </summary>
+        public static string NameFor(int clientId) => clientId < 0 ? "Nobody" : $"Player {clientId + 1}";
+
+        /// <summary>Host side: says something to this one player and nobody else.</summary>
+        public void Notice(string message)
+        {
+            if (IsServerStarted && Owner != null)
+            {
+                TargetNotice(Owner, message);
+            }
+        }
+
+        [TargetRpc]
+        private void TargetNotice(NetworkConnection connection, string message)
+        {
+            LocalNotice(message);
         }
 
         [Header("Placeholder body")]
