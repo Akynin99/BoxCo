@@ -263,11 +263,15 @@ namespace BoxCo.Gameplay
             }
         }
 
-        /// <summary>Called on the server only, before the object is spawned.</summary>
-        public void ServerInitialize(ParcelDefinition definition, DefinitionRegistry registry)
+        /// <summary>
+        /// Called on the server only, before the object is spawned. Takes the registry index rather than the
+        /// definition because that index is what travels: the caller has to have resolved it anyway, and a
+        /// parcel that spawned without one would be a box nobody can name.
+        /// </summary>
+        public void ServerInitialize(int definitionIndex, DefinitionRegistry registry)
         {
-            _definitionIndex.Value = registry.IndexOfParcel(definition);
-            Build(_definitionIndex.Value);
+            _definitionIndex.Value = definitionIndex;
+            Build(definitionIndex);
         }
 
         private void OnDefinitionIndexChanged(int previous, int next, bool asServer)

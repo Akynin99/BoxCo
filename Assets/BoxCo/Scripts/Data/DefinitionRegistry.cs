@@ -40,8 +40,6 @@ namespace BoxCo.Data
         private readonly Dictionary<string, int> _destinationIndexById = new Dictionary<string, int>();
         private readonly Dictionary<string, int> _defectIndexById = new Dictionary<string, int>();
 
-        private bool _built;
-
         public BalanceConfig Balance => balance;
         public DepotGreyboxConfig Greybox => greybox;
         public AudioConfig Audio => audio;
@@ -56,15 +54,16 @@ namespace BoxCo.Data
         public string CatalogHash { get; private set; } = string.Empty;
 
         /// <summary>
-        /// Builds the index tables. Safe to call repeatedly; only the first call does work.
+        /// Builds the index tables.
+        ///
+        /// Deliberately without a "already built" latch. A registry is a ScriptableObject asset, and an asset
+        /// keeps its runtime fields across a play session in the editor: a latch means that adding a parcel
+        /// leaves the tables describing the content that existed when the editor last rebuilt them, while the
+        /// serialized lists describe the content that exists now. Sorting thirty assets costs nothing next to
+        /// a lookup table that silently disagrees with the list it came from.
         /// </summary>
         public void Build()
         {
-            if (_built)
-            {
-                return;
-            }
-
             _parcelTable = BuildTable(parcels, _parcelIndexById, nameof(parcels));
             _destinationTable = BuildTable(destinations, _destinationIndexById, nameof(destinations));
             _defectTable = BuildTable(defects, _defectIndexById, nameof(defects));
@@ -74,8 +73,6 @@ namespace BoxCo.Data
             {
                 Debug.LogError("[BOXCO] Definition registry has no balance config assigned.", this);
             }
-
-            _built = true;
         }
 
         public ParcelDefinition GetParcel(int index) => Get(_parcelTable, index);
@@ -100,7 +97,10 @@ namespace BoxCo.Data
             {
                 foreach (T entry in source)
                 {
-                    if (entry == null)
+                    // Compared as a UnityEngine.Object on purpose. `entry == null` on a generic parameter is
+                    // plain reference equality, so a definition whose asset went missing would sail through
+                    // the check and only fail later, somewhere that cannot say which list it came from.
+                    if ((Object)entry == null)
                     {
                         Debug.LogError($"[BOXCO] Empty slot in registry list '{label}'.");
                         continue;
@@ -147,15 +147,31 @@ namespace BoxCo.Data
             return table[index];
         }
 
+        /// <summary>
+        /// The index a definition travels over the network as. A miss is always a content bug rather than a
+        /// runtime condition, so it says which asset and what the table does hold - the old message named
+        /// only the type, which is the one thing that was never in doubt.
+        /// </summary>
         private static int IndexOf<T>(Dictionary<string, int> indexById, T definition) where T : ContentDefinition
         {
-            if (definition == null || !indexById.TryGetValue(definition.Id, out int index))
+            if ((Object)definition == null)
             {
-                Debug.LogError($"[BOXCO] {typeof(T).Name} is not registered in the definition registry.", definition);
+                Debug.LogError($"[BOXCO] A missing {typeof(T).Name} was asked for its registry index.");
                 return -1;
             }
 
-            return index;
+            if (indexById.TryGetValue(definition.Id, out int index))
+            {
+                return index;
+            }
+
+            Debug.LogError(
+                $"[BOXCO] {typeof(T).Name} '{definition.Id}' ({definition.name}) is not in the registry. "
+                + $"It holds {indexById.Count}: {string.Join(", ", indexById.Keys)}. "
+                + "A definition that exists but is not listed means the registry asset was not rebuilt.",
+                definition);
+
+            return -1;
         }
 
         private static T Find<T>(T[] table, Dictionary<string, int> indexById, string id) where T : ContentDefinition

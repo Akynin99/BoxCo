@@ -31,8 +31,15 @@ namespace BoxCo.Gameplay
         private InputAction _throwAction;
         private PlacementGhost _ghost;
         private IInteractable _target;
+        private Parcel _highlighted;
 
         public ParcelCarrier Carrier { get; private set; }
+
+        /// <summary>
+        /// The parcel under the crosshair, whatever the aim actually resolved to. Aiming at a box while
+        /// carrying resolves to that box's top face, and the player still means the box.
+        /// </summary>
+        public Parcel Focus { get; private set; }
 
         /// <summary>Where the aim ray met the world this frame; the far end when it hit nothing.</summary>
         public Vector3 AimPoint { get; private set; }
@@ -73,6 +80,10 @@ namespace BoxCo.Gameplay
             {
                 _ghost.Hide();
             }
+
+            // A remote player's interactor is disabled the moment it spawns, and a parcel left glowing
+            // because of it would glow on everyone's screen.
+            SetFocus(null);
         }
 
         private void Update()
@@ -102,6 +113,7 @@ namespace BoxCo.Gameplay
         {
             _target = null;
             Prompt = null;
+            Parcel focus = null;
 
             Vector3 direction = aimSource.forward;
             Vector3 origin = aimSource.position + direction * aimSkin;
@@ -132,6 +144,7 @@ namespace BoxCo.Gameplay
                 _target = candidate;
                 Prompt = prompt;
                 AimPoint = hit.point;
+                focus = hit.collider.GetComponentInParent<Parcel>();
             }
 
             // Carrying something and aiming at nothing useful still has an answer, so say what it is.
@@ -140,7 +153,38 @@ namespace BoxCo.Gameplay
                 Prompt = "[G] Put down     [LMB] Throw";
             }
 
+            SetFocus(focus);
             UpdateGhost();
+        }
+
+        private void SetFocus(Parcel parcel)
+        {
+            Focus = parcel;
+            if (ReferenceEquals(_highlighted, parcel))
+            {
+                return;
+            }
+
+            // Cleared through the old reference rather than by asking every parcel to check itself: a box
+            // that was despawned mid-aim leaves nothing to turn back off, and null is the right answer.
+            if (_highlighted != null)
+            {
+                ParcelView previous = _highlighted.GetComponent<ParcelView>();
+                if (previous != null)
+                {
+                    previous.SetHighlighted(false);
+                }
+            }
+
+            _highlighted = parcel;
+            if (parcel != null)
+            {
+                ParcelView view = parcel.GetComponent<ParcelView>();
+                if (view != null)
+                {
+                    view.SetHighlighted(true);
+                }
+            }
         }
 
         /// <summary>

@@ -15,7 +15,12 @@ namespace BoxCo.Gameplay
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
 
+        /// <summary>How far towards white a parcel goes while the player is aiming at it.</summary>
+        private const float HighlightBlend = 0.55f;
+
         private MaterialPropertyBlock _propertyBlock;
+        private MeshRenderer _renderer;
+        private bool _highlighted;
 
         public ParcelDefinition Definition { get; private set; }
 
@@ -29,17 +34,51 @@ namespace BoxCo.Gameplay
             }
 
             Definition = definition;
+            _renderer = renderer;
             renderer.sharedMaterial = GreyboxMaterials.ParcelBase;
 
-            _propertyBlock ??= new MaterialPropertyBlock();
-            renderer.GetPropertyBlock(_propertyBlock);
-            _propertyBlock.SetColor(BaseColorId, definition.LabelTint);
-            if (definition.LabelTexture != null)
+            Repaint();
+        }
+
+        /// <summary>
+        /// Lifts the parcel the player is aiming at out of the pile. Purely local: what one player is looking
+        /// at is nobody else's business, and it must never travel.
+        /// </summary>
+        public void SetHighlighted(bool highlighted)
+        {
+            if (_highlighted == highlighted)
             {
-                _propertyBlock.SetTexture(BaseMapId, definition.LabelTexture);
+                return;
             }
 
-            renderer.SetPropertyBlock(_propertyBlock);
+            _highlighted = highlighted;
+            Repaint();
+        }
+
+        /// <summary>
+        /// One place that writes the property block. Tint and highlight both land in the same colour, so
+        /// setting either separately would erase the other.
+        /// </summary>
+        private void Repaint()
+        {
+            if (Definition == null || _renderer == null)
+            {
+                return;
+            }
+
+            Color tint = _highlighted
+                ? Color.Lerp(Definition.LabelTint, Color.white, HighlightBlend)
+                : Definition.LabelTint;
+
+            _propertyBlock ??= new MaterialPropertyBlock();
+            _renderer.GetPropertyBlock(_propertyBlock);
+            _propertyBlock.SetColor(BaseColorId, tint);
+            if (Definition.LabelTexture != null)
+            {
+                _propertyBlock.SetTexture(BaseMapId, Definition.LabelTexture);
+            }
+
+            _renderer.SetPropertyBlock(_propertyBlock);
         }
     }
 }

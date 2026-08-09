@@ -1,3 +1,4 @@
+using BoxCo.Data;
 using BoxCo.Gameplay;
 using UnityEngine;
 
@@ -23,6 +24,8 @@ namespace BoxCo.UI
         private GUIStyle _promptStyle;
         private GUIStyle _bannerStyle;
         private GUIStyle _reportStyle;
+        private GUIStyle _addressStyle;
+        private GUIStyle _letterStyle;
         private string _notice;
         private float _noticeUntil;
 
@@ -63,10 +66,24 @@ namespace BoxCo.UI
                 padding = new RectOffset(24, 24, 18, 18)
             };
 
+            _addressStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.UpperLeft,
+                fontSize = 15
+            };
+
+            _letterStyle ??= new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 26,
+                fontStyle = FontStyle.Bold
+            };
+
             float centerX = Screen.width * 0.5f;
             float centerY = Screen.height * 0.5f;
 
             DrawShift(centerX);
+            DrawAddress();
             DrawReport(centerX, centerY);
 
             GUI.color = new Color(1f, 1f, 1f, 0.65f);
@@ -118,6 +135,83 @@ namespace BoxCo.UI
             GUI.DrawTexture(area, Texture2D.whiteTexture);
             GUI.color = Color.white;
             GUI.Label(area, $"Shift {session.ShiftNumber}  ·  {state}  ·  ${session.Money}", _bannerStyle);
+        }
+
+        /// <summary>
+        /// Where the parcel under the crosshair is going, and failing that the one in the player's hands.
+        /// Carrying it is the moment the question is actually asked - the box is in the way of the view and
+        /// the answer decides which rack the player walks to.
+        /// </summary>
+        private void DrawAddress()
+        {
+            Parcel parcel = _interactor.Focus;
+            bool carried = false;
+            if (parcel == null)
+            {
+                parcel = _interactor.Carrier.Carried;
+                carried = parcel != null;
+            }
+
+            ParcelDefinition definition = parcel != null ? parcel.Definition : null;
+            if (definition == null)
+            {
+                return;
+            }
+
+            DestinationDefinition destination = definition.Destination;
+            var area = new Rect(24f, Screen.height - 132f, 360f, 108f);
+
+            GUI.color = new Color(0f, 0f, 0f, 0.72f);
+            GUI.DrawTexture(area, Texture2D.whiteTexture);
+            GUI.color = Color.white;
+
+            // The chip repeats the sector sign above the rack, so matching a box to a rack is one colour
+            // comparison rather than reading two words.
+            var chip = new Rect(area.x + 14f, area.y + 18f, 52f, 52f);
+            GUI.color = destination != null ? destination.SignColor : Color.grey;
+            GUI.DrawTexture(chip, Texture2D.whiteTexture);
+            GUI.color = Color.black;
+            GUI.Label(chip, destination != null ? destination.Letter : "?", _letterStyle);
+            GUI.color = Color.white;
+
+            var text = new Rect(chip.xMax + 14f, area.y + 14f, area.width - chip.width - 42f, area.height - 20f);
+            string title = carried ? $"{Prettify(definition.Id)}  (in hand)" : Prettify(definition.Id);
+            GUI.Label(text, $"{title}\n{(destination != null ? destination.DisplayName : "no address")}\n{Status(destination)}",
+                _addressStyle);
+        }
+
+        private static string Status(DestinationDefinition destination)
+        {
+            if (destination == null)
+            {
+                return "nobody is expecting this";
+            }
+
+            if (destination.IsLocal)
+            {
+                return "collected here at the window";
+            }
+
+            GameSession session = GameSession.Instance;
+            return session != null && session.IsOnRoute(destination)
+                ? "goes out on today's truck"
+                : "waits for a truck going there";
+        }
+
+        /// <summary>
+        /// Turns a content id into something readable. Stands in for the sticker: once a parcel carries
+        /// authored label art, that is what the player reads and this goes away.
+        /// </summary>
+        private static string Prettify(string id)
+        {
+            if (string.IsNullOrEmpty(id))
+            {
+                return "parcel";
+            }
+
+            string trimmed = id.StartsWith("parcel_") ? id.Substring("parcel_".Length) : id;
+            trimmed = trimmed.Replace('_', ' ').Trim();
+            return trimmed.Length == 0 ? id : char.ToUpperInvariant(trimmed[0]) + trimmed.Substring(1);
         }
 
         private void DrawReport(float centerX, float centerY)

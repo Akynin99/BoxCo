@@ -38,6 +38,15 @@ namespace BoxCo.Gameplay
                 return null;
             }
 
+            // Resolved before anything is instantiated. The index is the only thing about a parcel type that
+            // crosses the network, so a type the registry cannot number is a parcel that would arrive on
+            // every client as an unidentifiable box - better to refuse to make it than to ship it broken.
+            int definitionIndex = registry.IndexOfParcel(definition);
+            if (definitionIndex < 0)
+            {
+                return null;
+            }
+
             GameObject instance = Object.Instantiate(registry.ParcelPrefab, position, Quaternion.identity, parent);
             var parcel = instance.GetComponent<Parcel>();
             if (parcel == null)
@@ -49,7 +58,7 @@ namespace BoxCo.Gameplay
 
             // Set before spawning: the definition index rides along with the spawn message, so a client never
             // sees a parcel that exists but has no idea what it is.
-            parcel.ServerInitialize(definition, registry);
+            parcel.ServerInitialize(definitionIndex, registry);
             InstanceFinder.ServerManager.Spawn(parcel.gameObject);
 
             return parcel;
