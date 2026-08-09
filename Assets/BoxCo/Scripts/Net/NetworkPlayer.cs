@@ -1,0 +1,95 @@
+using BoxCo.Gameplay;
+using BoxCo.UI;
+using FishNet.Object;
+using UnityEngine;
+
+namespace BoxCo.Net
+{
+    /// <summary>
+    /// Decides which parts of a player avatar belong to the person sitting in front of this machine.
+    ///
+    /// Everything that reads input, owns the camera or draws to the screen exists once per game, not once per
+    /// avatar. A remote player is a body that moves; a local player is a body plus a camera, a controller and
+    /// a HUD. Getting this wrong shows up immediately as two audio listeners and a camera that follows
+    /// somebody else.
+    ///
+    /// Movement stays client authoritative: this is co-op, nobody is cheating, and running the host's
+    /// simulation of your own legs would add latency to the one thing that must never have any.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class NetworkPlayer : NetworkBehaviour
+    {
+        [Header("Placeholder body")]
+        [SerializeField] private float bodyHeight = 1.8f;
+        [SerializeField] private float bodyRadius = 0.35f;
+
+        private PlayerController _controller;
+        private PlayerInteractor _interactor;
+        private ParcelCarrier _carrier;
+        private InteractionHud _hud;
+        private GameObject _viewRoot;
+        private Renderer[] _bodyRenderers;
+
+        private void Awake()
+        {
+            // Found rather than wired: the prefab is assembled by hand in the editor, and four inspector
+            // references that must be re-dragged after every restructure are four chances to ship a broken
+            // avatar.
+            _controller = GetComponent<PlayerController>();
+            _interactor = GetComponent<PlayerInteractor>();
+            _carrier = GetComponent<ParcelCarrier>();
+            _hud = GetComponent<InteractionHud>();
+
+            Camera view = GetComponentInChildren<Camera>(true);
+            _viewRoot = view != null ? view.gameObject : null;
+
+            // Off until ownership is known, so a remote avatar never grabs the camera for a frame.
+            SetLocalPartsEnabled(false);
+        }
+
+        public override void OnStartClient()
+        {
+            base.OnStartClient();
+
+            SetLocalPartsEnabled(IsOwner);
+            gameObject.name = IsOwner ? "Player (local)" : $"Player (remote {OwnerId})";
+
+            _bodyRenderers = PlayerBodyBuilder.Build(transform, OwnerId, bodyHeight, bodyRadius);
+
+            // The owner is inside their own head, so their body is only ever in the way. Everyone else needs
+            // to be visible - that is the entire point of a co-op depot.
+            foreach (Renderer renderer in _bodyRenderers)
+            {
+                renderer.enabled = !IsOwner;
+            }
+        }
+
+        private void SetLocalPartsEnabled(bool enabled)
+        {
+            if (_viewRoot != null)
+            {
+                _viewRoot.SetActive(enabled);
+            }
+
+            if (_controller != null)
+            {
+                _controller.enabled = enabled;
+            }
+
+            if (_interactor != null)
+            {
+                _interactor.enabled = enabled;
+            }
+
+            if (_carrier != null)
+            {
+                _carrier.enabled = enabled;
+            }
+
+            if (_hud != null)
+            {
+                _hud.enabled = enabled;
+            }
+        }
+    }
+}

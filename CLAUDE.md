@@ -70,6 +70,8 @@ Assets/BoxCo/
   Scripts/Core/       process wide services, scene flow
   Scripts/Data/       ScriptableObject definitions and the registry
   Scripts/Gameplay/   world behaviour
+  Scripts/Net/        session control and ownership
+  Prefabs/            networked prefabs (the player); everything else is built from data
   Content/            authored content assets (parcels, destinations, defects, configs)
   Resources/          DefinitionRegistry only — loaded by name at startup
   Scenes/             Boot (entry, future home of the network manager) and Depot (the game)
@@ -109,3 +111,12 @@ only contains what something in the build actually points at.
 
 Press Play in either scene. `GameContext` creates itself before the first scene loads, so `Depot` works on
 its own — no need to walk through `Boot` while iterating.
+
+`Depot` joins a session automatically: the first instance to run hosts, and every instance after it finds the
+port taken and joins instead. That needs no per-instance setup, which matters because Multiplayer Play Mode
+virtual players read the same scene asset as the editor — there is no such thing as a different inspector
+value for one of them. Pressing Play therefore always exercises the networked path rather than a
+single-player shortcut that would rot.
+
+To iterate on carrying offline, disable the NetworkManager object — the depot then spawns its sample parcels
+again. It skips them in a networked session on purpose, because parcels do not replicate yet.

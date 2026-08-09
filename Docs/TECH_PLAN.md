@@ -59,6 +59,16 @@ apart — a shelf is exactly as deep as the cells it offers.
   four defined events: it is thrown, another parcel hits it hard enough, a player walks into it, or its base
   tilts past a threshold. Landing flat after a deliberate drop is not one of them.
 
+**How this replicates (decided before M2).** Stacking is expressed locally with transform parenting, but that
+parenting is *never* what travels over the network. A parcel replicates where it is, not what it hangs off:
+`{definition index, state, carrier, surface reference, origin cell}`, where a surface reference is either a
+shelf on the layout or the top face of another parcel identified by that parcel's network id. Every client
+rebuilds parenting and position from those fields.
+
+This avoids nesting networked objects inside each other, which is the expensive way to do stacking, and it
+keeps the same records serving replication, late join and the save file. It also means a tower is not a thing
+that can desync as a unit: each parcel independently knows the one surface it stands on.
+
 ## 3. Core data model
 
 | Bucket | Parcel | Elsewhere |
@@ -121,14 +131,20 @@ attribution survives); acting on stale state; host quitting (session ends — no
 
 Estimates are clean solo days — a dependency ordering, not a promise.
 
-**Progress as of 2026-08-09:** M0 done. M1 done except the audio spike, and it went further than planned —
-the flat slot list became the cell grid described in §2, with stacking. That was scope added deliberately,
-because the fridge, the pallet truck and the pickup counter now cost a configuration rather than a system.
+**Progress as of 2026-08-09:** M0 and M1 done. M1 went further than planned — the flat slot list became the
+cell grid described in §2, with stacking. That was scope added deliberately, because the fridge, the pallet
+truck and the pickup counter now cost a configuration rather than a system.
+
+**Audio spike result (2026-08-09): passed.** A ticking parcel among ten, in a depot with four spatialised
+noise sources, is found by ear quickly and without hesitation. The GDD's central bet — that a defect can
+announce itself well enough to be hunted — holds, so the isolator, the missed-defect penalty and the whole
+perceptual-inspection design stay in. Re-test at M4 with four people talking over each other, which is the
+condition that actually matters.
 
 | # | Milestone | Days | Gate it closes |
 |---|---|---|---|
 | M0 | ✅ Foundation: stack compiles, folders, definition registry, greybox, offline controller | 2–3 | R7 version compatibility |
-| M1 | Offline carry slice: interaction, carrying, throwing, cell grid, stacking — audio spike outstanding | 2–3 | does carrying feel good; is a tick audible |
+| M1 | ✅ Offline carry slice: interaction, carrying, throwing, cell grid, stacking, audio spike | 2–3 | carrying feels good; a tick is audible |
 | M2 | Same over the network, 2 players, races, disconnects, prediction | 5–6 | **first multiplayer interaction test** |
 | M3 | Crude shift: truck → racks → window → money → report | 5–6 | **first 2-player gameplay test** |
 | M4 | Steam invites, 4 players, ticking defect, isolator | 5–6 | **the gate: is it audible, is it funny** |

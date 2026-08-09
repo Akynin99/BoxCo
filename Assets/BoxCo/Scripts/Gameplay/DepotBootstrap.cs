@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using BoxCo.Core;
 using BoxCo.Data;
+using FishNet;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -27,6 +28,16 @@ namespace BoxCo.Gameplay
 
             Transform greybox = DepotGreyboxBuilder.Build(
                 registry.Greybox, registry.Balance, registry.Destinations, transform);
+
+            // Parcels do not replicate yet - that is the next step of M2 - so a networked session spawns
+            // none. An empty depot reads as "not built yet"; boxes that exist for one player and not for
+            // another read as a bug, and would send us hunting one that is not there.
+            if (InstanceFinder.NetworkManager != null)
+            {
+                Debug.Log("[BOXCO] Networked session: sample parcels are skipped until parcels replicate. " +
+                          "Disable the NetworkManager object to iterate on carrying offline.");
+                return;
+            }
 
             // The audio spike lays out its own parcels, so the ordinary sample row would only clutter it.
             var spike = GetComponent<DepotAudioSpike>();
