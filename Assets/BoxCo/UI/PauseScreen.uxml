@@ -1,0 +1,11 @@
+﻿<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="pause-overlay" class="menu-overlay">
+        <ui:VisualElement class="menu-panel">
+            <ui:Label text="Пауза" class="menu-title" />
+            <ui:Label name="world-state" text="" class="menu-subtitle" />
+            <ui:Button name="resume" text="Продолжить" class="menu-button" />
+            <ui:Button name="settings" text="Настройки" class="menu-button" />
+            <ui:Button name="quit" text="Выйти из игры" class="menu-button menu-button--danger" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

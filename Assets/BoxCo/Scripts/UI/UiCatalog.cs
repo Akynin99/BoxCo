@@ -1,0 +1,47 @@
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace BoxCo.UI
+{
+    /// <summary>
+    /// Every UI Toolkit asset the game needs at runtime, in one place.
+    ///
+    /// Menus are created from code on objects that only exist at runtime - the pause menu attaches to
+    /// whoever the local player turns out to be - so there is no scene object to serialize references onto.
+    /// The assets are found through this one catalog in Resources instead. That makes it the third thing
+    /// loaded by name at startup, after the definition registry and the greybox material, and the list
+    /// should stay that short.
+    ///
+    /// The asset itself is created and wired by UiAssetBootstrap in the editor, never by hand: PanelSettings
+    /// is a Unity-authored type whose serialized layout is not worth guessing in YAML.
+    /// </summary>
+    public sealed class UiCatalog : ScriptableObject
+    {
+        [SerializeField] private PanelSettings panelSettings;
+        [SerializeField] private VisualTreeAsset pauseScreen;
+        [SerializeField] private VisualTreeAsset settingsScreen;
+        [SerializeField] private VisualTreeAsset helpScreen;
+
+        public PanelSettings PanelSettings => panelSettings;
+        public VisualTreeAsset PauseScreen => pauseScreen;
+        public VisualTreeAsset SettingsScreen => settingsScreen;
+        public VisualTreeAsset HelpScreen => helpScreen;
+
+        public bool IsComplete =>
+            panelSettings != null && pauseScreen != null && settingsScreen != null && helpScreen != null;
+
+        public static UiCatalog Load() => Resources.Load<UiCatalog>("UiCatalog");
+
+#if UNITY_EDITOR
+        /// <summary>Editor-only wiring, so the fields can stay private without a custom inspector.</summary>
+        public void EditorWire(
+            PanelSettings panel, VisualTreeAsset pause, VisualTreeAsset settings, VisualTreeAsset help)
+        {
+            panelSettings = panel;
+            pauseScreen = pause;
+            settingsScreen = settings;
+            helpScreen = help;
+        }
+#endif
+    }
+}

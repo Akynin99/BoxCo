@@ -1,0 +1,206 @@
+/* One style sheet for every menu. Applied through the theme, so UXML files carry no
+   style references of their own - the classes here are the entire visual contract. */
+
+.menu-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(8, 9, 10, 0.78);
+    align-items: center;
+    justify-content: center;
+}
+
+.menu-panel {
+    width: 560px;
+    background-color: rgb(24, 26, 29);
+    border-radius: 10px;
+    padding: 26px 30px;
+    border-width: 1px;
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+.menu-panel--wide {
+    width: 660px;
+}
+
+.menu-title {
+    font-size: 24px;
+    -unity-font-style: bold;
+    color: rgb(235, 236, 238);
+    margin-bottom: 6px;
+}
+
+.menu-subtitle {
+    font-size: 13px;
+    color: rgba(235, 236, 238, 0.6);
+    margin-bottom: 14px;
+    white-space: normal;
+}
+
+.menu-button {
+    height: 42px;
+    margin-top: 8px;
+    font-size: 15px;
+    background-color: rgb(38, 41, 46);
+    color: rgb(230, 231, 233);
+    border-radius: 6px;
+    border-width: 0;
+}
+
+.menu-button:hover {
+    background-color: rgb(52, 57, 64);
+}
+
+.menu-button:active {
+    background-color: rgb(30, 33, 37);
+}
+
+.menu-button--danger {
+    background-color: rgb(66, 32, 30);
+}
+
+.menu-button--danger:hover {
+    background-color: rgb(88, 40, 36);
+}
+
+.menu-note {
+    font-size: 12px;
+    color: rgba(235, 236, 238, 0.5);
+    white-space: normal;
+    margin-top: 10px;
+}
+
+.tab-row {
+    flex-direction: row;
+    margin-top: 6px;
+    margin-bottom: 10px;
+}
+
+.tab-button {
+    flex-grow: 1;
+    flex-basis: 0;
+    height: 34px;
+    margin-right: 6px;
+    font-size: 14px;
+    background-color: rgb(32, 34, 38);
+    color: rgba(230, 231, 233, 0.55);
+    border-radius: 6px;
+    border-width: 0;
+}
+
+.tab-button:hover {
+    background-color: rgb(44, 48, 54);
+}
+
+.tab-button--selected {
+    background-color: rgb(58, 64, 72);
+    color: rgb(235, 236, 238);
+}
+
+.settings-page {
+    margin-top: 4px;
+}
+
+.settings-heading {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: rgb(220, 222, 225);
+    margin-bottom: 6px;
+}
+
+/* Field labels come from the default theme; widen them so Russian titles fit on one line. */
+.menu-panel .unity-base-field__label {
+    min-width: 250px;
+    color: rgb(220, 222, 225);
+    font-size: 14px;
+}
+
+.menu-panel .unity-base-field {
+    margin-top: 6px;
+}
+
+.rebind-list {
+    max-height: 240px;
+    margin-top: 10px;
+    margin-bottom: 6px;
+}
+
+.rebind-row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+}
+
+.rebind-button {
+    width: 200px;
+    height: 30px;
+    font-size: 13px;
+    background-color: rgb(38, 41, 46);
+    color: rgb(230, 231, 233);
+    border-radius: 5px;
+    border-width: 0;
+}
+
+.rebind-button:hover {
+    background-color: rgb(52, 57, 64);
+}
+
+.key-name {
+    font-size: 14px;
+    color: rgb(220, 222, 225);
+}
+
+.key-cap {
+    font-size: 14px;
+    -unity-font-style: bold;
+    color: rgb(235, 236, 238);
+}
+
+/* --------------------------------------------------------------- help sheet */
+
+.help-overlay {
+    align-items: stretch;
+    justify-content: flex-start;
+    padding: 44px 56px;
+}
+
+.help-columns {
+    flex-direction: row;
+    flex-grow: 1;
+    margin-top: 12px;
+}
+
+.help-column {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin-right: 44px;
+}
+
+.help-heading {
+    font-size: 15px;
+    -unity-font-style: bold;
+    color: rgb(158, 199, 242);
+    margin-top: 16px;
+    margin-bottom: 6px;
+}
+
+.help-bullet {
+    font-size: 14px;
+    color: rgb(220, 222, 225);
+    white-space: normal;
+    margin-bottom: 6px;
+}
+
+.key-row {
+    flex-direction: row;
+    justify-content: space-between;
+    margin-bottom: 3px;
+}
+
+.help-footer {
+    margin-top: 12px;
+    color: rgba(235, 236, 238, 0.55);
+}

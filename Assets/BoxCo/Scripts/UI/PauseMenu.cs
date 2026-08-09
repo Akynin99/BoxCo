@@ -2,23 +2,21 @@
 using BoxCo.Gameplay;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
 
 namespace BoxCo.UI
 {
     /// <summary>
-    /// The pause menu and everything behind it, drawn with IMGUI like the rest of the interface.
+    /// The pause menu, the settings behind it and the F1 help sheet, running on UI Toolkit.
     ///
-    /// Escape opens it, Escape closes it, and Escape inside the settings goes back one screen rather than out
-    /// of the game - a menu that dumps you back into the depot when you meant to leave a submenu is the
-    /// single most common way to lose a rebind halfway through.
+    /// One component owns every full-screen menu, for the reason it always has: there can only be one owner
+    /// of Escape, of the cursor and of whether the player can move. What is on each screen lives in UXML;
+    /// this file only decides which screen is up and what the widgets do.
     ///
-    /// It only stops the world when one person is playing. With a second player in the depot the menu is a
-    /// window over a game that carries on without you, which is the honest behaviour and also the only one
-    /// that does not let one person freeze somebody else.
-    ///
-    /// The F1 sheet lives here rather than in a component of its own, and for one reason: there can only be
-    /// one owner of Escape, of the cursor and of whether the player can move. Two scripts each reading
-    /// Escape and each switching the controller off is how a menu ends up half open.
+    /// It stops the world only when one person is playing; with somebody else in the depot the menu is a
+    /// window over a game that carries on, which is the honest behaviour and the only one that does not let
+    /// one player freeze another. The file is saved with a UTF-8 BOM - it carries Cyrillic literals, and
+    /// without the mark the compiler may read them in the system codepage.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PauseMenu : MonoBehaviour
@@ -38,23 +36,33 @@ namespace BoxCo.UI
             Graphics
         }
 
-        private const float PanelWidth = 520f;
-        private const float RowHeight = 26f;
-
-        private Screen _screen = Screen.Closed;
-        private Tab _tab = Tab.Audio;
+        // Only what the game actually reads. The input asset still carries template actions nothing listens
+        // to, and offering those for rebinding would be offering nothing.
+        private static readonly string[] RebindableActions = { "Move", "Sprint", "Jump", "Interact", "Drop", "Refuse" };
 
         private PlayerController _controller;
         private PlayerInteractor _interactor;
-        private GUIStyle _titleStyle;
-        private GUIStyle _labelStyle;
-        private GUIStyle _helpStyle;
-        private GUIStyle _helpHeadingStyle;
-        private GUIStyle _keyStyle;
+        private InteractionHud _hud;
 
+        private GameObject _uiHost;
+        private VisualElement _pauseScreen;
+        private VisualElement _settingsScreen;
+        private VisualElement _helpScreen;
+        private Label _worldStateLabel;
+        private Label _fpsStatusLabel;
+        private VisualElement _fpsRow;
+        private ScrollView _rebindList;
+        private VisualElement _pageAudio;
+        private VisualElement _pageControls;
+        private VisualElement _pageGraphics;
+        private Button _tabAudio;
+        private Button _tabControls;
+        private Button _tabGraphics;
+
+        private Screen _screen = Screen.Closed;
+        private Tab _tab = Tab.Audio;
         private InputActionRebindingExtensions.RebindingOperation _rebind;
-        private string _rebindLabel;
-        private Vector2 _controlsScroll;
+        private int _rebindClosedFrame = -1;
 
         public bool IsOpen => _screen != Screen.Closed;
 
@@ -62,6 +70,12 @@ namespace BoxCo.UI
         {
             _controller = GetComponent<PlayerController>();
             _interactor = GetComponent<PlayerInteractor>();
+            _hud = GetComponent<InteractionHud>();
+        }
+
+        private void Start()
+        {
+            BuildUi();
         }
 
         private void OnDisable()
@@ -73,22 +87,30 @@ namespace BoxCo.UI
             }
 
             // Unconditionally, because this component is what stopped the world and the session it would ask
-            // may already be gone - quitting from the menu tears both down in an order nobody controls, and a
-            // time scale left at zero survives into the next play session.
+            // may already be gone - quitting tears both down in an order nobody controls, and a time scale
+            // left at zero survives into the next play session.
             Time.timeScale = 1f;
             AudioListener.pause = false;
         }
 
+        private void OnDestroy()
+        {
+            if (_uiHost != null)
+            {
+                Destroy(_uiHost);
+            }
+        }
+
         private void Update()
         {
-            // Read straight off the device rather than through actions. Escape is what leaves a rebind, so it
-            // must be the one key that can never itself be rebound, and a help sheet that stops opening
-            // because somebody rebound its key is a help sheet nobody can get back.
-            if (Keyboard.current == null)
+            if (_uiHost == null || Keyboard.current == null)
             {
                 return;
             }
 
+            // Read straight off the device rather than through actions. Escape is what leaves a rebind, so
+            // it must be the one key that can never itself be rebound - and a help sheet that stopped
+            // opening because its key was rebound is a help sheet nobody can get back.
             if (Keyboard.current.f1Key.wasPressedThisFrame)
             {
                 ToggleHelp();
@@ -96,6 +118,13 @@ namespace BoxCo.UI
             }
 
             if (!Keyboard.current.escapeKey.wasPressedThisFrame)
+            {
+                return;
+            }
+
+            // A rebind cancelled by its own Escape resolves during input processing, before this runs. The
+            // frame guard stops that same press from also navigating a screen back.
+            if (Time.frameCount == _rebindClosedFrame)
             {
                 return;
             }
@@ -114,6 +143,7 @@ namespace BoxCo.UI
 
                 case Screen.Settings:
                     _screen = Screen.Root;
+                    ApplyVisibility();
                     break;
 
                 default:
@@ -123,9 +153,8 @@ namespace BoxCo.UI
         }
 
         /// <summary>
-        /// The sheet does not stop the world - reading what the keys do is not a reason for everyone else's
-        /// depot to freeze, and on a host playing alone it would pause a shift over a glance at the controls.
-        /// It does take the controls away, so nobody walks into a rack while reading.
+        /// The sheet does not stop the world - reading what the keys do is no reason for everyone else's
+        /// depot to freeze - but it does take the controls away, so nobody walks into a rack mid-sentence.
         /// </summary>
         private void ToggleHelp()
         {
@@ -146,13 +175,15 @@ namespace BoxCo.UI
             _screen = screen;
 
             // Disabling the controller is what frees the mouse - it locks the cursor when it wakes and lets
-            // it go when it sleeps, so there is one owner of the cursor rather than two disagreeing ones.
+            // go when it sleeps, so the cursor has one owner rather than two disagreeing ones.
             SetPlayerEnabled(false);
 
             if (pauseWorld)
             {
                 GameSession.Instance?.SetWorldPaused(true);
             }
+
+            ApplyVisibility();
         }
 
         private void Close()
@@ -160,6 +191,7 @@ namespace BoxCo.UI
             _screen = Screen.Closed;
             SetPlayerEnabled(true);
             GameSession.Instance?.SetWorldPaused(false);
+            ApplyVisibility();
         }
 
         private void SetPlayerEnabled(bool value)
@@ -173,163 +205,427 @@ namespace BoxCo.UI
             {
                 _interactor.enabled = value;
             }
+
+            // The IMGUI hud draws on its own schedule and would sit on top of the menu.
+            if (_hud != null)
+            {
+                _hud.enabled = value;
+            }
         }
 
-        private void OnGUI()
+        // -------------------------------------------------------------------------------------------------
+        // Construction. Runs once; screens are toggled by display style afterwards.
+        // -------------------------------------------------------------------------------------------------
+
+        private void BuildUi()
         {
-            if (_screen == Screen.Closed)
+            UiCatalog catalog = UiCatalog.Load();
+            if (catalog == null || !catalog.IsComplete)
             {
+                Debug.LogError(
+                    "[BOXCO] UI catalog is missing or incomplete, so there are no menus. "
+                    + "In the editor: BOXCO > Rebuild UI Catalog.", this);
+                enabled = false;
                 return;
             }
 
-            _titleStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold };
-            _labelStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 14 };
+            _uiHost = new GameObject("[Menus]");
+            var document = _uiHost.AddComponent<UIDocument>();
+            document.panelSettings = catalog.PanelSettings;
 
-            GUI.color = new Color(0f, 0f, 0f, _screen == Screen.Help ? 0.72f : 0.75f);
-            GUI.DrawTexture(new Rect(0f, 0f, UnityEngine.Screen.width, UnityEngine.Screen.height),
-                Texture2D.whiteTexture);
-            GUI.color = Color.white;
+            VisualElement root = document.rootVisualElement;
+            root.pickingMode = PickingMode.Ignore;
+
+            _pauseScreen = Mount(root, catalog.PauseScreen);
+            _settingsScreen = Mount(root, catalog.SettingsScreen);
+            _helpScreen = Mount(root, catalog.HelpScreen);
+
+            BindPause();
+            BindSettings();
+            ApplyVisibility();
+        }
+
+        /// <summary>
+        /// A cloned template arrives wrapped in a container with no layout of its own. Stretch it over the
+        /// whole screen, or every overlay collapses to its content in the top-left corner.
+        /// </summary>
+        private static VisualElement Mount(VisualElement root, VisualTreeAsset asset)
+        {
+            TemplateContainer clone = asset.Instantiate();
+            clone.style.position = Position.Absolute;
+            clone.style.top = 0;
+            clone.style.left = 0;
+            clone.style.right = 0;
+            clone.style.bottom = 0;
+            root.Add(clone);
+            return clone;
+        }
+
+        private void BindPause()
+        {
+            _worldStateLabel = _pauseScreen.Q<Label>("world-state");
+            _pauseScreen.Q<Button>("resume").clicked += Close;
+            _pauseScreen.Q<Button>("quit").clicked += Quit;
+            _pauseScreen.Q<Button>("settings").clicked += () =>
+            {
+                _screen = Screen.Settings;
+                ApplyVisibility();
+            };
+        }
+
+        private void BindSettings()
+        {
+            _pageAudio = _settingsScreen.Q<VisualElement>("page-audio");
+            _pageControls = _settingsScreen.Q<VisualElement>("page-controls");
+            _pageGraphics = _settingsScreen.Q<VisualElement>("page-graphics");
+            _tabAudio = _settingsScreen.Q<Button>("tab-audio");
+            _tabControls = _settingsScreen.Q<Button>("tab-controls");
+            _tabGraphics = _settingsScreen.Q<Button>("tab-graphics");
+            _rebindList = _settingsScreen.Q<ScrollView>("rebind-list");
+            _fpsRow = _settingsScreen.Q<VisualElement>("fps-row");
+            _fpsStatusLabel = _settingsScreen.Q<Label>("fps-status");
+
+            _tabAudio.clicked += () => SelectTab(Tab.Audio);
+            _tabControls.clicked += () => SelectTab(Tab.Controls);
+            _tabGraphics.clicked += () => SelectTab(Tab.Graphics);
+            _settingsScreen.Q<Button>("back").clicked += () =>
+            {
+                _screen = Screen.Root;
+                ApplyVisibility();
+            };
+
+            BindVolume("volume-music", AudioBus.Music, "Музыка");
+            BindVolume("volume-effects", AudioBus.Effects, "Звуки");
+            BindVolume("volume-interface", AudioBus.Interface, "Интерфейс");
+
+            var sensitivity = _settingsScreen.Q<Slider>("mouse-sensitivity");
+            sensitivity.lowValue = 0.2f;
+            sensitivity.highValue = 3f;
+            sensitivity.SetValueWithoutNotify(GameSettings.MouseSensitivity);
+            sensitivity.label = SensitivityLabel(GameSettings.MouseSensitivity);
+            sensitivity.RegisterValueChangedCallback(evt =>
+            {
+                GameSettings.MouseSensitivity = evt.newValue;
+                sensitivity.label = SensitivityLabel(GameSettings.MouseSensitivity);
+            });
+
+            var sprint = _settingsScreen.Q<Toggle>("sprint-toggle");
+            sprint.SetValueWithoutNotify(GameSettings.SprintIsToggle);
+            sprint.RegisterValueChangedCallback(evt => GameSettings.SprintIsToggle = evt.newValue);
+
+            _settingsScreen.Q<Button>("reset-bindings").clicked += () =>
+            {
+                GameSettings.ResetBindings(InputSystem.actions);
+                RebuildRebindList();
+            };
+
+            BuildFpsRow();
+            SelectTab(Tab.Audio);
+        }
+
+        private void BindVolume(string elementName, AudioBus bus, string title)
+        {
+            var slider = _settingsScreen.Q<Slider>(elementName);
+            slider.lowValue = 0f;
+            slider.highValue = 1f;
+            slider.SetValueWithoutNotify(GameSettings.VolumeOf(bus));
+            slider.label = VolumeLabel(title, GameSettings.VolumeOf(bus));
+            slider.RegisterValueChangedCallback(evt =>
+            {
+                GameSettings.SetVolume(bus, evt.newValue);
+                slider.label = VolumeLabel(title, GameSettings.VolumeOf(bus));
+            });
+        }
+
+        private static string VolumeLabel(string title, float value) =>
+            $"{title} — {Mathf.RoundToInt(value * 100f)}%";
+
+        private static string SensitivityLabel(float value) => $"Чувствительность мыши — {value:0.00}";
+
+        // -------------------------------------------------------------------------------------------------
+        // Screens.
+        // -------------------------------------------------------------------------------------------------
+
+        private void ApplyVisibility()
+        {
+            SetVisible(_pauseScreen, _screen == Screen.Root);
+            SetVisible(_settingsScreen, _screen == Screen.Settings);
+            SetVisible(_helpScreen, _screen == Screen.Help);
+
+            if (_screen == Screen.Root && _worldStateLabel != null)
+            {
+                GameSession session = GameSession.Instance;
+                _worldStateLabel.text = session != null && session.WorldPaused
+                    ? "Склад остановлен."
+                    : "Склад работает дальше — в нём есть кто-то ещё.";
+            }
+
+            if (_screen == Screen.Settings)
+            {
+                SelectTab(_tab);
+            }
 
             if (_screen == Screen.Help)
             {
-                DrawHelp();
+                FillHelpKeys();
+            }
+        }
+
+        private static void SetVisible(VisualElement element, bool visible)
+        {
+            if (element != null)
+            {
+                element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+        }
+
+        private void SelectTab(Tab tab)
+        {
+            _tab = tab;
+            SetVisible(_pageAudio, tab == Tab.Audio);
+            SetVisible(_pageControls, tab == Tab.Controls);
+            SetVisible(_pageGraphics, tab == Tab.Graphics);
+            _tabAudio.EnableInClassList("tab-button--selected", tab == Tab.Audio);
+            _tabControls.EnableInClassList("tab-button--selected", tab == Tab.Controls);
+            _tabGraphics.EnableInClassList("tab-button--selected", tab == Tab.Graphics);
+
+            if (tab == Tab.Controls)
+            {
+                RebuildRebindList();
+            }
+
+            if (tab == Tab.Graphics)
+            {
+                RefreshGraphics();
+            }
+        }
+
+        // -------------------------------------------------------------------------------------------------
+        // Graphics tab.
+        // -------------------------------------------------------------------------------------------------
+
+        private void BuildFpsRow()
+        {
+            _fpsRow.Clear();
+            foreach (int option in GameSettings.FrameRateOptions)
+            {
+                int captured = option;
+                var button = new Button(() =>
+                {
+                    GameSettings.FrameRateCap = captured;
+                    RefreshGraphics();
+                })
+                {
+                    text = captured.ToString()
+                };
+
+                button.AddToClassList("tab-button");
+                _fpsRow.Add(button);
+            }
+        }
+
+        /// <summary>
+        /// Shows what was asked for next to what the engine reports. Without both there is no telling a
+        /// setting that failed to save from one that saved and is being ignored.
+        /// </summary>
+        private void RefreshGraphics()
+        {
+            int index = 0;
+            foreach (VisualElement child in _fpsRow.Children())
+            {
+                child.EnableInClassList("tab-button--selected",
+                    GameSettings.FrameRateOptions[index] == GameSettings.FrameRateCap);
+                index++;
+            }
+
+            if (_fpsStatusLabel != null)
+            {
+                _fpsStatusLabel.text =
+                    $"Выбрано {GameSettings.FrameRateCap}, движок держит {Application.targetFrameRate}, "
+                    + $"vsync {QualitySettings.vSyncCount}. В редакторе Game view ограничивает кадры по-своему — настоящее число видно в билде.";
+            }
+        }
+
+        // -------------------------------------------------------------------------------------------------
+        // Rebinding.
+        // -------------------------------------------------------------------------------------------------
+
+        private void RebuildRebindList()
+        {
+            if (_rebindList == null)
+            {
                 return;
             }
 
-            float height = _screen == Screen.Root ? 200f : 440f;
-            var panel = new Rect(
-                (UnityEngine.Screen.width - PanelWidth) * 0.5f,
-                (UnityEngine.Screen.height - height) * 0.5f,
-                PanelWidth, height);
-
-            GUILayout.BeginArea(panel, GUI.skin.box);
-            if (_screen == Screen.Root)
+            _rebindList.Clear();
+            InputActionAsset actions = InputSystem.actions;
+            if (actions == null)
             {
-                DrawRoot();
-            }
-            else
-            {
-                DrawSettings();
+                return;
             }
 
-            GUILayout.EndArea();
+            foreach (string actionName in RebindableActions)
+            {
+                InputAction action = actions.FindAction($"Player/{actionName}");
+                if (action == null)
+                {
+                    continue;
+                }
+
+                for (int i = 0; i < action.bindings.Count; i++)
+                {
+                    InputBinding binding = action.bindings[i];
+                    if (binding.isComposite || !IsKeyboardOrMouse(binding))
+                    {
+                        continue;
+                    }
+
+                    _rebindList.Add(BuildRebindRow(action, i, RowTitle(actionName, binding)));
+                }
+            }
         }
 
-        /// <summary>
-        /// Two halves: what the keys do on the left, what the depot expects of you on the right.
-        ///
-        /// Russian, unlike every other string in the game. That is a deliberate exception for a sheet whose
-        /// only readers right now are the two people making this - and it is also the first place the
-        /// language question (A19) will have to be answered for real, because a Russian help sheet over
-        /// English prompts is not a state anything ships in.
-        /// </summary>
-        private void DrawHelp()
+        private VisualElement BuildRebindRow(InputAction action, int bindingIndex, string title)
         {
-            _helpStyle ??= new GUIStyle(GUI.skin.label) { fontSize = 15, wordWrap = true };
-            _helpHeadingStyle ??= new GUIStyle(GUI.skin.label)
+            var row = new VisualElement();
+            row.AddToClassList("rebind-row");
+
+            var name = new Label(title);
+            name.AddToClassList("key-name");
+            row.Add(name);
+
+            var button = new Button { text = KeyLabel(action.bindings[bindingIndex]) };
+            button.AddToClassList("rebind-button");
+            button.clicked += () => StartRebind(action, bindingIndex, button);
+            row.Add(button);
+
+            return row;
+        }
+
+        private void StartRebind(InputAction action, int bindingIndex, Button button)
+        {
+            if (_rebind != null)
             {
-                fontSize = 15,
-                fontStyle = FontStyle.Bold,
-                normal = { textColor = new Color(0.62f, 0.78f, 0.95f) }
+                return;
+            }
+
+            // The action has to be off while it is being listened to, or the rebind sees its own input.
+            action.Disable();
+            button.text = "нажми клавишу…";
+
+            _rebind = action.PerformInteractiveRebinding(bindingIndex)
+                .WithControlsExcluding("<Mouse>/position")
+                .WithControlsExcluding("<Mouse>/delta")
+                .WithCancelingThrough("<Keyboard>/escape")
+                .OnMatchWaitForAnother(0.05f)
+                .OnCancel(_ => FinishRebind(action))
+                .OnComplete(_ =>
+                {
+                    FinishRebind(action);
+                    GameSettings.SaveBindings(InputSystem.actions);
+                })
+                .Start();
+        }
+
+        private void FinishRebind(InputAction action)
+        {
+            _rebind?.Dispose();
+            _rebind = null;
+            _rebindClosedFrame = Time.frameCount;
+            action.Enable();
+            RebuildRebindList();
+        }
+
+        private void CancelRebind()
+        {
+            // Taken off the field before cancelling: cancelling fires the callback, the callback clears the
+            // field, and the obvious version of this method then disposes a null.
+            InputActionRebindingExtensions.RebindingOperation operation = _rebind;
+            if (operation == null)
+            {
+                return;
+            }
+
+            _rebind = null;
+            operation.Cancel();
+            operation.Dispose();
+        }
+
+        // -------------------------------------------------------------------------------------------------
+        // Help sheet. Key names are read off the bindings rather than written down: every one of them can
+        // be rebound, and a sheet that still names the defaults is worse than none.
+        // -------------------------------------------------------------------------------------------------
+
+        private void FillHelpKeys()
+        {
+            VisualElement list = _helpScreen.Q<VisualElement>("key-list");
+            if (list == null)
+            {
+                return;
+            }
+
+            list.Clear();
+            AddKeyRow(list, "Движение", MoveKeys());
+            AddKeyRow(list, "Бег", KeyFor("Sprint"));
+            AddKeyRow(list, "Прыжок", KeyFor("Jump"));
+            AddKeyRow(list, "Взять, положить, нажать", KeyFor("Interact"));
+            AddKeyRow(list, "Положить под ноги", KeyFor("Drop"));
+            AddKeyRow(list, "Бросить", KeyFor("Drop") + " (удержать)");
+            AddKeyRow(list, "Отказать клиенту", KeyFor("Refuse"));
+            AddKeyRow(list, "Эта справка", "F1");
+            AddKeyRow(list, "Меню", "Esc");
+        }
+
+        private static void AddKeyRow(VisualElement list, string action, string key)
+        {
+            var row = new VisualElement();
+            row.AddToClassList("key-row");
+
+            var name = new Label(action);
+            name.AddToClassList("key-name");
+            row.Add(name);
+
+            var cap = new Label(key);
+            cap.AddToClassList("key-cap");
+            row.Add(cap);
+
+            list.Add(row);
+        }
+
+        private static string RowTitle(string actionName, InputBinding binding)
+        {
+            string title = actionName switch
+            {
+                "Move" => "Движение",
+                "Sprint" => "Бег",
+                "Jump" => "Прыжок",
+                "Interact" => "Действие",
+                "Drop" => "Положить / бросить",
+                "Refuse" => "Отказать клиенту",
+                _ => actionName
             };
 
-            _keyStyle ??= new GUIStyle(GUI.skin.label)
+            if (!binding.isPartOfComposite)
             {
-                fontSize = 15,
-                alignment = TextAnchor.MiddleRight,
-                fontStyle = FontStyle.Bold
+                return title;
+            }
+
+            string part = binding.name switch
+            {
+                "up" => "вперёд",
+                "down" => "назад",
+                "left" => "влево",
+                "right" => "вправо",
+                _ => binding.name
             };
 
-            float margin = 56f;
-            float columnWidth = (UnityEngine.Screen.width - margin * 3f) * 0.5f;
-            float top = 92f;
-            float height = UnityEngine.Screen.height - top - 64f;
-
-            GUI.Label(new Rect(margin, 32f, UnityEngine.Screen.width, 44f), "Как играть", _titleStyle);
-
-            GUILayout.BeginArea(new Rect(margin, top, columnWidth, height));
-            GUILayout.Label("УПРАВЛЕНИЕ", _helpHeadingStyle);
-            GUILayout.Space(6f);
-            KeyRow("Движение", MoveKeys());
-            KeyRow("Бег", KeyFor("Sprint"));
-            KeyRow("Прыжок", KeyFor("Jump"));
-            KeyRow("Взять, положить, нажать", KeyFor("Interact"));
-            KeyRow("Положить под ноги", KeyFor("Drop"));
-            KeyRow("Бросить", KeyFor("Drop") + " (удержать)");
-            KeyRow("Отказать клиенту", KeyFor("Refuse"));
-            KeyRow("Эта справка", "F1");
-            KeyRow("Меню", "Esc");
-
-            GUILayout.Space(18f);
-            GUILayout.Label("ГРУЗ", _helpHeadingStyle);
-            GUILayout.Space(6f);
-            Bullet("Коробка встаёт на другую, если она не шире.");
-            Bullet("Стопка рассыпается от броска, от удара другой коробкой, если в неё врезаться "
-                   + "или если поставить её криво.");
-            Bullet("Всё, на что можно что-то положить, — это сетка клеток: полка, кузов, прилавок, "
-                   + "поддон и крышка любой коробки.");
-            GUILayout.EndArea();
-
-            GUILayout.BeginArea(new Rect(margin * 2f + columnWidth, top, columnWidth, height));
-            GUILayout.Label("СМЕНА", _helpHeadingStyle);
-            GUILayout.Space(6f);
-            Bullet("Грузовик в западном боксе привозит посылки для этого города. Разгрузи его на южный "
-                   + "ряд стеллажей, по буквам секторов.");
-            Bullet("Погрузка открывается сама, как только кузов пуст. На отправку идёт то, что лежит "
-                   + "на северном ряду.");
-            Bullet("Красная кнопка в боксе отправляет грузовик и завершает день. Она же начинает "
-                   + "следующий — склад остаётся как был.");
-            Bullet("Маршрут дня — один-два случайных города, написан в шапке. Отправишь не туда — штраф, "
-                   + "но посылка вернётся следующим грузовиком.");
-
-            GUILayout.Space(14f);
-            GUILayout.Label("ОКНО", _helpHeadingStyle);
-            GUILayout.Space(6f);
-            Bullet("Песочный клиент называет код. Положи коробку с этим кодом на прилавок — заберёт сам. "
-                   + "Чужую не возьмёт и скажет об этом.");
-            Bullet("Синий клиент сам выкладывает одну-три посылки и уходит, когда прилавок разберут.");
-            Bullet("У каждого девяносто секунд терпения. Ушёл сам — штраф.");
-
-            GUILayout.Space(14f);
-            GUILayout.Label("БРАК", _helpHeadingStyle);
-            GUILayout.Space(6f);
-            Bullet("Тикает — слышно. Воняет — зелёное облако. Шевелится — коробка дрожит. "
-                   + "Течёт — синий фонтанчик из крышки.");
-            Bullet("Отнеси на поддон в изоляторе с нужной табличкой, к югу от зала. На поддоне замолкает, "
-                   + "снимешь — начинается снова.");
-            Bullet("Ночь в правильном изоляторе делает посылку обычной.");
-            Bullet("Осталась сломанной к отъезду грузовика — срабатывает, пропадает и дорого стоит.");
-
-            GUILayout.Space(14f);
-            GUILayout.Label("ОТЧЁТ", _helpHeadingStyle);
-            GUILayout.Space(6f);
-            Bullet("Заработок отдельно за выданное и за отправленное, каждый штраф своей строкой "
-                   + "и кто что сделал поимённо.");
-            GUILayout.EndArea();
-
-            GUI.Label(new Rect(margin, UnityEngine.Screen.height - 48f, UnityEngine.Screen.width, 30f),
-                "F1 или Esc — закрыть", _labelStyle);
+            return $"{title} — {part}";
         }
 
-        private void KeyRow(string action, string key)
-        {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(action, _helpStyle);
-            GUILayout.FlexibleSpace();
-            GUILayout.Label(key, _keyStyle, GUILayout.Width(160f));
-            GUILayout.EndHorizontal();
-        }
+        private static string KeyLabel(InputBinding binding) =>
+            InputControlPath.ToHumanReadableString(
+                binding.effectivePath, InputControlPath.HumanReadableStringOptions.OmitDevice);
 
-        private void Bullet(string text)
-        {
-            GUILayout.Label("\u2022  " + text, _helpStyle);
-            GUILayout.Space(4f);
-        }
-
-        /// <summary>
-        /// Reads the keys off the bindings rather than writing them down. Every one of them can be rebound in
-        /// the settings, and a help sheet that still names the defaults is worse than none.
-        /// </summary>
         private static string KeyFor(string actionName)
         {
             InputActionAsset actions = InputSystem.actions;
@@ -344,8 +640,7 @@ namespace BoxCo.UI
                 InputBinding binding = action.bindings[i];
                 if (!binding.isComposite && IsKeyboardOrMouse(binding))
                 {
-                    return InputControlPath.ToHumanReadableString(
-                        binding.effectivePath, InputControlPath.HumanReadableStringOptions.OmitDevice);
+                    return KeyLabel(binding);
                 }
             }
 
@@ -370,194 +665,10 @@ namespace BoxCo.UI
                     continue;
                 }
 
-                keys.Append(InputControlPath.ToHumanReadableString(
-                    binding.effectivePath, InputControlPath.HumanReadableStringOptions.OmitDevice));
+                keys.Append(KeyLabel(binding));
             }
 
             return keys.Length > 0 ? keys.ToString() : "?";
-        }
-
-        private void DrawRoot()
-        {
-            GUILayout.Label("Paused", _titleStyle);
-
-            GameSession session = GameSession.Instance;
-            GUILayout.Label(
-                session != null && session.WorldPaused
-                    ? "The depot is stopped."
-                    : "The depot keeps running - somebody else is in it.",
-                _labelStyle);
-
-            GUILayout.Space(12f);
-
-            if (GUILayout.Button("Resume", GUILayout.Height(RowHeight + 6f)))
-            {
-                Close();
-            }
-
-            if (GUILayout.Button("Settings", GUILayout.Height(RowHeight + 6f)))
-            {
-                _screen = Screen.Settings;
-            }
-
-            if (GUILayout.Button("Quit", GUILayout.Height(RowHeight + 6f)))
-            {
-                Quit();
-            }
-        }
-
-        private void DrawSettings()
-        {
-            GUILayout.Label("Settings", _titleStyle);
-
-            GUILayout.BeginHorizontal();
-            DrawTabButton("Audio", Tab.Audio);
-            DrawTabButton("Controls", Tab.Controls);
-            DrawTabButton("Graphics", Tab.Graphics);
-            GUILayout.EndHorizontal();
-
-            GUILayout.Space(10f);
-
-            switch (_tab)
-            {
-                case Tab.Audio:
-                    DrawAudio();
-                    break;
-
-                case Tab.Controls:
-                    DrawControls();
-                    break;
-
-                default:
-                    DrawGraphics();
-                    break;
-            }
-
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Back", GUILayout.Height(RowHeight + 4f)))
-            {
-                _screen = Screen.Root;
-            }
-        }
-
-        private void DrawTabButton(string label, Tab tab)
-        {
-            bool selected = _tab == tab;
-            GUI.color = selected ? Color.white : new Color(1f, 1f, 1f, 0.55f);
-            if (GUILayout.Button(label, GUILayout.Height(RowHeight)))
-            {
-                _tab = tab;
-            }
-
-            GUI.color = Color.white;
-        }
-
-        private void DrawAudio()
-        {
-            DrawVolume("Music", AudioBus.Music);
-            DrawVolume("Sound effects", AudioBus.Effects);
-            DrawVolume("Interface", AudioBus.Interface);
-
-            GUILayout.Space(8f);
-            GUILayout.Label(
-                "Music and interface sounds do not exist yet, so those two sliders are being remembered "
-                + "rather than heard.", _labelStyle);
-        }
-
-        private void DrawVolume(string label, AudioBus bus)
-        {
-            float value = GameSettings.VolumeOf(bus);
-            GUILayout.BeginHorizontal();
-            GUILayout.Label($"{label}  {Mathf.RoundToInt(value * 100f)}%", _labelStyle, GUILayout.Width(190f));
-            float next = GUILayout.HorizontalSlider(value, 0f, 1f, GUILayout.Height(RowHeight));
-            GUILayout.EndHorizontal();
-
-            if (!Mathf.Approximately(next, value))
-            {
-                GameSettings.SetVolume(bus, next);
-            }
-        }
-
-        private void DrawControls()
-        {
-            float sensitivity = GameSettings.MouseSensitivity;
-            GUILayout.BeginHorizontal();
-            GUILayout.Label($"Mouse sensitivity  {sensitivity:0.00}", _labelStyle, GUILayout.Width(190f));
-            float nextSensitivity = GUILayout.HorizontalSlider(sensitivity, 0.2f, 3f, GUILayout.Height(RowHeight));
-            GUILayout.EndHorizontal();
-            if (!Mathf.Approximately(nextSensitivity, sensitivity))
-            {
-                GameSettings.MouseSensitivity = nextSensitivity;
-            }
-
-            bool toggle = GUILayout.Toggle(GameSettings.SprintIsToggle, "  Sprint toggles instead of being held");
-            if (toggle != GameSettings.SprintIsToggle)
-            {
-                GameSettings.SprintIsToggle = toggle;
-            }
-
-            GUILayout.Space(8f);
-
-            InputActionAsset actions = InputSystem.actions;
-            if (actions == null)
-            {
-                GUILayout.Label("No input actions asset is assigned in project settings.", _labelStyle);
-                return;
-            }
-
-            _controlsScroll = GUILayout.BeginScrollView(_controlsScroll, GUILayout.Height(190f));
-            foreach (string actionName in RebindableActions)
-            {
-                InputAction action = actions.FindAction($"Player/{actionName}");
-                if (action != null)
-                {
-                    DrawActionBindings(action);
-                }
-            }
-
-            GUILayout.EndScrollView();
-
-            if (GUILayout.Button("Reset to defaults", GUILayout.Height(RowHeight)))
-            {
-                GameSettings.ResetBindings(actions);
-            }
-        }
-
-        // Only what the game actually reads. The input asset came from the Unity template and still carries
-        // actions nothing is listening to; offering those to be rebound would be offering nothing.
-        private static readonly string[] RebindableActions =
-            { "Move", "Sprint", "Jump", "Interact", "Drop", "Refuse" };
-
-        private void DrawActionBindings(InputAction action)
-        {
-            for (int i = 0; i < action.bindings.Count; i++)
-            {
-                InputBinding binding = action.bindings[i];
-                if (binding.isComposite || !IsKeyboardOrMouse(binding))
-                {
-                    continue;
-                }
-
-                string label = binding.isPartOfComposite
-                    ? $"{action.name} {binding.name}"
-                    : action.name;
-
-                GUILayout.BeginHorizontal();
-                GUILayout.Label(label, _labelStyle, GUILayout.Width(190f));
-
-                bool waiting = _rebind != null && _rebindLabel == label;
-                string shown = waiting
-                    ? "press a key..."
-                    : InputControlPath.ToHumanReadableString(
-                        binding.effectivePath, InputControlPath.HumanReadableStringOptions.OmitDevice);
-
-                if (GUILayout.Button(shown, GUILayout.Height(RowHeight)) && _rebind == null)
-                {
-                    StartRebind(action, i, label);
-                }
-
-                GUILayout.EndHorizontal();
-            }
         }
 
         private static bool IsKeyboardOrMouse(InputBinding binding)
@@ -565,84 +676,6 @@ namespace BoxCo.UI
             string path = binding.effectivePath;
             return !string.IsNullOrEmpty(path)
                    && (path.StartsWith("<Keyboard>") || path.StartsWith("<Mouse>"));
-        }
-
-        private void StartRebind(InputAction action, int bindingIndex, string label)
-        {
-            _rebindLabel = label;
-
-            // The action has to be off while it is being listened to, or the rebind sees its own input.
-            action.Disable();
-            _rebind = action.PerformInteractiveRebinding(bindingIndex)
-                .WithControlsExcluding("<Mouse>/position")
-                .WithControlsExcluding("<Mouse>/delta")
-                .WithCancelingThrough("<Keyboard>/escape")
-                .OnMatchWaitForAnother(0.05f)
-                .OnCancel(_ => FinishRebind(action))
-                .OnComplete(_ =>
-                {
-                    FinishRebind(action);
-                    GameSettings.SaveBindings(InputSystem.actions);
-                })
-                .Start();
-        }
-
-        private void FinishRebind(InputAction action)
-        {
-            _rebind?.Dispose();
-            _rebind = null;
-            _rebindLabel = null;
-            action.Enable();
-        }
-
-        private void CancelRebind()
-        {
-            // Taken off the field before cancelling: cancelling fires the callback, the callback clears the
-            // field, and the obvious version of this method then disposes a null.
-            InputActionRebindingExtensions.RebindingOperation operation = _rebind;
-            if (operation == null)
-            {
-                return;
-            }
-
-            _rebind = null;
-            _rebindLabel = null;
-            operation.Cancel();
-            operation.Dispose();
-        }
-
-        private void DrawGraphics()
-        {
-            GUILayout.Label("Frame rate limit", _labelStyle);
-
-            GUILayout.BeginHorizontal();
-            foreach (int option in GameSettings.FrameRateOptions)
-            {
-                bool selected = GameSettings.FrameRateCap == option;
-                GUI.color = selected ? Color.white : new Color(1f, 1f, 1f, 0.55f);
-                if (GUILayout.Button(option.ToString(), GUILayout.Height(RowHeight)))
-                {
-                    GameSettings.FrameRateCap = option;
-                }
-
-                GUI.color = Color.white;
-            }
-
-            GUILayout.EndHorizontal();
-
-            GUILayout.Space(8f);
-
-            // What the engine says it is doing, next to what was asked for. Without this there is no way to
-            // tell a setting that failed to save from one that saved and is being ignored, and the two have
-            // nothing in common except how they look.
-            GUILayout.Label(
-                $"Chosen {GameSettings.FrameRateCap}, engine reports {Application.targetFrameRate}, "
-                + $"vsync {QualitySettings.vSyncCount}.", _labelStyle);
-
-            GUILayout.Label(
-                "Vertical sync is switched off, or the monitor would overrule this. The Unity editor caps "
-                + "the Game view on its own terms, so the number only really means anything in a build.",
-                _labelStyle);
         }
 
         private static void Quit()

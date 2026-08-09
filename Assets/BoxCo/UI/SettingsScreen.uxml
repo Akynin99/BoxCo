@@ -1,0 +1,31 @@
+﻿<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="settings-overlay" class="menu-overlay">
+        <ui:VisualElement class="menu-panel menu-panel--wide">
+            <ui:Label text="Настройки" class="menu-title" />
+            <ui:VisualElement class="tab-row">
+                <ui:Button name="tab-audio" text="Звук" class="tab-button" />
+                <ui:Button name="tab-controls" text="Управление" class="tab-button" />
+                <ui:Button name="tab-graphics" text="Графика" class="tab-button" />
+            </ui:VisualElement>
+            <ui:VisualElement name="page-audio" class="settings-page">
+                <ui:Slider name="volume-music" label="Музыка" low-value="0" high-value="1" />
+                <ui:Slider name="volume-effects" label="Звуки" low-value="0" high-value="1" />
+                <ui:Slider name="volume-interface" label="Интерфейс" low-value="0" high-value="1" />
+                <ui:Label class="menu-note" text="Музыки и звуков интерфейса в игре пока нет — эти два ползунка запоминаются, но пока не слышны." />
+            </ui:VisualElement>
+            <ui:VisualElement name="page-controls" class="settings-page">
+                <ui:Slider name="mouse-sensitivity" label="Чувствительность мыши" low-value="0.2" high-value="3" />
+                <ui:Toggle name="sprint-toggle" label="Бег — переключатель, а не удержание" />
+                <ui:ScrollView name="rebind-list" class="rebind-list" />
+                <ui:Button name="reset-bindings" text="Сбросить клавиши" class="menu-button" />
+            </ui:VisualElement>
+            <ui:VisualElement name="page-graphics" class="settings-page">
+                <ui:Label text="Ограничение кадров в секунду" class="settings-heading" />
+                <ui:VisualElement name="fps-row" class="tab-row" />
+                <ui:Label name="fps-status" text="" class="menu-note" />
+                <ui:Label class="menu-note" text="Вертикальная синхронизация выключена, иначе монитор перебивал бы лимит." />
+            </ui:VisualElement>
+            <ui:Button name="back" text="Назад" class="menu-button" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

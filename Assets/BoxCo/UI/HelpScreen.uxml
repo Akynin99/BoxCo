@@ -1,0 +1,34 @@
+﻿<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="help-overlay" class="menu-overlay help-overlay">
+        <ui:Label text="Как играть" class="menu-title" />
+        <ui:VisualElement class="help-columns">
+            <ui:VisualElement class="help-column">
+                <ui:Label text="УПРАВЛЕНИЕ" class="help-heading" />
+                <ui:VisualElement name="key-list" />
+                <ui:Label text="ГРУЗ" class="help-heading" />
+                <ui:Label class="help-bullet" text="• Коробка встаёт на другую, если она не шире." />
+                <ui:Label class="help-bullet" text="• Стопка рассыпается от броска, удара другой коробкой, если в неё врезаться или поставить её криво." />
+                <ui:Label class="help-bullet" text="• Всё, на что можно ставить, — сетка клеток: полка, кузов, прилавок, поддон и крышка любой коробки." />
+            </ui:VisualElement>
+            <ui:VisualElement class="help-column">
+                <ui:Label text="СМЕНА" class="help-heading" />
+                <ui:Label class="help-bullet" text="• Грузовик привозит посылки для этого города — разгрузи его на южный ряд стеллажей, по буквам секторов." />
+                <ui:Label class="help-bullet" text="• Как только кузов пуст, начинается погрузка: на отправку идёт северный ряд." />
+                <ui:Label class="help-bullet" text="• Красная кнопка в боксе отправляет грузовик и завершает день; она же начинает следующий. Склад остаётся как был." />
+                <ui:Label class="help-bullet" text="• Маршрут дня — один-два случайных города, написан в шапке. Не туда — штраф, но посылка вернётся следующим грузовиком." />
+                <ui:Label text="ОКНО" class="help-heading" />
+                <ui:Label class="help-bullet" text="• Песочный клиент называет код: положи коробку с этим кодом на прилавок — заберёт сам. Чужую не возьмёт и скажет об этом." />
+                <ui:Label class="help-bullet" text="• Синий сам выкладывает одну–три посылки и уходит, когда прилавок разберут." />
+                <ui:Label class="help-bullet" text="• Терпение — девяносто секунд. Не дождался — штраф. Того, кто у окна, можно отправить домой." />
+                <ui:Label text="БРАК" class="help-heading" />
+                <ui:Label class="help-bullet" text="• Тикает — слышно. Воняет — зелёное облако. Шевелится — дрожит. Течёт — синий фонтанчик из крышки." />
+                <ui:Label class="help-bullet" text="• Неси на поддон в изолятор с нужной табличкой, к югу от зала. На поддоне замолкает; снимешь — начнётся снова." />
+                <ui:Label class="help-bullet" text="• Ночь в правильном изоляторе делает посылку обычной." />
+                <ui:Label class="help-bullet" text="• Всё, что осталось сломанным к отъезду грузовика, срабатывает, пропадает и дорого стоит." />
+                <ui:Label text="ОТЧЁТ" class="help-heading" />
+                <ui:Label class="help-bullet" text="• Заработок отдельно за выданное и отправленное, каждый штраф своей строкой, и кто что сделал — поимённо." />
+            </ui:VisualElement>
+        </ui:VisualElement>
+        <ui:Label text="F1 или Esc — закрыть" class="help-footer" />
+    </ui:VisualElement>
+</ui:UXML>
