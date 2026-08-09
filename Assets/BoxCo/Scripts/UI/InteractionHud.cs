@@ -22,6 +22,14 @@ namespace BoxCo.UI
 
         private const float NoticeSeconds = 2f;
 
+        /// <summary>
+        /// How long the frame counter watches before it says anything.
+        ///
+        /// Long enough to be readable and to average out the frame limiter, short enough that a stall still
+        /// shows up while it is happening.
+        /// </summary>
+        private const float FpsSampleSeconds = 0.5f;
+
         private PlayerInteractor _interactor;
         private GUIStyle _promptStyle;
         private GUIStyle _bannerStyle;
@@ -31,7 +39,9 @@ namespace BoxCo.UI
         private GUIStyle _cornerStyle;
         private string _notice;
         private float _noticeUntil;
-        private float _fps;
+        private int _fps;
+        private int _framesThisSample;
+        private float _secondsThisSample;
 
         /// <summary>
         /// A short message that is not about what the player is looking at - so far, the host refusing
@@ -50,15 +60,31 @@ namespace BoxCo.UI
         }
 
         /// <summary>
-        /// Smoothed here rather than in OnGUI, which runs more than once a frame - a counter sampled from
-        /// the layout pass and the repaint pass counts the same frame twice and reads high.
+        /// Counts frames over a window instead of converting one frame's delta into a rate.
         ///
-        /// Unscaled, so a solo host who paused the world still sees what the machine is actually doing.
+        /// Per-frame conversion is why the number used to flicker, and why a 165 cap could read 170: the
+        /// frame limiter is a target reached by sleeping, the operating system does not wake on the exact
+        /// microsecond, and Unity makes up the difference on the following frame. Individual frames therefore
+        /// swing either side of the cap and only the average is the truth. Counting also stops the number
+        /// changing faster than anybody can read it.
+        ///
+        /// Measured in Update rather than OnGUI, which runs more than once a frame - the layout pass and the
+        /// repaint pass would count the same frame twice. Unscaled, so a solo host who paused the world still
+        /// sees what the machine is actually doing.
         /// </summary>
         private void Update()
         {
-            float instant = 1f / Mathf.Max(0.0001f, Time.unscaledDeltaTime);
-            _fps = _fps <= 0f ? instant : Mathf.Lerp(_fps, instant, 0.08f);
+            _framesThisSample++;
+            _secondsThisSample += Time.unscaledDeltaTime;
+
+            if (_secondsThisSample < FpsSampleSeconds)
+            {
+                return;
+            }
+
+            _fps = Mathf.RoundToInt(_framesThisSample / _secondsThisSample);
+            _framesThisSample = 0;
+            _secondsThisSample = 0f;
         }
 
         private void OnGUI()
@@ -153,11 +179,10 @@ namespace BoxCo.UI
             GUI.DrawTexture(meter, Texture2D.whiteTexture);
 
             // Amber and red are for looking at during a performance pass, not for the player to worry about.
-            int frames = Mathf.RoundToInt(_fps);
-            GUI.color = frames < 20 ? new Color(0.92f, 0.42f, 0.36f)
-                : frames < 30 ? new Color(0.94f, 0.78f, 0.38f)
+            GUI.color = _fps < 20 ? new Color(0.92f, 0.42f, 0.36f)
+                : _fps < 30 ? new Color(0.94f, 0.78f, 0.38f)
                 : new Color(1f, 1f, 1f, 0.82f);
-            GUI.Label(meter, $"{frames} FPS", _cornerStyle);
+            GUI.Label(meter, $"{_fps} FPS", _cornerStyle);
 
             var hint = new Rect(left, 12f + rowHeight + 6f, width, rowHeight);
             GUI.color = new Color(0f, 0f, 0f, 0.42f);

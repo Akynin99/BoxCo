@@ -631,7 +631,18 @@ namespace BoxCo.UI
             GUILayout.EndHorizontal();
 
             GUILayout.Space(8f);
-            GUILayout.Label("Vertical sync is off, otherwise the monitor would overrule this.", _labelStyle);
+
+            // What the engine says it is doing, next to what was asked for. Without this there is no way to
+            // tell a setting that failed to save from one that saved and is being ignored, and the two have
+            // nothing in common except how they look.
+            GUILayout.Label(
+                $"Chosen {GameSettings.FrameRateCap}, engine reports {Application.targetFrameRate}, "
+                + $"vsync {QualitySettings.vSyncCount}.", _labelStyle);
+
+            GUILayout.Label(
+                "Vertical sync is switched off, or the monitor would overrule this. The Unity editor caps "
+                + "the Game view on its own terms, so the number only really means anything in a build.",
+                _labelStyle);
         }
 
         private static void Quit()

@@ -1,6 +1,7 @@
 using System;
 using System.Net;
 using System.Net.NetworkInformation;
+using BoxCo.Core;
 using FishNet;
 using FishNet.Transporting;
 using UnityEngine;
@@ -42,6 +43,10 @@ namespace BoxCo.Net
                 enabled = false;
                 return;
             }
+
+            // FishNet overwrites the frame cap whenever a connection starts, and it exists now where it did
+            // not when the settings loaded. Handing it the player's number here is what stops it clobbering.
+            GameSettings.ApplyFrameRate();
 
             InstanceFinder.ServerManager.OnServerConnectionState += OnServerConnectionState;
             InstanceFinder.ClientManager.OnClientConnectionState += OnClientConnectionState;

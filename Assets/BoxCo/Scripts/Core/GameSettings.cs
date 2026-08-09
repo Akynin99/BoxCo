@@ -1,4 +1,5 @@
 using System;
+using FishNet;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -28,7 +29,6 @@ namespace BoxCo.Core
         private static float _mouseSensitivity = 1f;
         private static bool _sprintIsToggle;
         private static int _frameRateCap = 60;
-        private static bool _loaded;
 
         /// <summary>Raised whenever anything changes, so open UI and live audio follow without polling.</summary>
         public static event Action Changed;
@@ -87,16 +87,17 @@ namespace BoxCo.Core
             Commit();
         }
 
-        /// <summary>Reads everything back and applies it. Safe to call more than once.</summary>
+        /// <summary>
+        /// Reads everything back and applies it.
+        ///
+        /// Deliberately without an "already loaded" latch, and the frame cap is why. Statics survive
+        /// entering play mode when domain reloading is off, but engine state like the target frame rate does
+        /// not - so a latch means the second play session skips the one call that was actually doing
+        /// anything, and the setting looks like it was never saved. Half a dozen PlayerPrefs reads cost
+        /// nothing next to a setting that silently stops applying.
+        /// </summary>
         public static void Load()
         {
-            if (_loaded)
-            {
-                return;
-            }
-
-            _loaded = true;
-
             foreach (AudioBus bus in Enum.GetValues(typeof(AudioBus)))
             {
                 Volumes[(int)bus] = PlayerPrefs.GetFloat(VolumeKey + bus, 1f);
@@ -154,12 +155,33 @@ namespace BoxCo.Core
             Commit();
         }
 
-        private static void ApplyFrameRate()
+        /// <summary>
+        /// Puts the frame cap in force everywhere that has an opinion about it.
+        ///
+        /// FishNet is the complication. Its NetworkManager writes Application.targetFrameRate itself every
+        /// time a server or client starts, from a per-manager value that defaults to five hundred - so a cap
+        /// applied before the scene loads is silently overwritten the moment the depot joins its session,
+        /// which is why this looked like a setting that never saved. Telling FishNet the number instead of
+        /// racing it leaves exactly one writer.
+        ///
+        /// Public because the session has to ask for it again once the managers exist; nothing is set up yet
+        /// when the settings first load.
+        /// </summary>
+        public static void ApplyFrameRate()
         {
             // VSync outranks targetFrameRate, so a cap that is quietly ignored is the usual reason a setting
             // like this appears to do nothing.
             QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = _frameRateCap;
+
+            if (InstanceFinder.NetworkManager == null)
+            {
+                return;
+            }
+
+            var capped = (ushort)Mathf.Clamp(_frameRateCap, 1, 500);
+            InstanceFinder.ServerManager.SetFrameRate(capped);
+            InstanceFinder.ClientManager.SetFrameRate(capped);
         }
 
         private static void Commit()
