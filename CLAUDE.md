@@ -28,7 +28,7 @@ project has no reviewer to catch a commit that quietly bundles two fixes.
 | `data` | definitions, registry, configs, balance |
 | `parcel` | parcel runtime state, factory, view |
 | `carry` | interaction, carrying, throwing |
-| `slots` | slots, racks, snapping |
+| `slots` | storage surfaces, cell grids, racks, snapping, stacking |
 | `depot` | greybox, layout, scene assembly |
 | `shift` | shift phases, waves, trucks |
 | `customers` | queue, pickup window |
@@ -55,8 +55,11 @@ listener twice, so purchases paid out twice` is worth writing down; `fix(net): f
    falling, and that may stay local.
 5. **A conveyor is not physics.** Parcels interpolate along a spline from an entry timestamp; the host owns
    the enter and exit events only.
-6. **Warehouse state is a serialisable set of records.** "Which parcel is in which slot" — the same records
-   feed replication, late join and the save file.
+6. **Warehouse state is a serialisable set of records.** "Which parcel occupies which cells" — the same
+   records feed replication, late join and the save file.
+7. **Storage is one concept, not several.** Every place a parcel can sit is a `StorageSurface` with a cell
+   grid, including the top face of another parcel. Racks, the fridge, the pallet truck bed and the pickup
+   counter differ by cell counts, never by code.
 7. No DI containers, no ECS, no event bus, no host migration, no framework built for a hypothetical future.
    Every abstraction must earn its place by shortening the path to a networked playtest.
 
@@ -86,8 +89,8 @@ keep editor code out of player builds. Add asmdefs only when compile times actua
 - Log with the `[BOXCO]` prefix.
 - **`AddComponent` runs `Awake` immediately.** When assembling an object from code, attach a component that
   reads its own siblings or children only after those exist. This has already caused two silent bugs: a
-  parcel that found no rigidbody, and racks that reported no free slot forever because the slot group
-  collected its slots before any were built.
+  parcel that found no rigidbody, and racks that reported no free space forever because the storage surface
+  read its shelf before the shelf had been built.
 
 ## Editor vs build
 

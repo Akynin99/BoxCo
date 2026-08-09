@@ -24,7 +24,7 @@ Four consequences that drive every technical decision:
 1. **The host is the only writer of game state.** Clients send intent, the host validates and mutates, the
    result replicates. One serialisation point resolves every race over a box, a slot or a purchase.
 2. **Content is addressed by id**, and travels over the network as an index into a deterministic registry.
-3. **State is flat records, objects are views.** "Which parcel is in which slot" is a record; GameObjects
+3. **State is flat records, objects are views.** "Which parcel occupies which cells" is a record; GameObjects
    only visualise records. Late join, reconnect and the save file read the same records.
 4. **A shift phase machine limits which requests are legal at all.** No racks move during a shift, no
    parcels are carried during build mode. Whole classes of race conditions become impossible by design.
@@ -40,23 +40,44 @@ Four consequences that drive every technical decision:
 Scenes: `Boot` (services, network manager) → `Depot` (the only gameplay scene; lobby, shift, build mode and
 the report are phases and UI on top of it).
 
+### Storage model
+
+Everything a parcel can be put on is a **cell grid**, and every parcel is a whole number of cells on every
+axis. Metres are derived from the cell size, never authored separately, so geometry and rules cannot drift
+apart — a shelf is exactly as deep as the cells it offers.
+
+- `StorageSurface` — a rectangular grid with a headroom in cells. A shelf is one. So is **the top face of
+  every parcel**, which is what makes stacking work without a second system.
+- `CellGrid` — occupancy only: which parcel holds which cells. This is the record that gets replicated from
+  M2 and saved from M7; it is deliberately free of Unity types.
+- A stacked parcel rests on exactly one surface below it, never bridging two parcels. Support is therefore a
+  single reference rather than a search, and the rule stays visible to the player: it fits on that box or it
+  does not.
+- A tower is carried, validated and placed as one unit. The base decides the footprint (everything above is
+  no larger, by the stacking rule) and the tallest branch decides the height.
+- Free physics only ever touches a *loose* parcel. A tower that is set down stays standing and comes apart on
+  four defined events: it is thrown, another parcel hits it hard enough, a player walks into it, or its base
+  tilts past a threshold. Landing flat after a deliberate drop is not one of them.
+
 ## 3. Core data model
 
 | Bucket | Parcel | Elsewhere |
 |---|---|---|
-| Static definition | id, size, sticker, destination, route, defect, reveal text, spawn weight, fragile flag | destinations, defects, equipment, customer archetypes, `BalanceConfig` |
-| Networked authoritative | instance id, definition index, lifecycle state, carrier, defect active, pickup code | phase + end time, money, slot records, truck manifest, customer queue, layout, claims |
+| Static definition | id, size class, sticker, destination, route, defect, reveal text, spawn weight, fragile flag; cell footprint per size class in `BalanceConfig` | destinations, defects, equipment, customer archetypes, `BalanceConfig` |
+| Networked authoritative | instance id, definition index, lifecycle state, carrier, defect active, pickup code, supporting surface + origin cell | phase + end time, money, cell grids, truck manifest, customer queue, layout, claims |
 | Host-only runtime | perishable decay timer, `placedBy` for attribution | wave schedule, event log, AI job queue |
-| Persistent | parked records: slot + definition (+ decay) | money, shift number, purchases, layout, format version |
-| Local / visual | mesh, sticker, code text, tick sound, puddle decals, snap ghost | animation, HUD, report screen, customer barks |
+| Persistent | parked records: surface + origin cell + definition (+ decay) | money, shift number, purchases, layout, format version |
+| Local / visual | mesh, sticker, code text, tick sound, puddle decals, placement ghost | animation, HUD, report screen, customer barks |
 
-Parcel lifecycle (authoritative): `InTruckManifest → Held(player) → InFlight → Loose → Parked(slot) →
-HandedOver`, with `Lost` when a truck leaves loaded and `Spoiled` when a cold parcel decays outside the
-fridge.
+Parcel lifecycle (authoritative): `InTruckManifest → Held(player) → InFlight → Loose → Parked(surface, cell)
+→ HandedOver`, with `Lost` when a truck leaves loaded and `Spoiled` when a cold parcel decays outside the
+fridge. A parcel parked on another parcel's top surface is how a stack is represented — there is no separate
+stack object.
 
 **The contract this buys:** a new parcel type, destination, price or reveal line is an asset. A new defect is
 an asset plus a sound; code is needed only for a new *behaviour*. A new station is an equipment definition
-plus a prefab carrying a slot group.
+plus a prefab carrying a storage surface with its own cell grid — the fridge, the pallet truck bed and the
+pickup counter are all the same component with different cell counts.
 
 ## 4. Networking model
 
@@ -100,10 +121,14 @@ attribution survives); acting on stale state; host quitting (session ends — no
 
 Estimates are clean solo days — a dependency ordering, not a promise.
 
+**Progress as of 2026-08-09:** M0 done. M1 done except the audio spike, and it went further than planned —
+the flat slot list became the cell grid described in §2, with stacking. That was scope added deliberately,
+because the fridge, the pallet truck and the pickup counter now cost a configuration rather than a system.
+
 | # | Milestone | Days | Gate it closes |
 |---|---|---|---|
-| M0 | Foundation: stack compiles, folders, definition registry, greybox, offline controller | 2–3 | R7 version compatibility |
-| M1 | Offline carry/snap slice + ticking audio spike | 2–3 | does carrying feel good; is a tick audible |
+| M0 | ✅ Foundation: stack compiles, folders, definition registry, greybox, offline controller | 2–3 | R7 version compatibility |
+| M1 | Offline carry slice: interaction, carrying, throwing, cell grid, stacking — audio spike outstanding | 2–3 | does carrying feel good; is a tick audible |
 | M2 | Same over the network, 2 players, races, disconnects, prediction | 5–6 | **first multiplayer interaction test** |
 | M3 | Crude shift: truck → racks → window → money → report | 5–6 | **first 2-player gameplay test** |
 | M4 | Steam invites, 4 players, ticking defect, isolator | 5–6 | **the gate: is it audible, is it funny** |
@@ -139,13 +164,14 @@ None of these block M0–M2. A4, A5 and A12 are wanted before M3.
 | A4 | Are "destinations" storage sectors or outbound routes? | storage sectors A–D; the pickup code starts with the sector letter |
 | A5 | When does a customer spawn; what if their parcel is lost or isolated? | spawns shortly after their parcel is unloaded; never comes for a lost or isolated one |
 | A6 | When is a sorting mistake locked in? | wrong handover instantly; sector mistakes audited at end of shift, so re-sorting fixes them |
+| A6b | **Does a parcel merely thrown onto a shelf count as sorted?** It lies there physically but occupies no cells, so the end of shift audit cannot see it. Three options: it does not count (throwing is fast but has to be tidied up), it counts (snapping becomes optional), or it settles into free cells by itself. This changes the tempo of the whole sorting loop and is needed before M5. | does not count — a loose parcel is invisible to storage |
 | A7 | Is spoiled perishable the same as the leaking defect? | separate `Spoiled` state: lost payout, not a 150 penalty |
 | A8 | What cleans up puddles with no cleaning station? | they evaporate after N seconds; slippery while present |
 | A9 | Is isolated cargo paid for? Does it still bang? | not paid, not penalised, no customer; bang only outside the isolator |
 | A10 | Does ticking explode mid-shift? | no, only at end of shift |
 | A11 | Solo promises an AI worker, but hiring is purchase #5 at 5000 | one free AI in solo from shift one; the purchase is an extra hire |
 | A12 | Starting floor plan is undefined | temporary greybox: dock west, sectors centre, window on the north facade, isolator in a corner |
-| A13 | Is XL carried by one player? | yes, with a speed penalty; two-handed oversize is EA |
+| A13 | Is XL carried by one player? | yes, with a speed penalty; two-handed oversize is EA. Shelves no longer refuse XL by a flag — it fits or it does not, by cells. To keep it homeless, make shelves shallower than its footprint |
 | A14 | Parcel schema has no price, pickup code or spawn weight | price from size/route tables in `BalanceConfig`, code generated at runtime, weight on the definition |
 | A15 | Stink is described as an effect of spoiled perishables, but is not a demo defect | puddle without the cloud in the demo |
 | A17 | "You'll have to demolish something" — selling equipment is undefined | equipment is never sold, only moved |
@@ -174,6 +200,7 @@ M0 foundation → M1 carry/snap offline → M2 the same networked (2p)
 
 Live cargo, oversize, valuables and a safe, a second window, 12 destinations, 5–6 players, pen, forklift,
 night shift, second floor, second location, cosmetics. Cheap hooks taken now because they cost nothing:
-`Pen`/`Wide` routes and `Alive`/`Stinking` defects already exist in the enums but never spawn; slots carry a
-type tag so a pen or a safe is a new tag; the pickup window is an instance, not a singleton; destinations and
-player counts are data. Not pre-built: multi-carrier oversize, second floor, host migration.
+`Pen`/`Wide` routes and `Alive`/`Stinking` defects already exist in the enums but never spawn; a pen, a safe
+or a fridge is a storage surface with a different cell count rather than a new system; the pickup window is an
+instance, not a singleton; destinations and player counts are data. Not pre-built: multi-carrier oversize,
+second floor, host migration.
