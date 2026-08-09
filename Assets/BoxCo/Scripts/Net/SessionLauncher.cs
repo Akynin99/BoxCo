@@ -31,7 +31,6 @@ namespace BoxCo.Net
         [SerializeField] private bool showPanel = true;
 
         private bool _awaitingHostStart;
-        private string _status = "offline";
 
         private void Start()
         {
@@ -136,7 +135,6 @@ namespace BoxCo.Net
             // failed to bind - the real outcome only arrives as a connection state - so connecting a client
             // now would point it at a server that may never come up.
             _awaitingHostStart = true;
-            _status = "starting";
             InstanceFinder.ServerManager.StartConnection();
         }
 
@@ -149,7 +147,6 @@ namespace BoxCo.Net
 
             _awaitingHostStart = false;
             InstanceFinder.ClientManager.StartConnection(joinAddress);
-            _status = $"joining {joinAddress}";
             Debug.Log($"[BOXCO] Joining {joinAddress}.");
         }
 
@@ -167,7 +164,6 @@ namespace BoxCo.Net
                 InstanceFinder.ServerManager.StopConnection(true);
             }
 
-            _status = "offline";
         }
 
         private void OnServerConnectionState(ServerConnectionStateArgs args)
@@ -181,7 +177,6 @@ namespace BoxCo.Net
             {
                 case LocalConnectionState.Started:
                     _awaitingHostStart = false;
-                    _status = "hosting";
                     Debug.Log("[BOXCO] Hosting a session.");
                     InstanceFinder.ClientManager.StartConnection();
                     break;
@@ -209,53 +204,11 @@ namespace BoxCo.Net
                     break;
 
                 case LocalConnectionState.Stopped:
-                    _status = "offline";
                     Debug.LogWarning(
                         $"[BOXCO] Client connection to {joinAddress} stopped. If nothing is hosting, the port " +
                         "may still be held by an editor that left play mode without closing its socket.");
                     break;
             }
-        }
-
-        private void OnGUI()
-        {
-            if (!showPanel)
-            {
-                return;
-            }
-
-            GUILayout.BeginArea(new Rect(12f, 12f, 190f, 130f), GUI.skin.box);
-
-            if (InstanceFinder.IsHostStarted)
-            {
-                _status = "hosting";
-            }
-            else if (InstanceFinder.IsClientStarted)
-            {
-                _status = "connected";
-            }
-
-            GUILayout.Label($"BOXCO — {_status}");
-
-            if (!InstanceFinder.IsServerStarted && !InstanceFinder.IsClientStarted)
-            {
-                if (GUILayout.Button("Host"))
-                {
-                    StartHost();
-                }
-
-                joinAddress = GUILayout.TextField(joinAddress);
-                if (GUILayout.Button("Join"))
-                {
-                    Join();
-                }
-            }
-            else if (GUILayout.Button("Leave"))
-            {
-                Leave();
-            }
-
-            GUILayout.EndArea();
         }
     }
 }

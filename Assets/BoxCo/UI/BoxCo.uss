@@ -1,5 +1,37 @@
-/* One style sheet for every menu. Applied through the theme, so UXML files carry no
-   style references of their own - the classes here are the entire visual contract. */
+/* One style sheet for every menu, applied through the theme - UXML files carry no style
+   references of their own, so the classes here are the entire visual contract.
+
+   ============================================================================
+   THE PALETTE IS THE BLOCK BELOW AND NOWHERE ELSE.
+   ============================================================================
+   Every colour in the game's interface is one of these variables. Restyling the whole UI
+   is editing these dozen lines: no markup changes, no code changes, no rebuild of
+   anything. That is the entire reason they exist, because the real palette arrives with
+   the 3D assets and whatever is here now is a placeholder standing in for it.
+
+   Adding a colour anywhere else in this file is how that promise gets quietly broken. */
+
+:root {
+    --boxco-backdrop: rgba(9, 10, 12, 0.82);
+
+    --boxco-panel: rgb(24, 25, 27);
+    --boxco-panel-border: rgba(236, 242, 255, 0.10);
+
+    --boxco-control: rgb(33, 34, 37);
+    --boxco-control-hover: rgb(46, 49, 53);
+    --boxco-control-active: rgb(17, 17, 19);
+    --boxco-control-selected: rgb(67, 72, 78);
+
+    --boxco-danger: rgb(59, 18, 25);
+    --boxco-danger-hover: rgb(87, 25, 36);
+
+    --boxco-text: rgb(237, 238, 240);
+    --boxco-text-dim: rgba(237, 238, 240, 0.78);
+    --boxco-text-faint: rgba(237, 238, 240, 0.58);
+    --boxco-accent: rgb(255, 199, 66);
+}
+
+/* --------------------------------------------------------------------- shell */
 
 .menu-overlay {
     position: absolute;
@@ -7,18 +39,18 @@
     top: 0;
     right: 0;
     bottom: 0;
-    background-color: rgba(8, 9, 10, 0.78);
+    background-color: var(--boxco-backdrop);
     align-items: center;
     justify-content: center;
 }
 
 .menu-panel {
     width: 560px;
-    background-color: rgb(24, 26, 29);
+    background-color: var(--boxco-panel);
     border-radius: 10px;
     padding: 26px 30px;
     border-width: 1px;
-    border-color: rgba(255, 255, 255, 0.08);
+    border-color: var(--boxco-panel-border);
 }
 
 .menu-panel--wide {
@@ -28,49 +60,74 @@
 .menu-title {
     font-size: 24px;
     -unity-font-style: bold;
-    color: rgb(235, 236, 238);
+    color: var(--boxco-text);
     margin-bottom: 6px;
 }
 
 .menu-subtitle {
     font-size: 13px;
-    color: rgba(235, 236, 238, 0.6);
+    color: var(--boxco-text-dim);
     margin-bottom: 14px;
     white-space: normal;
 }
+
+.menu-note {
+    font-size: 12px;
+    color: var(--boxco-text-faint);
+    white-space: normal;
+    margin-top: 10px;
+}
+
+/* --------------------------------------------------------------------- buttons
+
+   Every interactive rule carries :enabled as well as its state. Unity's default theme
+   styles buttons as `.unity-button:hover:enabled`, and a plain `.menu-button:hover` is a
+   weaker selector that loses to it - which is why hover used to turn the button the
+   theme's near-white and swallow the label. Matching the specificity is the fix; dropping
+   :enabled from any of these brings the bug straight back. */
 
 .menu-button {
     height: 42px;
     margin-top: 8px;
     font-size: 15px;
-    background-color: rgb(38, 41, 46);
-    color: rgb(230, 231, 233);
+    background-color: var(--boxco-control);
+    color: var(--boxco-text);
     border-radius: 6px;
     border-width: 0;
 }
 
-.menu-button:hover {
-    background-color: rgb(52, 57, 64);
+.menu-button:hover:enabled {
+    background-color: var(--boxco-control-hover);
+    color: var(--boxco-text);
 }
 
-.menu-button:active {
-    background-color: rgb(30, 33, 37);
+.menu-button:active:enabled {
+    background-color: var(--boxco-control-active);
+    color: var(--boxco-text);
+}
+
+.menu-button:focus:enabled {
+    background-color: var(--boxco-control);
+    color: var(--boxco-text);
+}
+
+.menu-button:hover:focus:enabled {
+    background-color: var(--boxco-control-hover);
 }
 
 .menu-button--danger {
-    background-color: rgb(66, 32, 30);
+    background-color: var(--boxco-danger);
 }
 
-.menu-button--danger:hover {
-    background-color: rgb(88, 40, 36);
+.menu-button--danger:hover:enabled {
+    background-color: var(--boxco-danger-hover);
 }
 
-.menu-note {
-    font-size: 12px;
-    color: rgba(235, 236, 238, 0.5);
-    white-space: normal;
-    margin-top: 10px;
+.menu-button--danger:focus:enabled {
+    background-color: var(--boxco-danger);
 }
+
+/* ------------------------------------------------------------------------ tabs */
 
 .tab-row {
     flex-direction: row;
@@ -84,20 +141,39 @@
     height: 34px;
     margin-right: 6px;
     font-size: 14px;
-    background-color: rgb(32, 34, 38);
-    color: rgba(230, 231, 233, 0.55);
+    background-color: var(--boxco-control);
+    color: var(--boxco-text-dim);
     border-radius: 6px;
     border-width: 0;
 }
 
-.tab-button:hover {
-    background-color: rgb(44, 48, 54);
+.tab-button:hover:enabled {
+    background-color: var(--boxco-control-hover);
+    color: var(--boxco-text);
+}
+
+.tab-button:active:enabled {
+    background-color: var(--boxco-control-active);
+    color: var(--boxco-text);
+}
+
+.tab-button:focus:enabled {
+    background-color: var(--boxco-control);
+    color: var(--boxco-text-dim);
 }
 
 .tab-button--selected {
-    background-color: rgb(58, 64, 72);
-    color: rgb(235, 236, 238);
+    background-color: var(--boxco-control-selected);
+    color: var(--boxco-text);
 }
+
+.tab-button--selected:hover:enabled,
+.tab-button--selected:focus:enabled {
+    background-color: var(--boxco-control-selected);
+    color: var(--boxco-text);
+}
+
+/* -------------------------------------------------------------------- settings */
 
 .settings-page {
     margin-top: 4px;
@@ -106,14 +182,14 @@
 .settings-heading {
     font-size: 14px;
     -unity-font-style: bold;
-    color: rgb(220, 222, 225);
+    color: var(--boxco-text);
     margin-bottom: 6px;
 }
 
 /* Field labels come from the default theme; widen them so Russian titles fit on one line. */
 .menu-panel .unity-base-field__label {
     min-width: 250px;
-    color: rgb(220, 222, 225);
+    color: var(--boxco-text);
     font-size: 14px;
 }
 
@@ -138,28 +214,39 @@
     width: 200px;
     height: 30px;
     font-size: 13px;
-    background-color: rgb(38, 41, 46);
-    color: rgb(230, 231, 233);
+    background-color: var(--boxco-control);
+    color: var(--boxco-text);
     border-radius: 5px;
     border-width: 0;
 }
 
-.rebind-button:hover {
-    background-color: rgb(52, 57, 64);
+.rebind-button:hover:enabled {
+    background-color: var(--boxco-control-hover);
+    color: var(--boxco-text);
+}
+
+.rebind-button:active:enabled {
+    background-color: var(--boxco-control-active);
+    color: var(--boxco-text);
+}
+
+.rebind-button:focus:enabled {
+    background-color: var(--boxco-control);
+    color: var(--boxco-text);
 }
 
 .key-name {
     font-size: 14px;
-    color: rgb(220, 222, 225);
+    color: var(--boxco-text);
 }
 
 .key-cap {
     font-size: 14px;
     -unity-font-style: bold;
-    color: rgb(235, 236, 238);
+    color: var(--boxco-text);
 }
 
-/* --------------------------------------------------------------- help sheet */
+/* ------------------------------------------------------------------ help sheet */
 
 .help-overlay {
     align-items: stretch;
@@ -182,14 +269,14 @@
 .help-heading {
     font-size: 15px;
     -unity-font-style: bold;
-    color: rgb(158, 199, 242);
+    color: var(--boxco-accent);
     margin-top: 16px;
     margin-bottom: 6px;
 }
 
 .help-bullet {
     font-size: 14px;
-    color: rgb(220, 222, 225);
+    color: var(--boxco-text);
     white-space: normal;
     margin-bottom: 6px;
 }
@@ -202,5 +289,5 @@
 
 .help-footer {
     margin-top: 12px;
-    color: rgba(235, 236, 238, 0.55);
+    color: var(--boxco-text-dim);
 }
