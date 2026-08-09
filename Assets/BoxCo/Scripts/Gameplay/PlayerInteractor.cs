@@ -32,6 +32,7 @@ namespace BoxCo.Gameplay
 
         private InputAction _interactAction;
         private InputAction _releaseAction;
+        private InputAction _refuseAction;
         private float _releaseHeldSince = -1f;
         private bool _throwFired;
         private PlacementGhost _ghost;
@@ -76,6 +77,7 @@ namespace BoxCo.Gameplay
 
             _interactAction = actions.FindAction("Player/Interact");
             _releaseAction = actions.FindAction("Player/Drop");
+            _refuseAction = actions.FindAction("Player/Refuse");
         }
 
         private void OnDisable()
@@ -97,6 +99,14 @@ namespace BoxCo.Gameplay
             if (_interactAction != null && _interactAction.WasPressedThisFrame())
             {
                 Activate();
+            }
+
+            // Its own key rather than the context action. Sending somebody away costs money and cannot be
+            // taken back, and the interact button gets pressed several hundred times a shift a metre from
+            // the queue.
+            if (_refuseAction != null && _refuseAction.WasPressedThisFrame() && _target is Customer customer)
+            {
+                customer.RequestTurnAway();
             }
 
             UpdateRelease();

@@ -229,6 +229,7 @@ namespace BoxCo.Gameplay
             _body.maxDepenetrationVelocity = 1f;
             _networkTransform = GetComponent<FishNet.Component.Transforming.NetworkTransform>();
             _definitionIndex.OnChange += OnDefinitionIndexChanged;
+            _defectIndex.OnChange += OnDefectIndexChanged;
             _placement.OnChange += OnPlacementChanged;
         }
 
@@ -368,6 +369,49 @@ namespace BoxCo.Gameplay
             _pickupCode.Value = pickupCode;
             _defectIndex.Value = defectIndex;
             Build(definitionIndex);
+        }
+
+        /// <summary>
+        /// Host only: a night in the right pen and it is ordinary cargo again.
+        ///
+        /// This is what stops an isolator being a place things go to stay forever. Without it a contained
+        /// parcel can never be delivered, never be shipped and never be thrown out, and the pens silently
+        /// fill up over a long session until there is nowhere left to put the next one.
+        /// </summary>
+        internal void ServerClearDefect()
+        {
+            if (IsServerStarted)
+            {
+                _defectIndex.Value = -1;
+                StopDefectPresentation();
+            }
+        }
+
+        private void OnDefectIndexChanged(int previous, int next, bool asServer)
+        {
+            if (!asServer && next < 0)
+            {
+                StopDefectPresentation();
+            }
+        }
+
+        /// <summary>
+        /// Takes the noise and the haze off a parcel that is no longer broken. Destroying the components
+        /// rather than switching them off, because there is no way back: a cured parcel cannot break again.
+        /// </summary>
+        private void StopDefectPresentation()
+        {
+            if (_audio != null)
+            {
+                Destroy(_audio);
+                _audio = null;
+            }
+
+            if (_visual != null)
+            {
+                Destroy(_visual);
+                _visual = null;
+            }
         }
 
         private void OnDefinitionIndexChanged(int previous, int next, bool asServer)

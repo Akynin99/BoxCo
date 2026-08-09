@@ -270,6 +270,8 @@ namespace BoxCo.UI
                 + $"Sent to the wrong town   {report.MisroutedCount}      -${report.MisroutePenalty}\n"
                 + $"Gave up waiting          {report.CustomersLeftCount}      -${report.CustomersLeftPenalty}\n"
                 + $"Went off in the depot    {report.MissedDefectCount}      -${report.MissedDefectPenalty}\n"
+                + $"Made safe overnight      {report.NeutralisedCount}\n"
+                + $"Sent away                {report.TurnedAwayCount}      -${report.TurnedAwayPenalty}\n"
                 + $"Handed over defective    {report.DeliveredDefectiveCount}\n\n"
                 + $"Day                      {(report.Net >= 0 ? "+" : "-")}${Mathf.Abs(report.Net)}\n"
                 + $"Depot                    ${report.MoneyAfter}\n\n"

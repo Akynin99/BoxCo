@@ -42,14 +42,23 @@ namespace BoxCo.Gameplay
         /// </summary>
         public int DeliveredDefectiveCount;
 
+        /// <summary>Defects that spent the night in the right pen and are ordinary cargo again.</summary>
+        public int NeutralisedCount;
+
         /// <summary>Customers who ran out of patience and walked off.</summary>
         public int CustomersLeftCount;
 
         public int CustomersLeftPenalty;
 
+        /// <summary>Customers who were told there was nothing for them.</summary>
+        public int TurnedAwayCount;
+
+        public int TurnedAwayPenalty;
+
         public int MoneyAfter;
 
-        public int Penalties => MisroutePenalty + CustomersLeftPenalty + MissedDefectPenalty;
+        public int Penalties =>
+            MisroutePenalty + CustomersLeftPenalty + MissedDefectPenalty + TurnedAwayPenalty;
 
         public int Net => DeliveredPay + ShippedPay - Penalties;
     }

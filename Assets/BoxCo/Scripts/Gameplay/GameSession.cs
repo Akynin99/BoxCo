@@ -965,7 +965,7 @@ namespace BoxCo.Gameplay
         {
             // Before the bed is counted, so a defect that was loaded goes off here rather than being paid for
             // as freight. It never leaves; the day ends with it.
-            ChargeMissedDefects();
+            SettleDefects();
 
             _scratch.Clear();
             foreach (Parcel occupant in _bed.Grid.Occupants)
@@ -1026,19 +1026,22 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// What the end of the day does to everything that was still making a noise.
+        /// What the end of the day does to everything that was still broken.
         ///
         /// A defect only counts as handled while the parcel is standing in the pen for its own kind. Anything
         /// else - on a shelf, in the truck, in somebody's hands, in the wrong isolator - goes off when the
-        /// shift ends and takes itself with it. Cargo in a pen survives the night, which is what makes an
-        /// isolator a place to put things rather than a bin.
+        /// shift ends and takes itself with it.
+        ///
+        /// Anything that did spend the night in the right pen wakes up as ordinary cargo. That is what keeps
+        /// an isolator a place rather than a bin: contained is a state a parcel passes through on the way
+        /// back to being deliverable, not the end of its life.
         /// </summary>
-        private void ChargeMissedDefects()
+        private void SettleDefects()
         {
             _scratch.Clear();
             foreach (Parcel parcel in SurfaceRegistry.AllParcels)
             {
-                if (parcel != null && parcel.IsDefective && !parcel.IsContained)
+                if (parcel != null && parcel.IsDefective)
                 {
                     _scratch.Add(parcel);
                 }
@@ -1046,11 +1049,20 @@ namespace BoxCo.Gameplay
 
             foreach (Parcel parcel in _scratch)
             {
+                int typeIndex = parcel.Definition != null ? _registry.IndexOfParcel(parcel.Definition) : -1;
+
+                if (parcel.IsContained)
+                {
+                    // No money either way. Not losing a hundred and fifty is the reward.
+                    Log(ShiftEventKind.Neutralised, parcel.LastHandledBy, 0, typeIndex);
+                    parcel.ServerClearDefect();
+                    continue;
+                }
+
                 DefectDefinition defect = parcel.ActiveDefect;
                 int penalty = defect != null ? defect.MissedPenalty : 0;
 
-                Log(ShiftEventKind.MissedDefect, parcel.LastHandledBy, -penalty,
-                    parcel.Definition != null ? _registry.IndexOfParcel(parcel.Definition) : -1);
+                Log(ShiftEventKind.MissedDefect, parcel.LastHandledBy, -penalty, typeIndex);
                 Charge(penalty);
 
                 parcel.BreakStack();
@@ -1058,6 +1070,26 @@ namespace BoxCo.Gameplay
             }
 
             _scratch.Clear();
+        }
+
+        /// <summary>
+        /// Sends the customer at the window home empty handed.
+        ///
+        /// The way out of a queue that cannot move: a parcel really can be gone, and without this the person
+        /// standing in front of the window blocks everyone behind them for their full ninety seconds while
+        /// the crew can do nothing about it.
+        /// </summary>
+        public void ServerTurnAwayCustomer(Customer customer, int clientId)
+        {
+            if (!IsServerStarted || customer == null || customer.QueueSlot != 0 || !_queue.Contains(customer))
+            {
+                return;
+            }
+
+            int penalty = _registry.Balance.penaltyTurnedAway;
+            Log(ShiftEventKind.TurnedAway, clientId, -penalty, -1);
+            Charge(penalty);
+            Dismiss(customer);
         }
 
         // -------------------------------------------------------------------------------------------------
@@ -1103,6 +1135,15 @@ namespace BoxCo.Gameplay
                 case ShiftEventKind.MissedDefect:
                     report.MissedDefectCount++;
                     report.MissedDefectPenalty += -amount;
+                    break;
+
+                case ShiftEventKind.Neutralised:
+                    report.NeutralisedCount++;
+                    break;
+
+                case ShiftEventKind.TurnedAway:
+                    report.TurnedAwayCount++;
+                    report.TurnedAwayPenalty += -amount;
                     break;
 
                 case ShiftEventKind.DeliveredDefective:

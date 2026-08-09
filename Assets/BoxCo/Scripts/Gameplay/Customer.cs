@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using BoxCo.Core;
 using BoxCo.Data;
+using FishNet.Connection;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
 using UnityEngine;
@@ -182,13 +183,13 @@ namespace BoxCo.Gameplay
 
             if (Errand == CustomerErrand.Post)
             {
-                prompt = $"Posting {PostedCount} to {PostedTown()} - they leave once the counter is clear";
+                prompt = $"Posting {PostedCount} to {PostedTown()}     [E] Refuse it";
                 return true;
             }
 
-            // Nothing to press. Collecting is settled by what is on the counter, so all this can do is say
-            // what would settle it.
-            prompt = $"Waiting for {WantedCode()}";
+            // The only thing to press is the one that admits defeat. Collecting is settled by what lands on
+            // the counter; all this can do is name what would settle it, or send them home.
+            prompt = $"Waiting for {WantedCode()}     [E] Send them away";
             return true;
         }
 
@@ -215,6 +216,27 @@ namespace BoxCo.Gameplay
                 : "?";
 
             return $"{letter}-{_pickupCode.Value:00}";
+        }
+
+        /// <summary>
+        /// Tells them there is nothing to be done for them today.
+        ///
+        /// Worth having because a parcel can genuinely be gone - sent to the wrong town, blown up in the
+        /// depot, buried under a tower nobody has time to unpick - and a queue where the front of it can
+        /// never be cleared is a queue that eats the whole shift behind it.
+        /// </summary>
+        public void RequestTurnAway()
+        {
+            if (_queueSlot.Value == 0)
+            {
+                ServerRequestTurnAway();
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestTurnAway(NetworkConnection sender = null)
+        {
+            GameSession.Instance?.ServerTurnAwayCustomer(this, sender != null ? sender.ClientId : -1);
         }
 
         /// <summary>The type a collector is asking for. Meaningless for a poster, who brought several.</summary>

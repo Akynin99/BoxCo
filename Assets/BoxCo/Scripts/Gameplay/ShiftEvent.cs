@@ -13,7 +13,13 @@ namespace BoxCo.Gameplay
         MissedDefect = 5,
 
         /// <summary>A parcel that was handed over while it was still making a noise. Paid, and recorded.</summary>
-        DeliveredDefective = 6
+        DeliveredDefective = 6,
+
+        /// <summary>A defect that spent the night in the right pen and stopped being one.</summary>
+        Neutralised = 7,
+
+        /// <summary>A customer who was told to go home.</summary>
+        TurnedAway = 8
     }
 
     /// <summary>

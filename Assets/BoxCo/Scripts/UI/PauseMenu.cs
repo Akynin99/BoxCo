@@ -314,7 +314,8 @@ namespace BoxCo.UI
 
         // Only what the game actually reads. The input asset came from the Unity template and still carries
         // actions nothing is listening to; offering those to be rebound would be offering nothing.
-        private static readonly string[] RebindableActions = { "Move", "Sprint", "Jump", "Interact", "Drop" };
+        private static readonly string[] RebindableActions =
+            { "Move", "Sprint", "Jump", "Interact", "Drop", "Refuse" };
 
         private void DrawActionBindings(InputAction action)
         {

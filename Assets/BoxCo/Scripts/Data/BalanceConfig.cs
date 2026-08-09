@@ -62,6 +62,11 @@ namespace BoxCo.Data
         public int penaltyMissedDefect = 150;
         public int penaltyCustomerLeft = 15;
 
+        [Tooltip("Sending a customer away because their parcel cannot be found. Cheaper than making them " +
+                 "wait out their patience - being told is better than being ignored - but never free, or " +
+                 "clearing the queue would beat serving it.")]
+        public int penaltyTurnedAway = 10;
+
         [Header("Customers")]
         // Not specified in the GDD. Placeholder until the designer sets an actual patience curve.
         public float customerPatienceSeconds = 90f;

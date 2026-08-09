@@ -19,6 +19,14 @@ namespace BoxCo.Gameplay
         /// cured - take it back out and it starts again exactly where it was, which is what makes the room a
         /// place rather than a button.
         /// </summary>
+        private void OnDestroy()
+        {
+            if (_source != null)
+            {
+                Destroy(_source);
+            }
+        }
+
         public void SetMuted(bool muted)
         {
             if (_source != null)

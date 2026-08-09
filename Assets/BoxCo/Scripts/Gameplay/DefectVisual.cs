@@ -78,6 +78,24 @@ namespace BoxCo.Gameplay
             }
         }
 
+        /// <summary>
+        /// Puts the mesh back where it belongs. This component is destroyed outright when a parcel stops
+        /// being broken, and a box left frozen mid-twitch would sit crooked on its shelf forever.
+        /// </summary>
+        private void OnDestroy()
+        {
+            if (_mesh != null)
+            {
+                _mesh.localPosition = _restPosition;
+                _mesh.localRotation = _restRotation;
+            }
+
+            if (_effect != null)
+            {
+                Destroy(_effect);
+            }
+        }
+
         private void Update()
         {
             if (_mesh == null || _hidden)
