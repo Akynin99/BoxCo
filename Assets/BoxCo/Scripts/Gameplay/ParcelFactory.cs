@@ -13,10 +13,11 @@ namespace BoxCo.Gameplay
     {
         public static Parcel Create(
             ParcelDefinition definition,
-            BalanceConfig balance,
+            DefinitionRegistry registry,
             Vector3 position,
             Transform parent = null)
         {
+            BalanceConfig balance = registry != null ? registry.Balance : null;
             if (definition == null || balance == null)
             {
                 Debug.LogError("[BOXCO] Cannot spawn a parcel without a definition and a balance config.");
@@ -49,6 +50,12 @@ namespace BoxCo.Gameplay
             // is added - so it goes on last, once the physics components already exist.
             var parcel = root.AddComponent<Parcel>();
             parcel.Initialize(definition, balance);
+
+            // A defect announces itself and nothing else does. This is the whole detection mechanic.
+            if (definition.HasDefect)
+            {
+                root.AddComponent<ParcelAudio>().Play(definition.Defect, registry.Audio);
+            }
 
             if (parent != null)
             {

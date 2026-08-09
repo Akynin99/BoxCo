@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b0c00005000000000000000000000000, type: 3}
+  m_Name: Parcel_Ticking
+  m_EditorClassIdentifier:
+  id: parcel_ticking
+  size: 1
+  route: 0
+  destination: {fileID: 11400000, guid: b0c10002000000000000000000000000, type: 2}
+  defect: {fileID: 11400000, guid: b0c10006000000000000000000000000, type: 2}
+  labelTexture: {fileID: 0}
+  labelTint: {r: 0.78, g: 0.66, b: 0.44, a: 1}
+  revealText: 'A wind-up alarm clock. The sender did not think to stop it first.'
+  spawnWeight: 0.02
+  fragile: 0

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using BoxCo.Core;
 using BoxCo.Data;
 using UnityEngine;
@@ -26,6 +27,15 @@ namespace BoxCo.Gameplay
 
             Transform greybox = DepotGreyboxBuilder.Build(
                 registry.Greybox, registry.Balance, registry.Destinations, transform);
+
+            // The audio spike lays out its own parcels, so the ordinary sample row would only clutter it.
+            var spike = GetComponent<DepotAudioSpike>();
+            if (spike != null && spike.enabled)
+            {
+                spike.Run(registry, greybox);
+                return;
+            }
+
             SpawnSampleParcels(registry, greybox);
         }
 
@@ -37,13 +47,28 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            // Clean types only: a defective parcel is for the audio spike, not for a row of test boxes that
+            // would then tick at whoever is iterating on carrying.
+            var clean = new List<ParcelDefinition>();
+            foreach (ParcelDefinition definition in registry.Parcels)
+            {
+                if (definition != null && !definition.HasDefect)
+                {
+                    clean.Add(definition);
+                }
+            }
+
+            if (clean.Count == 0)
+            {
+                return;
+            }
+
             // Cycle through the authored types so the count is about how many boxes are handy to test
             // carrying and sorting with, not about how many parcel types happen to exist.
             for (int i = 0; i < sampleParcelCount; i++)
             {
-                ParcelDefinition definition = registry.Parcels[i % registry.Parcels.Count];
                 Vector3 position = sampleSpawnOrigin + new Vector3(i * sampleSpawnSpacing, 0f, 0f);
-                ParcelFactory.Create(definition, registry.Balance, position, parent);
+                ParcelFactory.Create(clean[i % clean.Count], registry, position, parent);
             }
         }
     }

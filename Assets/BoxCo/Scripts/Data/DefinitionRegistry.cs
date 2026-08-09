@@ -23,6 +23,7 @@ namespace BoxCo.Data
         [SerializeField] private List<DefectDefinition> defects = new List<DefectDefinition>();
         [SerializeField] private BalanceConfig balance;
         [SerializeField] private DepotGreyboxConfig greybox;
+        [SerializeField] private AudioConfig audio;
 
         private ParcelDefinition[] _parcelTable;
         private DestinationDefinition[] _destinationTable;
@@ -36,6 +37,7 @@ namespace BoxCo.Data
 
         public BalanceConfig Balance => balance;
         public DepotGreyboxConfig Greybox => greybox;
+        public AudioConfig Audio => audio;
 
         public IReadOnlyList<ParcelDefinition> Parcels => _parcelTable;
         public IReadOnlyList<DestinationDefinition> Destinations => _destinationTable;
