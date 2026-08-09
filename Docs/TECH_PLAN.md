@@ -59,7 +59,7 @@ apart — a shelf is exactly as deep as the cells it offers.
   four defined events: it is thrown, another parcel hits it hard enough, a player walks into it, or its base
   tilts past a threshold. Landing flat after a deliberate drop is not one of them.
 
-**How this replicates (decided before M2).** Stacking is expressed locally with transform parenting, but that
+**How this replicates (built in M2).** Stacking is expressed locally with transform parenting, but that
 parenting is *never* what travels over the network. A parcel replicates where it is, not what it hangs off:
 `{definition index, state, carrier, surface reference, origin cell}`, where a surface reference is either a
 shelf on the layout or the top face of another parcel identified by that parcel's network id. Every client
@@ -68,6 +68,20 @@ rebuilds parenting and position from those fields.
 This avoids nesting networked objects inside each other, which is the expensive way to do stacking, and it
 keeps the same records serving replication, late join and the save file. It also means a tower is not a thing
 that can desync as a unit: each parcel independently knows the one surface it stands on.
+
+Four rules that came out of actually building it, each earned the hard way:
+
+- **The placement is one value, not several.** State, carrier, surface and cell change together or not at all.
+  Sent separately they arrive separately, and a client would briefly believe a parcel is parked on a surface
+  it has not heard of yet.
+- **Applying a placement must be idempotent.** Replicated state can be delivered twice - a host receives its
+  own change both as the server and as its own client - and an apply that corrupts state on the second pass
+  produces a bug that appears on the host only, which is a miserable thing to chase.
+- **A parcel's transform is only synchronised while it is loose.** Held, its position comes from a hand that
+  is already replicated; parked, from a surface and a cell that are already replicated. Syncing it anyway
+  wastes bandwidth on every shelved box and fights the parenting a prediction depends on.
+- **Every refusal is answered.** A silent no is indistinguishable from a dropped keypress, and the losing side
+  of a race is exactly who most needs to be told what happened.
 
 ## 3. Core data model
 
@@ -145,7 +159,7 @@ condition that actually matters.
 |---|---|---|---|
 | M0 | ✅ Foundation: stack compiles, folders, definition registry, greybox, offline controller | 2–3 | R7 version compatibility |
 | M1 | ✅ Offline carry slice: interaction, carrying, throwing, cell grid, stacking, audio spike | 2–3 | carrying feels good; a tick is audible |
-| M2 | Same over the network, 2 players, races, disconnects, prediction | 5–6 | **first multiplayer interaction test** |
+| M2 | ✅ Same over the network, 2 players, races, disconnects, prediction | 5–6 | **first multiplayer interaction test — passed** |
 | M3 | Crude shift: truck → racks → window → money → report | 5–6 | **first 2-player gameplay test** |
 | M4 | Steam invites, 4 players, ticking defect, isolator | 5–6 | **the gate: is it audible, is it funny** |
 | M5 | 25 parcel types, conveyor, leaking, sorting audit, report v1, full 12 minutes | 6–8 | **first full shift** |
@@ -206,7 +220,7 @@ M0 foundation → M1 carry/snap offline → M2 the same networked (2p)
 
 | Check | After | Clean days in |
 |---|---|---|
-| First multiplayer interaction test | M2 | ~10 |
+| First multiplayer interaction test — **passed 2026-08-09** | M2 | ~10 |
 | First 2-player gameplay test | M3 | ~15 |
 | First 4-player chaos/fun test | M4 | ~21 |
 | First full 12-minute shift | M5 | ~28 |

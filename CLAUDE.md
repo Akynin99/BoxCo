@@ -1,7 +1,7 @@
 # BOXCO — working agreements
 
 Co-op depot simulator. Unity 6000.3.19f1, URP. Design source: `GDD_BOXCO_sorting_depot.md` (living draft,
-owned by the game designer). Engineering plan: `Docs/TECH_PLAN.md`. Current milestone: **M1 — offline carry and snap slice**.
+owned by the game designer). Engineering plan: `Docs/TECH_PLAN.md`. Current milestone: **M3 — a crude but complete shift**.
 
 ## Ground rules
 
