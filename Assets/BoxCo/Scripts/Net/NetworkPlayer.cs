@@ -32,6 +32,9 @@ namespace BoxCo.Net
         public static NetworkPlayer Find(int clientId) =>
             Players.TryGetValue(clientId, out NetworkPlayer player) ? player : null;
 
+        /// <summary>Every avatar in the session. The host reads their replicated positions off this.</summary>
+        public static IEnumerable<NetworkPlayer> All => Players.Values;
+
         /// <summary>The avatar belonging to the person at this machine, or null before one spawns.</summary>
         public static NetworkPlayer Local { get; private set; }
 
@@ -176,21 +179,14 @@ namespace BoxCo.Net
         private void PlaceOnArrival()
         {
             GameSession session = GameSession.Instance;
-            bool shiftRunning = session != null && session.Phase != ShiftPhase.Idle
-                                                && session.Phase != ShiftPhase.Waiting;
+            bool aboard = session == null
+                          || session.Phase == ShiftPhase.Idle
+                          || session.Phase == ShiftPhase.Waiting
+                          || session.Phase == ShiftPhase.TrainArriving;
 
-            Teleport(shiftRunning
-                ? DepotGreyboxBuilder.CrewSpawn(Greybox, OwnerId)
-                : DepotGreyboxBuilder.WaitingStand(Greybox, OwnerId));
-        }
-
-        /// <summary>Called on every client when the shift begins, for the one avatar that client owns.</summary>
-        public void MoveToDepotFloor()
-        {
-            if (IsOwner)
-            {
-                Teleport(DepotGreyboxBuilder.CrewSpawn(Greybox, OwnerId));
-            }
+            Teleport(aboard
+                ? DepotGreyboxBuilder.WaitingStand(Greybox, OwnerId)
+                : DepotGreyboxBuilder.CrewSpawn(Greybox, OwnerId));
         }
 
         /// <summary>

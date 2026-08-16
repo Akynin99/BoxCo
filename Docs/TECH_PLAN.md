@@ -69,14 +69,20 @@ Quit. Multiplayer either creates a room or joins one by address. Creating or joi
 once, and that is the last load a player ever sees — from the moment a session exists, every transition is
 physical.
 
-Players spawn in a **waiting room**: a closed room apart from the depot floor, with nothing to do in it but
-wait for friends. A physical button on its wall opens the invite panel; a second button starts the shift,
-which today teleports the crew onto the depot floor. **Anyone may press it** - built that way on 2026-08-10,
-because this is a game with no roles and a lobby that waits for one particular person to notice a button is a
-worse problem than an impatient start. That teleport is a seam, not a shortcut: the
-room is meant to become a mail train car — windows showing movement, a tunnel hiding whatever ever needs
-streaming, walking out of the doors replacing the teleport — and none of the flow changes when it does. Late
-joiners during a shift skip the room and arrive on the floor.
+Players spawn in the **mail car** (built 2026-08-10, from primitives until the authored train lands): a
+train car docked flush against the depot's east wall, windows facing away, scenery streaming past them while
+the crew configures. The journey is fake - the car never moves, the world outside the windows does -
+because a vehicle that really carried players would need moving-platform physics for a trick invisible from
+inside. Starting the shift eases the scenery to a stop, the door into the hall opens, and the crew walks
+out; once the last player steps off, the door seals and the empty car pulls away. The doorway is cut to
+the car and sealed by its body, truck-and-garage style, so it is never a way outside.
+
+Two buttons on the car's end wall: one opens the invite panel, the other starts the shift. **Anyone may
+press start** — this is a game with no roles, and a lobby that waits for one particular person to notice a
+button is a worse problem than an impatient start. The teleport that used to move the crew is gone; walking
+out of the doors replaced it, exactly as planned. What remains for later is the tunnel — there is nothing to
+stream yet, so there is nothing for it to hide. Late joiners during a shift skip the car and spawn on the
+floor, since by then it has usually already left.
 
 Before Steam, an invite is an address: the panel shows the host's address with a copy button, and the main
 menu can join by one. It is one view; Steam later replaces its backend, not the flow. A host who leaves ends

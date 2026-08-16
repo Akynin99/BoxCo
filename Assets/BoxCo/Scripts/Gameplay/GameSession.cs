@@ -38,6 +38,12 @@ namespace BoxCo.Gameplay
         /// works out the same position as everybody else.
         /// </summary>
         private readonly SyncVar<uint> _phaseStartTick = new SyncVar<uint>(0);
+
+        /// <summary>
+        /// The tick the empty mail car was released, or zero while it is still docked. Set once, when the
+        /// last player steps off after the shift has begun; every client derives the departure from it.
+        /// </summary>
+        private readonly SyncVar<uint> _trainLeftTick = new SyncVar<uint>(0);
         private readonly SyncVar<ShiftReport> _report = new SyncVar<ShiftReport>(default);
 
         /// <summary>Registry indices of the destinations this shift's truck is visiting.</summary>
@@ -92,6 +98,24 @@ namespace BoxCo.Gameplay
 
         /// <summary>Tunables, for presentation that has to agree with the host about how long things take.</summary>
         public BalanceConfig Balance => _registry != null ? _registry.Balance : null;
+
+        public bool TrainDeparted => _trainLeftTick.Value != 0;
+
+        public float SecondsSinceTrainLeft
+        {
+            get
+            {
+                if (_trainLeftTick.Value == 0)
+                {
+                    return 0f;
+                }
+
+                uint now = TimeManager.Tick;
+                return now <= _trainLeftTick.Value
+                    ? 0f
+                    : (float)((now - _trainLeftTick.Value) * TimeManager.TickDelta);
+            }
+        }
         public int ShiftNumber => _shiftNumber.Value;
         public int Money => _money.Value;
         public ShiftReport Report => _report.Value;
@@ -222,6 +246,10 @@ namespace BoxCo.Gameplay
                 uint slept = TimeManager.Tick - _pausedAtTick;
                 _shiftEndTick.Value += slept;
                 _phaseStartTick.Value += slept;
+                if (_trainLeftTick.Value != 0)
+                {
+                    _trainLeftTick.Value += slept;
+                }
                 _nextCustomerTick += slept;
                 foreach (Customer customer in _queue)
                 {
@@ -263,6 +291,18 @@ namespace BoxCo.Gameplay
 
                 return;
             }
+
+            if (_phase.Value == ShiftPhase.TrainArriving)
+            {
+                if (SecondsInPhase >= _registry.Balance.trainArrivalSeconds)
+                {
+                    SetPhase(ShiftPhase.TruckArriving);
+                }
+
+                return;
+            }
+
+            ReleaseTrainWhenEmpty();
 
             // The two driving phases are on a timer of their own. Nothing is scored while either runs;
             // they exist so the day visibly begins and ends somewhere other than a number changing.
@@ -308,6 +348,58 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
+        /// Lets the mail car go once the shift has begun and nobody is left aboard or in its doorway.
+        ///
+        /// The host is the only machine that can decide this, because it is the only one holding everyone's
+        /// replicated position. It stamps a tick and never touches the car itself - the theatre of leaving
+        /// is derived from that stamp on every client.
+        /// </summary>
+        private void ReleaseTrainWhenEmpty()
+        {
+            if (_trainLeftTick.Value != 0 || _registry.Greybox == null)
+            {
+                return;
+            }
+
+            // Never while the crew is still boarding. This ran during Waiting once, and at session start the
+            // avatar list is briefly empty because nobody has spawned yet - which read as "everyone has
+            // left", released the car, and squeezed the first player through the wall of a carriage that was
+            // already pulling out from under them.
+            if (_phase.Value == ShiftPhase.Idle || _phase.Value == ShiftPhase.Waiting
+                || _phase.Value == ShiftPhase.TrainArriving)
+            {
+                return;
+            }
+
+            Bounds clearance = DepotGreyboxBuilder.TrainClearance(_registry.Greybox);
+            bool anyoneKnown = false;
+            foreach (NetworkPlayer player in NetworkPlayer.All)
+            {
+                if (player == null)
+                {
+                    continue;
+                }
+
+                anyoneKnown = true;
+                if (clearance.Contains(player.transform.position))
+                {
+                    return;
+                }
+            }
+
+            // An empty list is somebody who has not spawned, not somebody who has left. The host always has
+            // an avatar once the session is really running, so a car released off an empty list is always
+            // wrong.
+            if (!anyoneKnown)
+            {
+                return;
+            }
+
+            _trainLeftTick.Value = TimeManager.Tick;
+            Debug.Log("[BOXCO] Everyone is off the mail car, so it pulls out.");
+        }
+
+        /// <summary>
         /// The only way the phase ever changes, so its start tick can never go unstamped.
         /// </summary>
         private void SetPhase(ShiftPhase phase)
@@ -331,22 +423,7 @@ namespace BoxCo.Gameplay
             }
 
             PrepareShift();
-            SetPhase(ShiftPhase.TruckArriving);
-            ObserversMoveCrewToDepot();
-        }
-
-        /// <summary>
-        /// Tells every client to walk its own avatar onto the depot floor.
-        ///
-        /// The server cannot simply place them: movement is client authoritative, so a position written by
-        /// the host would be overwritten by the owner's next update. Each machine moves the one body it
-        /// owns, and works out where from the same config everybody built the rooms from - so nothing about
-        /// the arrival travels except the fact that it happened.
-        /// </summary>
-        [ObserversRpc(BufferLast = true)]
-        private void ObserversMoveCrewToDepot()
-        {
-            NetworkPlayer.Local?.MoveToDepotFloor();
+            SetPhase(ShiftPhase.TrainArriving);
         }
 
         [ServerRpc(RequireOwnership = false)]

@@ -57,67 +57,135 @@ namespace BoxCo.Gameplay
             BuildWallAlongX(root, "Wall_Hall_North", hallHalfZ, config.hallSize.x, northDoors, config);
             BuildWallAlongX(root, "Wall_Hall_South", -hallHalfZ, config.hallSize.x, southDoors, config);
             BuildWallAlongZ(root, "Wall_Hall_West", -hallHalfX, config.hallSize.y, westDoors, config);
-            BuildWallAlongZ(root, "Wall_Hall_East", hallHalfX, config.hallSize.y, new List<Vector2>(), config);
+            // The east doorway is where the mail car docks; its sliding door seals it whenever no car is
+            // standing against it, so it is never a way out.
+            var trainDoor = new List<Vector2>
+            {
+                new Vector2(-config.trainDoorWidth * 0.5f, config.trainDoorWidth * 0.5f)
+            };
+
+            BuildWallAlongZ(root, "Wall_Hall_East", hallHalfX, config.hallSize.y, trainDoor, config);
 
             BuildTruckBay(root, config, balance, hallHalfX);
             BuildCustomerRoom(root, config, balance, hallHalfZ);
             BuildIsolators(root, config, balance, defects, isolatorCentres, hallHalfZ);
             BuildRacks(root, config, balance, destinations);
-            BuildWaitingRoom(root, config);
+            BuildTrainDock(root, config);
 
             return root;
         }
 
         /// <summary>
-        /// The room the crew waits in, built off to one side with no door.
+        /// The mail car and everything around it: the doorway's lintel and sliding door, the trackbed and
+        /// rails it stands on, and the looping scenery outside its windows.
         ///
-        /// Deliberately a separate place rather than a corner of the depot: it is going to become a train
-        /// car, and the moment it does, "walk out of the doors" replaces the teleport without anything else
-        /// in the flow changing. A room joined to the hall would have to be demolished to get there.
+        /// The car is the crew's lobby, docked flush against the hall's east wall from the first frame. It
+        /// is going to be replaced by an authored train; the seams are TrainBuilder.Build for the car itself
+        /// and the scenery loop here, and nothing else knows what either looks like.
         /// </summary>
-        private static void BuildWaitingRoom(Transform root, DepotGreyboxConfig config)
+        private static void BuildTrainDock(Transform root, DepotGreyboxConfig config)
         {
-            Vector2 size = config.waitingRoomSize;
-            var centre = new Vector3(config.waitingRoomOffsetX, 0f, 0f);
-            float halfX = size.x * 0.5f;
-            float halfZ = size.y * 0.5f;
+            float wallX = config.hallSize.x * 0.5f;
+            float doorHeight = config.trainDoorHeight;
 
-            BuildFloor(root, "Floor_WaitingRoom", centre, size, config.waitingFloorColor, config);
-            CreateBox(root, "Ceiling_WaitingRoom",
-                new Vector3(centre.x, config.wallHeight, centre.z),
-                new Vector3(size.x, config.wallThickness, size.y), config.wallColor);
+            CreateBox(root, "TrainDoor_Lintel",
+                new Vector3(wallX, (doorHeight + config.wallHeight) * 0.5f, 0f),
+                new Vector3(config.wallThickness, config.wallHeight - doorHeight, config.trainDoorWidth),
+                config.wallColor);
 
-            var none = new List<Vector2>();
-            BuildWallAlongX(root, "Wall_Waiting_North", halfZ, size.x, none, config, centre.x);
-            BuildWallAlongX(root, "Wall_Waiting_South", -halfZ, size.x, none, config, centre.x);
-            BuildWallAlongZ(root, "Wall_Waiting_West", centre.x - halfX, size.y, none, config, 0f, centre.z);
-            BuildWallAlongZ(root, "Wall_Waiting_East", centre.x + halfX, size.y, none, config, 0f, centre.z);
+            GameObject door = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            door.name = "TrainDoor";
+            door.transform.SetParent(root, false);
+            door.transform.localPosition = new Vector3(wallX, doorHeight * 0.5f, 0f);
+            door.transform.localScale =
+                new Vector3(config.wallThickness * 0.6f, doorHeight, config.trainDoorWidth);
+            door.GetComponent<MeshRenderer>().sharedMaterial =
+                GreyboxMaterials.Shared(config.trainColor * 0.8f);
 
-            // Both on the north wall, a stride apart, so neither can be missed while looking for the other.
-            BuildWaitingButton<InviteButton>(root, config, "InviteButton",
-                new Vector3(centre.x - 1.2f, config.waitingButtonHeight, halfZ), config.inviteButtonColor);
+            Vector3 centre = TrainCentre(config);
 
-            BuildWaitingButton<StartShiftButton>(root, config, "StartShiftButton",
-                new Vector3(centre.x + 1.2f, config.waitingButtonHeight, halfZ), config.startButtonColor);
+            CreateBox(root, "Trackbed",
+                new Vector3(centre.x, -0.06f, 0f),
+                new Vector3(config.trainCarWidth + 3.5f, 0.12f, config.sceneryLength),
+                config.floorColor * 0.75f);
+
+            var railColor = new Color(0.16f, 0.16f, 0.17f);
+            CreateBox(root, "Rail_West",
+                new Vector3(centre.x - 0.8f, 0.06f, 0f),
+                new Vector3(0.15f, 0.12f, config.sceneryLength), railColor);
+
+            CreateBox(root, "Rail_East",
+                new Vector3(centre.x + 0.8f, 0.06f, 0f),
+                new Vector3(0.15f, 0.12f, config.sceneryLength), railColor);
+
+            Transform train = TrainBuilder.Build(config, centre, root);
+
+            // The far ground does not scroll - distant land appears still from a train anyway, and the
+            // motion is carried entirely by the posts and buildings streaming past.
+            float sceneryX = centre.x + config.trainCarWidth * 0.5f + config.sceneryDistance;
+            CreateBox(root, "SceneryGround",
+                new Vector3(sceneryX + 2f, -0.08f, 0f),
+                new Vector3(12f, 0.12f, config.sceneryLength), config.floorColor * 0.6f);
+
+            var sceneryRoot = new GameObject("TrainScenery").transform;
+            sceneryRoot.SetParent(root, false);
+            sceneryRoot.localPosition = new Vector3(sceneryX, 0f, 0f);
+
+            // Deterministic variety from the index, never from Random: every machine builds the same strip,
+            // so what one player sees out the window is what everybody sees.
+            var segments = new List<Transform>();
+            int count = Mathf.Max(1, Mathf.FloorToInt(config.sceneryLength / config.sceneryPostSpacing));
+            for (int i = 0; i < count; i++)
+            {
+                float z = -config.sceneryLength * 0.5f + i * config.sceneryPostSpacing;
+                GameObject piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                piece.transform.SetParent(sceneryRoot, false);
+
+                if (i % 5 == 2)
+                {
+                    piece.name = $"Scenery_Building_{i}";
+                    float tall = 2.2f + (i % 3) * 0.7f;
+                    piece.transform.localPosition = new Vector3(1.6f, tall * 0.5f, z);
+                    piece.transform.localScale = new Vector3(2.6f, tall, 2f);
+                }
+                else
+                {
+                    piece.name = $"Scenery_Post_{i}";
+                    float tall = 1.1f + (i % 4) * 0.25f;
+                    piece.transform.localPosition = new Vector3(0f, tall * 0.5f, z);
+                    piece.transform.localScale = new Vector3(0.22f, tall, 0.22f);
+                }
+
+                piece.GetComponent<MeshRenderer>().sharedMaterial =
+                    GreyboxMaterials.Shared(config.wallColor * 0.85f);
+                segments.Add(piece.transform);
+            }
+
+            train.gameObject.AddComponent<TrainRig>()
+                .Configure(door.transform, config.trainDoorWidth, segments, config.sceneryLength);
         }
 
-        private static void BuildWaitingButton<T>(
-            Transform root, DepotGreyboxConfig config, string name, Vector3 wallPoint, Color color)
-            where T : Component
+        /// <summary>Where the car stands: flush against the outer face of the hall's east wall.</summary>
+        public static Vector3 TrainCentre(DepotGreyboxConfig config)
         {
-            Vector3 size = config.waitingButtonSize;
+            float x = config.hallSize.x * 0.5f + config.wallThickness * 0.5f
+                      + config.trainPanelThickness + config.trainCarWidth * 0.5f;
+            return new Vector3(x, 0f, 0f);
+        }
 
-            // Proud of the wall rather than flush with it, so the aim probe can find it from inside.
-            var position = new Vector3(
-                wallPoint.x, wallPoint.y, wallPoint.z - (config.wallThickness + size.z) * 0.5f);
-
-            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            box.name = name;
-            box.transform.SetParent(root, false);
-            box.transform.localPosition = position;
-            box.transform.localScale = size;
-            box.GetComponent<MeshRenderer>().sharedMaterial = GreyboxMaterials.Shared(color);
-            box.AddComponent<T>();
+        /// <summary>
+        /// The volume that must be empty of players before the car may leave, doorway margin included, so
+        /// nobody is standing in the door as it seals.
+        /// </summary>
+        public static Bounds TrainClearance(DepotGreyboxConfig config)
+        {
+            // Reaches only a step past the doorway into the hall, so someone standing in the door blocks
+            // the departure but the crew spawn just inside the depot does not - a player idling there would
+            // otherwise hold the car forever.
+            Vector3 centre = TrainCentre(config);
+            return new Bounds(
+                new Vector3(centre.x + 0.35f, 0f, 0f),
+                new Vector3(config.trainCarWidth + 1.8f, 100f, config.trainCarLength + 3f));
         }
 
         /// <summary>
@@ -129,8 +197,8 @@ namespace BoxCo.Gameplay
         /// </summary>
         public static Vector3 WaitingStand(DepotGreyboxConfig config, int index)
         {
-            float x = config.waitingRoomOffsetX + Spread(config, index);
-            return new Vector3(x, 0f, -config.waitingRoomSize.y * 0.25f);
+            Vector3 centre = TrainCentre(config);
+            return new Vector3(centre.x, config.trainFloorHeight, Spread(config, index));
         }
 
         /// <summary>Where the crew lands in the hall when the shift starts. Clear of both rack rows.</summary>

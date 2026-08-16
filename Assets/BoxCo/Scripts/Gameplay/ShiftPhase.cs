@@ -21,6 +21,12 @@ namespace BoxCo.Gameplay
         Waiting = 4,
 
         /// <summary>
+        /// The mail car is pulling in: scenery outside its windows slows to a stop, and its door opens at
+        /// the end. Only ever happens once per session - later shifts start from the depot floor.
+        /// </summary>
+        TrainArriving = 7,
+
+        /// <summary>
         /// The truck is driving in, loaded, and the garage door is rising to meet it.
         ///
         /// Nothing is scored and nothing can be reached; this is the shift starting where the crew can see

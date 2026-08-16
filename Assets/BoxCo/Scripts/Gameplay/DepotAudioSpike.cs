@@ -91,12 +91,15 @@ namespace BoxCo.Gameplay
                 var source = go.AddComponent<AudioSource>();
                 source.clip = audio.ambienceLoop;
                 source.loop = true;
-                AudioBuses.Register(source, AudioBus.Effects, audio.ambienceVolume);
                 source.spatialBlend = 1f;
                 source.rolloffMode = AudioRolloffMode.Linear;
                 source.minDistance = audio.ambienceMinDistance;
                 source.maxDistance = audio.ambienceMaxDistance;
                 source.dopplerLevel = 0f;
+
+                // Not registered with the audio bus: the gate owns this volume outright, every frame,
+                // sliders included, because two writers taking turns is how a volume ends up wrong.
+                go.AddComponent<AmbienceGate>().Configure(source, audio.ambienceVolume);
 
                 // Offset the start of each loop so four copies of one clip do not phase into a single tone.
                 source.time = Random.Range(0f, audio.ambienceLoop.length);

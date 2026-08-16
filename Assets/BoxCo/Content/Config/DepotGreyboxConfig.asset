@@ -40,11 +40,23 @@ MonoBehaviour:
   customerStandOffset: 1.1
   customerQueueSpacing: 1.3
   customerApproachDistance: 6
-  waitingRoomOffsetX: 40
-  waitingRoomSize: {x: 12, y: 8}
+  trainCarLength: 12
+  trainCarWidth: 3
+  trainInteriorHeight: 2.5
+  trainPanelThickness: 0.12
+  trainFloorHeight: 0.15
+  trainDoorWidth: 2
+  trainDoorHeight: 2.1
+  trainWindowCount: 3
+  trainWindowWidth: 1.6
+  trainWindowSillHeight: 1.05
+  trainWindowHeight: 1
+  trainColor: {r: 0.24, g: 0.34, b: 0.31, a: 1}
+  sceneryDistance: 5
+  sceneryLength: 90
+  sceneryPostSpacing: 7.5
   waitingButtonHeight: 1.3
   waitingButtonSize: {x: 0.6, y: 0.6, z: 0.14}
-  waitingFloorColor: {r: 0.28, g: 0.3, b: 0.33, a: 1}
   inviteButtonColor: {r: 0.36, g: 0.52, b: 0.72, a: 1}
   startButtonColor: {r: 0.35, g: 0.6, b: 0.38, a: 1}
   crewSpacing: 1.6

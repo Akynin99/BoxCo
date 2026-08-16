@@ -207,6 +207,7 @@ namespace BoxCo.UI
 
             string state = session.Phase switch
             {
+                ShiftPhase.TrainArriving => "поезд прибывает",
                 ShiftPhase.TruckArriving => "грузовик заезжает",
                 ShiftPhase.TruckLeaving => "грузовик уезжает",
                 ShiftPhase.Unloading => $"разгрузка  ·  осталось {Clock(session.SecondsRemaining)}",

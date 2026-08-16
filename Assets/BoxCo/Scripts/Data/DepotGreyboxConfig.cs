@@ -75,15 +75,35 @@ namespace BoxCo.Data
         [Tooltip("How far beyond the back of the queue a customer appears and starts walking in from.")]
         public float customerApproachDistance = 6f;
 
-        [Header("Waiting room (off to the side, with no way through to the depot)")]
-        [Tooltip("How far east of the hall the room sits. Far enough that nothing about the depot reaches " +
-                 "it - the two are meant to be separate places, not two ends of one building.")]
-        public float waitingRoomOffsetX = 40f;
+        [Header("The mail car (docked against the hall's east wall)")]
+        [Tooltip("The crew's lobby is a train car sitting flush against the depot, windows facing away. " +
+                 "The doorway in the hall's east wall is sealed by the car itself, truck-and-garage style.")]
+        public float trainCarLength = 12f;
 
-        public Vector2 waitingRoomSize = new Vector2(12f, 8f);
+        public float trainCarWidth = 3f;
+        public float trainInteriorHeight = 2.5f;
+        public float trainPanelThickness = 0.12f;
+
+        [Tooltip("Floor lip above the depot floor. Must stay under the character controller's 0.3 m step.")]
+        public float trainFloorHeight = 0.15f;
+
+        public float trainDoorWidth = 2f;
+        public float trainDoorHeight = 2.1f;
+        public int trainWindowCount = 3;
+        public float trainWindowWidth = 1.6f;
+        public float trainWindowSillHeight = 1.05f;
+        public float trainWindowHeight = 1f;
+        public Color trainColor = new Color(0.24f, 0.34f, 0.31f);
+
+        [Tooltip("The fake world outside the windows: how far away it stands, how long the loop is, and " +
+                 "how densely the posts and buildings come.")]
+        public float sceneryDistance = 5f;
+
+        public float sceneryLength = 90f;
+        public float sceneryPostSpacing = 7.5f;
+
         public float waitingButtonHeight = 1.3f;
         public Vector3 waitingButtonSize = new Vector3(0.6f, 0.6f, 0.14f);
-        public Color waitingFloorColor = new Color(0.28f, 0.3f, 0.33f);
         public Color inviteButtonColor = new Color(0.36f, 0.52f, 0.72f);
         public Color startButtonColor = new Color(0.35f, 0.6f, 0.38f);
 

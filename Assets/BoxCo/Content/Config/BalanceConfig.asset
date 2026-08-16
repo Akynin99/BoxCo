@@ -17,6 +17,9 @@ MonoBehaviour:
   truckRoutesMax: 2
   truckArrivalSeconds: 4
   truckDepartureSeconds: 3.5
+  trainArrivalSeconds: 5
+  trainCruiseSpeed: 14
+  trainDepartAcceleration: 3.5
   parcelsPerShiftSolo: 14
   parcelsPerShiftFourPlayers: 45
   defectsPerShiftMin: 1
