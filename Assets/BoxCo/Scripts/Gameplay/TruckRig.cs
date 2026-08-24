@@ -1,21 +1,23 @@
+using BoxCo.Core;
 using BoxCo.Data;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// Drives the truck in and out, and raises the garage door to meet it.
+    /// Drives the vehicle in and out, raises the garage door to meet it, and makes the noise both of them
+    /// would make.
     ///
     /// Nothing here replicates. The phase and the tick it started on already do, and both are enough for
-    /// every machine to work out where a truck that left at a known moment must be by now - which is the
+    /// every machine to work out where a lorry that left at a known moment must be by now - which is the
     /// conveyor rule from the plan applied to a lorry. Sending a moving transform for a vehicle whose whole
     /// path is a straight line between two numbers would be paying for something everyone can derive.
     ///
     /// Cargo rides along for free: a parked parcel is parented to the bed surface and takes its position
-    /// from the cell it sits in, so the truck arrives loaded without a single parcel being told it moved.
+    /// from the cell it sits in, so the vehicle arrives loaded without a single parcel being told it moved.
     ///
-    /// The door is what makes the doorway safe. It only opens once the truck is nearly docked, and the bed's
-    /// open end fills the opening exactly, so there is never a frame where the depot has a hole to the
+    /// The door is what makes the doorway safe. It only opens once the vehicle is nearly docked, and the
+    /// bed's open end fills the opening exactly, so there is never a frame where the depot has a hole to the
     /// street. That is a property of the geometry rather than a rule anybody has to enforce.
     /// </summary>
     [DisallowMultipleComponent]
@@ -30,6 +32,14 @@ namespace BoxCo.Gameplay
         private Vector3 _doorClosedPosition;
         private float _doorTravel;
 
+        private AudioConfig _audio;
+        private AudioSource _engine;
+        private AudioSource _doorLoop;
+
+        private float _lastOpen = -1f;
+        private bool _doorWasMoving;
+        private bool _wasDocked;
+
         public void Configure(
             Transform door, Vector3 dockPosition, Vector3 streetPosition, float doorTravel)
         {
@@ -38,6 +48,21 @@ namespace BoxCo.Gameplay
             _streetPosition = streetPosition;
             _doorClosedPosition = door != null ? door.localPosition : Vector3.zero;
             _doorTravel = doorTravel;
+
+            _audio = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Audio
+                : null;
+
+            if (_audio != null)
+            {
+                // On the lorry and on the door, so each is heard from where it is happening rather than
+                // from wherever the rig's own object sits.
+                _engine = Sfx.CreateLoop(transform, "Engine", _audio.truckEngineLoop,
+                    _audio.truckMinDistance, _audio.truckMaxDistance);
+
+                _doorLoop = Sfx.CreateLoop(door, "DoorRattle", _audio.garageDoorLoop,
+                    _audio.garageDoorMinDistance, _audio.garageDoorMaxDistance);
+            }
 
             Apply(0f);
         }
@@ -51,13 +76,14 @@ namespace BoxCo.Gameplay
             }
 
             Apply(Docked(session));
+            UpdateEngine(session);
         }
 
         /// <summary>
-        /// How far in the truck is: nought out on the street, one docked against the wall.
+        /// How far in the vehicle is: nought out on the street, one docked against the wall.
         ///
         /// Read from the phase and the time spent in it, so a client that joined halfway through an arrival
-        /// still puts the truck where it should be rather than at the start of a journey it missed.
+        /// still puts the lorry where it should be rather than at the start of a journey it missed.
         /// </summary>
         private static float Docked(GameSession session)
         {
@@ -69,8 +95,7 @@ namespace BoxCo.Gameplay
                 case ShiftPhase.TruckArriving:
                     return balance == null ? 1f : Mathf.Clamp01(elapsed / Mathf.Max(0.01f, balance.truckArrivalSeconds));
 
-                case ShiftPhase.Unloading:
-                case ShiftPhase.Loading:
+                case ShiftPhase.Evening:
                     return 1f;
 
                 case ShiftPhase.TruckLeaving:
@@ -92,12 +117,123 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            // Shut until the truck is nearly in, so the opening is never a way out to the street.
+            // Shut until the vehicle is nearly in, so the opening is never a way out to the street.
             float open = Mathf.InverseLerp(1f - DoorFraction, 1f, docked);
             _door.localPosition = _doorClosedPosition + Vector3.up * (_doorTravel * open);
+
+            UpdateDoorSound(open);
         }
 
-        /// <summary>Eases both ends, so the truck rolls up rather than snapping into place.</summary>
+        /// <summary>
+        /// The door rattles while it is moving and thuds when it arrives.
+        ///
+        /// Moving is decided by comparing this frame's position with the last, which is the only honest
+        /// definition for something whose position is derived rather than driven: there is no velocity
+        /// anywhere to read, only a number that came out different.
+        /// </summary>
+        private void UpdateDoorSound(float open)
+        {
+            if (_audio == null)
+            {
+                return;
+            }
+
+            bool moving = _lastOpen >= 0f && !Mathf.Approximately(open, _lastOpen);
+
+            if (_doorLoop != null)
+            {
+                _doorLoop.volume = moving
+                    ? _audio.garageDoorVolume * GameSettings.VolumeOf(AudioBus.Effects)
+                    : 0f;
+
+                if (_doorLoop.isPlaying != moving)
+                {
+                    if (moving)
+                    {
+                        _doorLoop.Play();
+                    }
+                    else
+                    {
+                        _doorLoop.Pause();
+                    }
+                }
+            }
+
+            // Stopped this frame, was moving last frame, and parked at one end of its travel. That is a
+            // door arriving - as opposed to one that has been sitting shut since the scene loaded.
+            if (_doorWasMoving && !moving && (open <= 0f || open >= 1f))
+            {
+                Sfx.PlayAt(_audio.garageDoorThud, _door.position, _audio.garageDoorThudVolume,
+                    _audio.garageDoorMinDistance, _audio.garageDoorMaxDistance);
+            }
+
+            _doorWasMoving = moving;
+            _lastOpen = open;
+        }
+
+        /// <summary>
+        /// The engine, loud in proportion to how fast the lorry is actually rolling.
+        ///
+        /// The speed is the derivative of the same smoothstep that moves it, so the revs peak halfway
+        /// through the journey and fall away at both ends by themselves. Deriving it beats measuring the
+        /// position between frames: the answer is the same on every machine and does not depend on the
+        /// frame rate.
+        /// </summary>
+        private void UpdateEngine(GameSession session)
+        {
+            if (_engine == null)
+            {
+                return;
+            }
+
+            BalanceConfig balance = session.Balance;
+            float t;
+            switch (session.Phase)
+            {
+                case ShiftPhase.TruckArriving:
+                    t = balance == null ? 1f : Mathf.Clamp01(session.SecondsInPhase / Mathf.Max(0.01f, balance.truckArrivalSeconds));
+                    break;
+
+                case ShiftPhase.TruckLeaving:
+                    t = balance == null ? 1f : Mathf.Clamp01(session.SecondsInPhase / Mathf.Max(0.01f, balance.truckDepartureSeconds));
+                    break;
+
+                default:
+                    t = -1f;
+                    break;
+            }
+
+            // d/dt of t*t*(3-2t) is 6t(1-t), which peaks at 1.5 in the middle. Scaled back to 0..1.
+            float speed = t < 0f ? 0f : Mathf.Clamp01(6f * t * (1f - t) / 1.5f);
+
+            _engine.volume = speed * _audio.truckVolume * GameSettings.VolumeOf(AudioBus.Effects);
+            _engine.pitch = Mathf.Lerp(_audio.truckPitchIdle, _audio.truckPitchDriving, speed);
+
+            bool audible = speed > 0.01f;
+            if (_engine.isPlaying != audible)
+            {
+                if (audible)
+                {
+                    _engine.Play();
+                }
+                else
+                {
+                    _engine.Pause();
+                }
+            }
+
+            // Docked this frame, having not been a moment ago: the brake goes off once, here.
+            bool docked = session.Phase == ShiftPhase.Evening;
+            if (docked && !_wasDocked && _audio != null)
+            {
+                Sfx.PlayAt(_audio.truckBrake, transform.position, _audio.truckBrakeVolume,
+                    _audio.truckMinDistance, _audio.truckMaxDistance);
+            }
+
+            _wasDocked = docked;
+        }
+
+        /// <summary>Eases both ends, so the vehicle rolls up rather than snapping into place.</summary>
         private static float Smooth(float t) => t * t * (3f - 2f * t);
     }
 }

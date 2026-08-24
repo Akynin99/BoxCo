@@ -1,28 +1,22 @@
 ﻿using System.Collections.Generic;
+using BoxCo.Core;
 using BoxCo.Data;
+using BoxCo.Visual;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
     /// <summary>
     /// Assembles the placeholder depot: a central rack hall with rooms hanging off its walls - the truck bay
-    /// to the west, the customer room with the service windows to the north, and one isolator room per defect
-    /// type to the south.
+    /// (and the pallet spots) to the west, the customer room with the service windows to the north, and the
+    /// mail car docked to the east.
     ///
-    /// The isolators are counted from the registered defects rather than written down as a number. A defect
-    /// is already an asset; its room should be too, or the two would drift the first time one is added.
-    ///
-    /// Generated rather than authored while the floor plan is still settling. This whole file is meant to be
-    /// deleted once the layout is worth building by hand.
+    /// Generated rather than authored while the floor plan is still settling (ambiguity B7). This whole
+    /// file is meant to be deleted once the layout is worth building by hand.
     /// </summary>
     public static class DepotGreyboxBuilder
     {
-        public static Transform Build(
-            DepotGreyboxConfig config,
-            BalanceConfig balance,
-            IReadOnlyList<DestinationDefinition> destinations,
-            IReadOnlyList<DefectDefinition> defects,
-            Transform parent)
+        public static Transform Build(DepotGreyboxConfig config, BalanceConfig balance, Transform parent)
         {
             if (config == null || balance == null)
             {
@@ -40,22 +34,14 @@ namespace BoxCo.Gameplay
             float hallHalfZ = config.hallSize.y * 0.5f;
             float half = config.doorWidth * 0.5f;
 
-            int isolatorCount = defects?.Count ?? 0;
-            List<float> isolatorCentres = IsolatorCentres(config, isolatorCount);
-
             BuildFloor(root, "Floor_Hall", Vector3.zero, config.hallSize, config.floorColor, config);
 
             // Hall walls, each carrying the doorways of whatever is attached beyond it.
             var northDoors = new List<Vector2> { new Vector2(-half, half) };
             var westDoors = new List<Vector2> { new Vector2(-half, half) };
-            var southDoors = new List<Vector2>();
-            foreach (float centre in isolatorCentres)
-            {
-                southDoors.Add(new Vector2(centre - half, centre + half));
-            }
 
             BuildWallAlongX(root, "Wall_Hall_North", hallHalfZ, config.hallSize.x, northDoors, config);
-            BuildWallAlongX(root, "Wall_Hall_South", -hallHalfZ, config.hallSize.x, southDoors, config);
+            BuildWallAlongX(root, "Wall_Hall_South", -hallHalfZ, config.hallSize.x, new List<Vector2>(), config);
             BuildWallAlongZ(root, "Wall_Hall_West", -hallHalfX, config.hallSize.y, westDoors, config);
             // The east doorway is where the mail car docks; its sliding door seals it whenever no car is
             // standing against it, so it is never a way out.
@@ -68,11 +54,431 @@ namespace BoxCo.Gameplay
 
             BuildTruckBay(root, config, balance, hallHalfX);
             BuildCustomerRoom(root, config, balance, hallHalfZ);
-            BuildIsolators(root, config, balance, defects, isolatorCentres, hallHalfZ);
-            BuildRacks(root, config, balance, destinations);
+            BuildRacks(root, config, balance);
+            BuildFridge(root, config, balance, hallHalfZ);
+            BuildPackingBench(root, config, balance, hallHalfZ);
             BuildTrainDock(root, config);
 
+            // Puddles follow the session's replicated list the way pallets do; each machine reconciles
+            // its own from here, so a late joiner walks into the same mess as everybody else.
+            var puddles = new GameObject("Puddles");
+            puddles.transform.SetParent(root, false);
+            puddles.AddComponent<PuddleKeeper>();
+
+            // Pallet scenery follows the session's replicated records; the keeper reconciles them from
+            // here on every machine, so nothing about a pallet needs a build step of its own.
+            var pallets = new GameObject("Pallets");
+            pallets.transform.SetParent(root, false);
+            pallets.AddComponent<PalletKeeper>();
+
+            BuildDaylight(root, config, hallHalfX, hallHalfZ);
+            BuildFloorMarkings(root, config, balance);
+            BuildCeilings(root, config);
+            BuildSurroundings(root, config);
+
             return root;
+        }
+
+        /// <summary>
+        /// The world on the depot's other two window sides: the customers' street to the north and the
+        /// lorry's road to the west, each with ground under it - people and vehicles were walking on air
+        /// before this - and hedged with seeded scenery.
+        ///
+        /// The functional strips stay empty on purpose. Everything decorative is collider-free anyway,
+        /// but nothing at all is placed where customers queue or where the lorry drives: scenery frames a
+        /// route, it never stands in one.
+        /// </summary>
+        private static void BuildSurroundings(Transform root, DepotGreyboxConfig config)
+        {
+            VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Theme
+                : null;
+
+            if (theme == null)
+            {
+                return;
+            }
+
+            var world = new GameObject("Surroundings").transform;
+            world.SetParent(root, false);
+
+            float hallHalfX = config.hallSize.x * 0.5f;
+            float hallHalfZ = config.hallSize.y * 0.5f;
+
+            // One big lawn under everything, sunk a little so the depot floors, the roads and the eastern
+            // railway ground all sit proud of it rather than z-fighting with it.
+            PartKit.Box(world, "Lawn", new Vector3(-6f, -0.22f, 0f),
+                new Vector3(130f, 0.2f, 120f), MaterialKit.Matte(theme.grass * 0.96f));
+
+            BuildTruckRoad(world, config, theme, hallHalfX);
+            BuildCustomerStreet(world, config, theme, hallHalfZ);
+
+            // The far backdrop for both directions, past everything functional.
+            EnvironmentKit.Hill(world, theme, new Vector3(-30f, -0.8f, 26f), 301);
+            EnvironmentKit.Mountain(world, theme, new Vector3(-44f, 0f, 40f), 302);
+            EnvironmentKit.Mountain(world, theme, new Vector3(-52f, 0f, -18f), 303);
+            EnvironmentKit.Hill(world, theme, new Vector3(10f, -0.9f, 34f), 304);
+        }
+
+        /// <summary>The road west: asphalt the lorry's whole run, a dashed centre line, verges dressed.</summary>
+        private static void BuildTruckRoad(
+            Transform world, DepotGreyboxConfig config, VisualTheme theme, float hallHalfX)
+        {
+            float wallX = -(hallHalfX + config.truckBaySize.x);
+            float cell = 0.25f;
+            float roadWidth = config.truckBedCells.y * cell + 4f;
+            float roadLength = config.truckStreetDistance + 14f;
+            float centreX = wallX - roadLength * 0.5f;
+
+            // Top face exactly at y = 0, like the depot floors, so the wheels the truck stands on and the
+            // hazard paint inside all meet one ground plane.
+            PartKit.Box(world, "Road", new Vector3(centreX, -0.15f, 0f),
+                new Vector3(roadLength, 0.3f, roadWidth), MaterialKit.Matte(theme.asphalt));
+
+            for (int i = 0; i < Mathf.FloorToInt(roadLength / 2.4f); i++)
+            {
+                PartKit.Box(world, "Road_Dash",
+                    new Vector3(wallX - 1.6f - i * 2.4f, 0.006f, 0f),
+                    new Vector3(1.1f, 0.012f, 0.14f), MaterialKit.Matte(theme.paintYellow));
+            }
+
+            // Verges: lamps on the depot side, trees and stones on the far one, all clear of the tarmac.
+            float north = roadWidth * 0.5f + 1.2f;
+            for (int i = 0; i < 4; i++)
+            {
+                float x = wallX - 4f - i * 8f;
+                EnvironmentKit.Lamp(world, theme, new Vector3(x, 0f, north));
+                int seed = 310 + i;
+
+                float south = -(roadWidth * 0.5f + 1.5f + EnvironmentKit.Hash01(seed, 1) * 3f);
+                if (i % 2 == 0)
+                {
+                    EnvironmentKit.Fir(world, theme, new Vector3(x - 2f, 0f, south), seed);
+                }
+                else
+                {
+                    EnvironmentKit.Tree(world, theme, new Vector3(x - 2f, 0f, south), seed);
+                }
+
+                EnvironmentKit.Bush(world, theme, new Vector3(x + 2.5f, 0f, south + 1f), seed + 40);
+            }
+
+            EnvironmentKit.Boulder(world, theme, new Vector3(wallX - 20f, 0f, north + 2f), 351);
+            EnvironmentKit.Fence(world, theme, new Vector3(wallX - 11f, 0f, north + 3.4f), 10f, 352)
+                .localRotation = Quaternion.Euler(0f, 90f, 0f);
+        }
+
+        /// <summary>
+        /// The street north: a paved forecourt reaching past the end of the queue, a pavement edge, and
+        /// a hedge of scenery beyond it that frames the walk without ever standing in it.
+        /// </summary>
+        private static void BuildCustomerStreet(
+            Transform world, DepotGreyboxConfig config, VisualTheme theme, float hallHalfZ)
+        {
+            float wallZ = hallHalfZ + config.customerRoomSize.y;
+            float queueReach = config.customerStandOffset + 4 * config.customerQueueSpacing;
+            float depth = queueReach + config.customerApproachDistance + 2f;
+            float width = config.customerRoomSize.x + 8f;
+
+            PartKit.Box(world, "Forecourt", new Vector3(0f, -0.15f, wallZ + depth * 0.5f),
+                new Vector3(width, 0.3f, depth), MaterialKit.Matte(theme.asphalt));
+
+            // A kerb line where the paving meets the lawn - the one detail that makes it a street.
+            PartKit.Box(world, "Kerb", new Vector3(0f, 0.03f, wallZ + depth),
+                new Vector3(width, 0.1f, 0.24f), MaterialKit.Matte(theme.metal * 1.05f));
+
+            foreach (int s in new[] { -1, 1 })
+            {
+                EnvironmentKit.Lamp(world, theme,
+                    new Vector3(s * (width * 0.5f - 1.2f), 0f, wallZ + 2.5f));
+
+                // The green sides of the forecourt, outside the walk-in corridor.
+                for (int i = 0; i < 3; i++)
+                {
+                    int seed = 370 + i * 3 + (s + 1);
+                    float x = s * (width * 0.5f + 2.5f + EnvironmentKit.Hash01(seed, 1) * 2f);
+                    float z = wallZ + 2f + i * (depth * 0.35f);
+
+                    if (i == 1)
+                    {
+                        EnvironmentKit.Tree(world, theme, new Vector3(x, 0f, z), seed);
+                    }
+                    else
+                    {
+                        EnvironmentKit.Bush(world, theme, new Vector3(x, 0f, z), seed);
+                    }
+                }
+            }
+
+            // Beyond the kerb: a fence with trees behind it, where the town would carry on.
+            float beyond = wallZ + depth + 1.6f;
+            EnvironmentKit.Fence(world, theme, new Vector3(-width * 0.28f, 0f, beyond), 9f, 381)
+                .localRotation = Quaternion.Euler(0f, 90f, 0f);
+            EnvironmentKit.Fence(world, theme, new Vector3(width * 0.28f, 0f, beyond), 9f, 382)
+                .localRotation = Quaternion.Euler(0f, 90f, 0f);
+
+            for (int i = 0; i < 5; i++)
+            {
+                int seed = 390 + i;
+                float x = -width * 0.45f + i * (width * 0.22f);
+                float z = beyond + 2.5f + EnvironmentKit.Hash01(seed, 2) * 3f;
+
+                if (i % 2 == 0)
+                {
+                    EnvironmentKit.Fir(world, theme, new Vector3(x, 0f, z), seed);
+                }
+                else
+                {
+                    EnvironmentKit.Tree(world, theme, new Vector3(x, 0f, z), seed);
+                }
+            }
+
+            EnvironmentKit.Pole(world, theme, new Vector3(width * 0.42f, 0f, beyond + 1f), 399);
+        }
+
+        /// <summary>
+        /// Roofs over the hall, the bay and the customer room, with one glazed skylight over the hall's
+        /// central aisle. The skylight is the room's only real sun: the day still reads indoors because
+        /// a patch of it moves across the floor, while everything else lives by the lamps - which is
+        /// what finally makes evening in here look like evening.
+        /// </summary>
+        private static void BuildCeilings(Transform root, DepotGreyboxConfig config)
+        {
+            float y = config.wallHeight;
+            float thick = config.wallThickness;
+
+            // The bay and the customer room are plain slabs.
+            float bayCentreX = -(config.hallSize.x * 0.5f + config.truckBaySize.x * 0.5f);
+            CreateBox(root, "Ceiling_Bay",
+                new Vector3(bayCentreX, y + thick * 0.5f, 0f),
+                new Vector3(config.truckBaySize.x, thick, config.truckBaySize.y), config.ceilingColor);
+
+            float customerCentreZ = config.hallSize.y * 0.5f + config.customerRoomSize.y * 0.5f;
+            CreateBox(root, "Ceiling_Customer",
+                new Vector3(0f, y + thick * 0.5f, customerCentreZ),
+                new Vector3(config.customerRoomSize.x, thick, config.customerRoomSize.y), config.ceilingColor);
+
+            // The hall's roof is four slabs around the opening.
+            float hw = config.hallSize.x * 0.5f;
+            float hd = config.hallSize.y * 0.5f;
+            float sx = config.skylightSize.x * 0.5f;
+            float sz = config.skylightSize.y * 0.5f;
+            float ox = Mathf.Clamp(config.skylightOffset.x, -hw + sx + 0.5f, hw - sx - 0.5f);
+            float oz = Mathf.Clamp(config.skylightOffset.y, -hd + sz + 0.5f, hd - sz - 0.5f);
+
+            CreateBox(root, "Ceiling_Hall_W",
+                new Vector3((-hw + (ox - sx)) * 0.5f, y + thick * 0.5f, 0f),
+                new Vector3(ox - sx + hw, thick, config.hallSize.y), config.ceilingColor);
+
+            CreateBox(root, "Ceiling_Hall_E",
+                new Vector3((hw + (ox + sx)) * 0.5f, y + thick * 0.5f, 0f),
+                new Vector3(hw - (ox + sx), thick, config.hallSize.y), config.ceilingColor);
+
+            CreateBox(root, "Ceiling_Hall_N",
+                new Vector3(ox, y + thick * 0.5f, (hd + (oz + sz)) * 0.5f),
+                new Vector3(config.skylightSize.x, thick, hd - (oz + sz)), config.ceilingColor);
+
+            CreateBox(root, "Ceiling_Hall_S",
+                new Vector3(ox, y + thick * 0.5f, (-hd + (oz - sz)) * 0.5f),
+                new Vector3(config.skylightSize.x, thick, oz - sz + hd), config.ceilingColor);
+
+            BuildSkylight(root, config, new Vector3(ox, y, oz));
+        }
+
+        /// <summary>
+        /// The glazing: a frame, two glazing bars, and a pane that keeps its collider so a thrown box
+        /// bounces back into play instead of retiring to the roof forever - but casts no shadow, or the
+        /// glass would block the very sun it exists to let in.
+        /// </summary>
+        private static void BuildSkylight(Transform root, DepotGreyboxConfig config, Vector3 centre)
+        {
+            VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Theme
+                : null;
+
+            float sx = config.skylightSize.x;
+            float sz = config.skylightSize.y;
+            float thick = config.wallThickness;
+            Color frame = theme != null ? theme.metalDark : config.wallColor;
+
+            CreateBox(root, "Skylight_Frame_N",
+                centre + new Vector3(0f, thick * 0.5f, sz * 0.5f),
+                new Vector3(sx + 0.2f, thick, 0.14f), frame);
+            CreateBox(root, "Skylight_Frame_S",
+                centre + new Vector3(0f, thick * 0.5f, -sz * 0.5f),
+                new Vector3(sx + 0.2f, thick, 0.14f), frame);
+            CreateBox(root, "Skylight_Frame_W",
+                centre + new Vector3(-sx * 0.5f, thick * 0.5f, 0f),
+                new Vector3(0.14f, thick, sz), frame);
+            CreateBox(root, "Skylight_Frame_E",
+                centre + new Vector3(sx * 0.5f, thick * 0.5f, 0f),
+                new Vector3(0.14f, thick, sz), frame);
+
+            // Glazing bars split the pane in thirds, which is what reads as a window from the floor.
+            for (int i = -1; i <= 1; i += 2)
+            {
+                CreateBox(root, "Skylight_Bar",
+                    centre + new Vector3(i * sx / 6f, thick * 0.5f, 0f),
+                    new Vector3(0.08f, thick * 0.8f, sz), frame);
+            }
+
+            GameObject pane = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            pane.name = "Skylight_Glass";
+            pane.transform.SetParent(root, false);
+            pane.transform.localPosition = centre + new Vector3(0f, thick * 0.45f, 0f);
+            pane.transform.localScale = new Vector3(sx, 0.05f, sz);
+
+            var renderer = pane.GetComponent<MeshRenderer>();
+            renderer.sharedMaterial = GreyboxMaterials.Translucent(
+                theme != null ? new Color(theme.glass.r, theme.glass.g, theme.glass.b, 0.22f)
+                              : new Color(0.6f, 0.75f, 0.85f, 0.22f));
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        }
+
+        /// <summary>
+        /// Paint on the concrete: a zone-coloured strip in front of every rack, and hazard stripes at
+        /// the garage doorway and around the utiliser. Paint is how a real depot tells its floor what it
+        /// is for, and it makes the zones legible before a single box is shelved.
+        /// </summary>
+        private static void BuildFloorMarkings(Transform root, DepotGreyboxConfig config, BalanceConfig balance)
+        {
+            VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Theme
+                : null;
+
+            if (theme == null)
+            {
+                return;
+            }
+
+            var paint = new GameObject("FloorPaint").transform;
+            paint.SetParent(root, false);
+
+            // One strip per zone, on the aisle side of its rack, in the rack's own sign colour.
+            int zones = config.rackZones != null ? config.rackZones.Length : 0;
+            int southCount = (zones + 1) / 2;
+            int northCount = zones / 2;
+            float width = Mathf.Max(1, config.shelfCellsWide) * balance.cellSize;
+
+            for (int zone = 0; zone < zones; zone++)
+            {
+                bool south = zone % 2 == 0;
+                int count = south ? southCount : northCount;
+                int position = zone / 2;
+
+                float x = -(count - 1) * config.rackSpacing * 0.5f + position * config.rackSpacing;
+                float z = (south ? config.rackRowSouthZ : config.rackRowNorthZ) + (south ? 0.9f : -0.9f);
+
+                PartKit.Box(paint, $"Zone_{zone}", new Vector3(x, 0.006f, z),
+                    new Vector3(width, 0.012f, 0.24f), MaterialKit.Matte(config.ZoneColor(zone)));
+            }
+
+            // Hazard stripes across the bay doorway - the one place a vehicle drives through people.
+            float doorwayX = -config.hallSize.x * 0.5f;
+            BuildHazardStrip(paint, theme, new Vector3(doorwayX, 0.006f, 0f), config.doorWidth + 1f, true);
+
+            float bayCentreX = -(config.hallSize.x * 0.5f + config.truckBaySize.x * 0.5f);
+            BuildHazardStrip(paint, theme,
+                new Vector3(bayCentreX - 2.5f, 0.006f, -config.truckBaySize.y * 0.5f + 2.6f),
+                config.utiliserSize.x + 1f, false);
+        }
+
+        /// <summary>Alternating paint blocks, along Z across a doorway or along X in front of a thing.</summary>
+        private static void BuildHazardStrip(
+            Transform parent, VisualTheme theme, Vector3 centre, float length, bool alongZ)
+        {
+            const float block = 0.35f;
+            int count = Mathf.Max(2, Mathf.RoundToInt(length / block));
+
+            for (int i = 0; i < count; i++)
+            {
+                float offset = -length * 0.5f + (i + 0.5f) * (length / count);
+                Vector3 at = centre + (alongZ ? new Vector3(0f, 0f, offset) : new Vector3(offset, 0f, 0f));
+                Vector3 size = alongZ
+                    ? new Vector3(0.5f, 0.012f, length / count)
+                    : new Vector3(length / count, 0.012f, 0.5f);
+
+                PartKit.Box(parent, "Hazard", at, size,
+                    MaterialKit.Matte(i % 2 == 0 ? theme.hazard : theme.hazardDark));
+            }
+        }
+
+        /// <summary>
+        /// The depot's own lamps, and the rig that turns them up as the day goes down.
+        ///
+        /// Under a roof whose one skylight is the only real sun, the lamps are most of what the crew works
+        /// by. They hang where a warehouse hangs them - down the middle of the hall, over the bay and over
+        /// the service window - on cords that reach the actual ceiling.
+        /// </summary>
+        private static void BuildDaylight(
+            Transform root, DepotGreyboxConfig config, float hallHalfX, float hallHalfZ)
+        {
+            var lampRoot = new GameObject("Lamps").transform;
+            lampRoot.SetParent(root, false);
+
+            var lamps = new List<Light>();
+            var fixtures = new List<Renderer>();
+
+            // Two rows down the hall, straddling the racks rather than sitting inside them.
+            for (int i = 0; i < 3; i++)
+            {
+                float x = -hallHalfX * 0.55f + i * hallHalfX * 0.55f;
+                AddLamp(lampRoot, config, new Vector3(x, config.lampHeight, hallHalfZ * 0.5f), lamps, fixtures);
+                AddLamp(lampRoot, config, new Vector3(x, config.lampHeight, -hallHalfZ * 0.5f), lamps, fixtures);
+            }
+
+            // The bay, where the pallets stand and the evening's loading happens.
+            float bayCentreX = -(hallHalfX + config.truckBaySize.x * 0.5f);
+            AddLamp(lampRoot, config, new Vector3(bayCentreX, config.lampHeight, 2.5f), lamps, fixtures);
+            AddLamp(lampRoot, config, new Vector3(bayCentreX, config.lampHeight, -2.5f), lamps, fixtures);
+
+            // Over the counter, which is the one place a player has to read small print.
+            float customerZ = hallHalfZ + config.customerRoomSize.y * 0.5f;
+            AddLamp(lampRoot, config, new Vector3(0f, config.lampHeight, customerZ), lamps, fixtures);
+
+            root.gameObject.AddComponent<DaylightRig>().Configure(config, lamps, fixtures);
+        }
+
+        private static void AddLamp(
+            Transform parent, DepotGreyboxConfig config, Vector3 position,
+            List<Light> lamps, List<Renderer> fixtures)
+        {
+            var host = new GameObject("Lamp").transform;
+            host.SetParent(parent, false);
+            host.localPosition = position;
+
+            VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Theme
+                : null;
+
+            // A pendant rather than a floating slab: a cord from above and a conical shade. The shade is
+            // the one renderer the daylight rig tints, so the fixture list stays one entry per lamp.
+            if (theme != null)
+            {
+                float drop = Mathf.Max(0.1f, config.wallHeight - config.lampHeight);
+                PartKit.Cylinder(host, "Cord", new Vector3(0f, drop * 0.5f, 0f), 0.015f, drop,
+                    MaterialKit.Matte(theme.metalDark), 6);
+            }
+
+            GameObject shade = PartKit.Frustum(host, "Shade", Vector3.zero, 0.36f, 0.1f, 0.26f,
+                GreyboxMaterials.Shared(config.lampColor), 10);
+            var renderer = shade.GetComponent<MeshRenderer>();
+            fixtures.Add(renderer);
+
+            var lightHost = new GameObject("Light");
+            lightHost.transform.SetParent(host, false);
+            lightHost.transform.localPosition = new Vector3(0f, -0.2f, 0f);
+
+            var light = lightHost.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = config.lampColor;
+            light.range = config.lampRange;
+            light.intensity = 0f;
+
+            // Shadows off: seven shadow-casting point lights in a room full of boxes is a real cost, and
+            // the greybox has nothing worth the shadow.
+            light.shadows = LightShadows.None;
+            lamps.Add(light);
         }
 
         /// <summary>
@@ -109,60 +515,109 @@ namespace BoxCo.Gameplay
                 new Vector3(config.trainCarWidth + 3.5f, 0.12f, config.sceneryLength),
                 config.floorColor * 0.75f);
 
-            var railColor = new Color(0.16f, 0.16f, 0.17f);
-            CreateBox(root, "Rail_West",
-                new Vector3(centre.x - 0.8f, 0.06f, 0f),
-                new Vector3(0.15f, 0.12f, config.sceneryLength), railColor);
+            VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Theme
+                : null;
 
-            CreateBox(root, "Rail_East",
-                new Vector3(centre.x + 0.8f, 0.06f, 0f),
-                new Vector3(0.15f, 0.12f, config.sceneryLength), railColor);
+            if (theme != null)
+            {
+                Transform rails = EnvironmentKit.Rails(root, theme, config.sceneryLength, 1.6f);
+                rails.localPosition = new Vector3(centre.x, 0f, 0f);
+            }
 
             Transform train = TrainBuilder.Build(config, centre, root);
 
             // The far ground does not scroll - distant land appears still from a train anyway, and the
-            // motion is carried entirely by the posts and buildings streaming past.
+            // motion is carried entirely by the scenery layers streaming past over it.
             float sceneryX = centre.x + config.trainCarWidth * 0.5f + config.sceneryDistance;
             CreateBox(root, "SceneryGround",
-                new Vector3(sceneryX + 2f, -0.08f, 0f),
-                new Vector3(12f, 0.12f, config.sceneryLength), config.floorColor * 0.6f);
+                new Vector3(sceneryX + 16f, -0.08f, 0f),
+                new Vector3(44f, 0.12f, config.sceneryLength),
+                theme != null ? theme.grass * 0.9f : config.floorColor * 0.6f);
 
-            var sceneryRoot = new GameObject("TrainScenery").transform;
-            sceneryRoot.SetParent(root, false);
-            sceneryRoot.localPosition = new Vector3(sceneryX, 0f, 0f);
-
-            // Deterministic variety from the index, never from Random: every machine builds the same strip,
-            // so what one player sees out the window is what everybody sees.
-            var segments = new List<Transform>();
-            int count = Mathf.Max(1, Mathf.FloorToInt(config.sceneryLength / config.sceneryPostSpacing));
-            for (int i = 0; i < count; i++)
+            var layers = new List<ScrollLayer>();
+            if (theme != null)
             {
-                float z = -config.sceneryLength * 0.5f + i * config.sceneryPostSpacing;
-                GameObject piece = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                piece.transform.SetParent(sceneryRoot, false);
-
-                if (i % 5 == 2)
-                {
-                    piece.name = $"Scenery_Building_{i}";
-                    float tall = 2.2f + (i % 3) * 0.7f;
-                    piece.transform.localPosition = new Vector3(1.6f, tall * 0.5f, z);
-                    piece.transform.localScale = new Vector3(2.6f, tall, 2f);
-                }
-                else
-                {
-                    piece.name = $"Scenery_Post_{i}";
-                    float tall = 1.1f + (i % 4) * 0.25f;
-                    piece.transform.localPosition = new Vector3(0f, tall * 0.5f, z);
-                    piece.transform.localScale = new Vector3(0.22f, tall, 0.22f);
-                }
-
-                piece.GetComponent<MeshRenderer>().sharedMaterial =
-                    GreyboxMaterials.Shared(config.wallColor * 0.85f);
-                segments.Add(piece.transform);
+                layers.Add(BuildSceneryLayer(root, theme, sceneryX, 0, config.sceneryLength, 1f));
+                layers.Add(BuildSceneryLayer(root, theme, sceneryX + 9f, 1, config.sceneryLength, 0.45f));
+                layers.Add(BuildSceneryLayer(root, theme, sceneryX + 26f, 2, config.sceneryLength, 0.12f));
             }
 
             train.gameObject.AddComponent<TrainRig>()
-                .Configure(door.transform, config.trainDoorWidth, segments, config.sceneryLength);
+                .Configure(door.transform, config.trainDoorWidth, layers);
+        }
+
+        /// <summary>
+        /// One band of the journey. Depth picks the cast: the near band gets poles, fences, bushes and
+        /// boulders flicking past; the middle a forest and soft hills; the far one mountains. Everything
+        /// is seeded by its slot index, so every machine grows the same landscape - and the pieces are
+        /// the very transforms the rig wraps back ahead of the ride, so a finite strip reads as a long
+        /// journey.
+        /// </summary>
+        private static ScrollLayer BuildSceneryLayer(
+            Transform root, VisualTheme theme, float x, int depth, float length, float speedFactor)
+        {
+            var layerRoot = new GameObject($"Scenery_{depth}").transform;
+            layerRoot.SetParent(root, false);
+            layerRoot.localPosition = new Vector3(x, 0f, 0f);
+
+            var segments = new List<Transform>();
+            float spacing = depth == 0 ? 6f : depth == 1 ? 9f : 24f;
+            int count = Mathf.Max(1, Mathf.FloorToInt(length / spacing));
+
+            for (int i = 0; i < count; i++)
+            {
+                float z = -length * 0.5f + (i + 0.5f) * spacing;
+                int seed = depth * 1000 + i;
+                float drift = (EnvironmentKit.Hash01(seed, 90) - 0.5f) * spacing * 0.5f;
+                var at = new Vector3((EnvironmentKit.Hash01(seed, 91) - 0.5f) * 3f, 0f, z + drift);
+
+                Transform piece;
+                switch (depth)
+                {
+                    case 0:
+                        float roll = EnvironmentKit.Hash01(seed, 92);
+                        if (i % 3 == 0)
+                        {
+                            piece = EnvironmentKit.Pole(layerRoot, theme, at, seed);
+                        }
+                        else if (roll < 0.4f)
+                        {
+                            piece = EnvironmentKit.Bush(layerRoot, theme, at, seed);
+                        }
+                        else if (roll < 0.7f)
+                        {
+                            piece = EnvironmentKit.Boulder(layerRoot, theme, at, seed);
+                        }
+                        else
+                        {
+                            piece = EnvironmentKit.Fence(layerRoot, theme, at, spacing * 0.8f, seed);
+                        }
+
+                        break;
+
+                    case 1:
+                        piece = EnvironmentKit.Hash01(seed, 93) < 0.6f
+                            ? EnvironmentKit.Fir(layerRoot, theme, at, seed)
+                            : EnvironmentKit.Tree(layerRoot, theme, at, seed);
+
+                        if (i % 4 == 1)
+                        {
+                            EnvironmentKit.Hill(layerRoot, theme,
+                                at + new Vector3(6f, -0.5f, 0f), seed + 500).SetParent(piece, true);
+                        }
+
+                        break;
+
+                    default:
+                        piece = EnvironmentKit.Mountain(layerRoot, theme, at + new Vector3(6f, 0f, 0f), seed);
+                        break;
+                }
+
+                segments.Add(piece);
+            }
+
+            return new ScrollLayer(segments, length, speedFactor);
         }
 
         /// <summary>Where the car stands: flush against the outer face of the hall's east wall.</summary>
@@ -216,25 +671,6 @@ namespace BoxCo.Gameplay
             return step * sign * config.crewSpacing;
         }
 
-        /// <summary>Where each isolator door sits along the hall's south wall, spread around the middle.</summary>
-        private static List<float> IsolatorCentres(DepotGreyboxConfig config, int count)
-        {
-            var centres = new List<float>(count);
-            if (count <= 0)
-            {
-                return centres;
-            }
-
-            float step = config.isolatorRoomSize.x + config.isolatorRoomGap;
-            float first = -(count - 1) * step * 0.5f;
-            for (int i = 0; i < count; i++)
-            {
-                centres.Add(first + i * step);
-            }
-
-            return centres;
-        }
-
         private static void BuildTruckBay(
             Transform root, DepotGreyboxConfig config, BalanceConfig balance, float hallHalfX)
         {
@@ -253,6 +689,9 @@ namespace BoxCo.Gameplay
 
             BuildDock(root, config, balance, centreX - halfX, size.y);
             BuildDispatchButton(root, config, new Vector3(centreX + 2.5f, 0f, halfZ));
+            // West of the pallet spots and clear of the lorry's run to the dock: the bay is crowded,
+            // and a chute standing inside a pallet would be a chute nobody can reach.
+            BuildUtiliser(root, config, new Vector3(centreX - 2.5f, 0f, -halfZ + 1.5f));
         }
 
         /// <summary>
@@ -323,6 +762,155 @@ namespace BoxCo.Gameplay
                 .Configure(door.transform, dock, street, openingHeight);
         }
 
+        /// <summary>
+        /// The fridge: the only place cold cargo survives the night.
+        ///
+        /// Built like a rack because it is one - the same shelves and the same grid - with two flags on
+        /// its surfaces. That is the whole of the cold chain: a shelf that keeps, and a stripe on a lid
+        /// that says which boxes need one.
+        /// </summary>
+        private static void BuildFridge(
+            Transform root, DepotGreyboxConfig config, BalanceConfig balance, float hallHalfZ)
+        {
+            float cell = balance.cellSize;
+            int shelves = Mathf.Max(1, config.fridgeShelfCount);
+            int cellsWide = Mathf.Max(1, config.fridgeCells.x);
+            int cellsDeep = Mathf.Max(1, config.fridgeCells.y);
+            int headroom = Mathf.Max(1, config.shelfHeadroomCells);
+
+            float width = cellsWide * cell;
+            float depth = cellsDeep * cell;
+            float spacing = headroom * cell + config.rackShelfThickness;
+            float topShelfY = config.rackFirstShelfHeight + (shelves - 1) * spacing;
+            float bodyHeight = topShelfY + spacing;
+
+            var body = new GameObject("Fridge").transform;
+            body.SetParent(root, false);
+            body.localPosition = new Vector3(config.fridgeOffsetX, 0f, hallHalfZ - depth * 0.5f - 0.4f);
+
+            // A back and two sides, so it reads as a cabinet rather than as a blue rack.
+            CreateBox(body, "Back",
+                new Vector3(0f, bodyHeight * 0.5f, depth * 0.5f),
+                new Vector3(width + 0.12f, bodyHeight, 0.1f), config.fridgeColor);
+
+            CreateBox(body, "Side_Left",
+                new Vector3(-(width + 0.1f) * 0.5f, bodyHeight * 0.5f, 0f),
+                new Vector3(0.1f, bodyHeight, depth + 0.1f), config.fridgeColor);
+
+            CreateBox(body, "Side_Right",
+                new Vector3((width + 0.1f) * 0.5f, bodyHeight * 0.5f, 0f),
+                new Vector3(0.1f, bodyHeight, depth + 0.1f), config.fridgeColor);
+
+            CreateBox(body, "Top",
+                new Vector3(0f, bodyHeight + 0.05f, 0f),
+                new Vector3(width + 0.12f, 0.1f, depth + 0.1f), config.fridgeColor * 1.15f);
+
+            for (int shelf = 0; shelf < shelves; shelf++)
+            {
+                float shelfY = config.rackFirstShelfHeight + shelf * spacing;
+
+                var anchor = new GameObject($"Shelf_{shelf}").transform;
+                anchor.SetParent(body, false);
+                anchor.localPosition = new Vector3(
+                    -width * 0.5f, shelfY + config.rackShelfThickness * 0.5f, -depth * 0.5f);
+                anchor.localRotation = Quaternion.identity;
+
+                CreateBox(anchor, "Board",
+                    new Vector3(width * 0.5f, -config.rackShelfThickness * 0.5f, depth * 0.5f),
+                    new Vector3(width, config.rackShelfThickness, depth), config.fridgeColor * 0.85f);
+
+                var surface = anchor.gameObject.AddComponent<StorageSurface>();
+                surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, "холодильник");
+                surface.AssignShelfId(SurfaceIds.Fridge + shelf);
+                surface.IntactOnly = true;
+                surface.KeepsCold = true;
+            }
+        }
+
+        /// <summary>
+        /// The packing bench, and the day's kits laid out on the shelf under it.
+        ///
+        /// The kits are objects rather than a counter in the corner of the screen, because "two repairs
+        /// left" ought to be something the crew can see from across the hall and argue about.
+        /// </summary>
+        private static void BuildPackingBench(
+            Transform root, DepotGreyboxConfig config, BalanceConfig balance, float hallHalfZ)
+        {
+            float cell = balance.cellSize;
+            int cellsWide = Mathf.Max(1, config.benchCells.x);
+            int cellsDeep = Mathf.Max(1, config.benchCells.y);
+            float width = cellsWide * cell;
+            float depth = cellsDeep * cell;
+
+            var bench = new GameObject("PackingBench").transform;
+            bench.SetParent(root, false);
+            bench.localPosition = new Vector3(config.benchOffsetX, 0f, -hallHalfZ + depth * 0.5f + 0.6f);
+
+            CreateBox(bench, "Top",
+                new Vector3(0f, config.benchHeight - 0.04f, 0f),
+                new Vector3(width + 0.12f, 0.08f, depth + 0.12f), config.benchColor);
+
+            CreateBox(bench, "Leg_Left",
+                new Vector3(-width * 0.45f, config.benchHeight * 0.5f, 0f),
+                new Vector3(0.1f, config.benchHeight, depth * 0.9f), config.benchColor * 0.8f);
+
+            CreateBox(bench, "Leg_Right",
+                new Vector3(width * 0.45f, config.benchHeight * 0.5f, 0f),
+                new Vector3(0.1f, config.benchHeight, depth * 0.9f), config.benchColor * 0.8f);
+
+            var anchor = new GameObject("Surface").transform;
+            anchor.SetParent(bench, false);
+            anchor.localPosition = new Vector3(-width * 0.5f, config.benchHeight, -depth * 0.5f);
+            anchor.localRotation = Quaternion.identity;
+
+            var surface = anchor.gameObject.AddComponent<StorageSurface>();
+            surface.Configure(new Vector2Int(cellsWide, cellsDeep),
+                Mathf.Max(1, config.benchHeadroomCells), cell, "стол упаковки");
+            surface.AssignShelfId(SurfaceIds.PackingBench);
+
+            // A low shelf across the front, so the kits sit on something and a shrinking pile reads as
+            // a shrinking pile rather than as boxes hanging in the air.
+            CreateBox(bench, "KitShelf",
+                new Vector3(0f, 0.28f, -depth * 0.5f - 0.16f),
+                new Vector3(width + 0.12f, 0.06f, 0.3f), config.benchColor * 0.9f);
+
+            var kits = new List<Transform>();
+            int capacity = Mathf.Max(1, balance.restorationKitsPerDay);
+            for (int i = 0; i < capacity; i++)
+            {
+                float x = -width * 0.5f + (i + 0.5f) * (width / capacity);
+                GameObject kit = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                kit.name = $"Kit_{i}";
+                Object.Destroy(kit.GetComponent<Collider>());
+                kit.transform.SetParent(bench, false);
+                kit.transform.localPosition = new Vector3(x, 0.35f, -depth * 0.5f - 0.16f);
+                kit.transform.localScale = new Vector3(0.2f, 0.14f, 0.22f);
+                kit.GetComponent<MeshRenderer>().sharedMaterial = GreyboxMaterials.Shared(config.kitColor);
+                kits.Add(kit.transform);
+            }
+
+            // Added last: it reads the surface beneath it when it wakes, and the kits it is handed.
+            bench.gameObject.AddComponent<PackingBench>().Configure(surface, kits);
+        }
+
+        /// <summary>The chute in the bay, where hopeless cargo goes to stop taking up floor.</summary>
+        private static void BuildUtiliser(Transform root, DepotGreyboxConfig config, Vector3 at)
+        {
+            Vector3 size = config.utiliserSize;
+
+            GameObject bin = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            bin.name = "Utiliser";
+            bin.transform.SetParent(root, false);
+            bin.transform.localPosition = at + Vector3.up * (size.y * 0.5f);
+            bin.transform.localScale = size;
+            bin.GetComponent<MeshRenderer>().sharedMaterial = GreyboxMaterials.Shared(config.utiliserColor);
+            bin.AddComponent<Utiliser>();
+
+            CreateBox(root, "Utiliser_Rim",
+                at + Vector3.up * (size.y + 0.04f),
+                new Vector3(size.x * 1.05f, 0.08f, size.z * 1.05f), config.utiliserColor * 1.5f);
+        }
+
         private static void BuildDispatchButton(Transform root, DepotGreyboxConfig config, Vector3 wallPoint)
         {
             Vector3 size = config.dispatchButtonSize;
@@ -360,6 +948,26 @@ namespace BoxCo.Gameplay
             // The far wall is the street side: service windows are holes in it, not doorways, so a customer
             // never walks in. The counter below and the lintel above are what make it a window.
             BuildServiceWindows(root, config, balance, centreZ + halfZ, size.x);
+            BuildOpenButton(root, config, centreZ + halfZ);
+        }
+
+        /// <summary>
+        /// The green button beside the window: ends the night and puts the svodka up. It lives where the
+        /// clients are served because opening up is what it means - the same wall a ПВЗ hangs its sign on.
+        /// </summary>
+        private static void BuildOpenButton(Transform root, DepotGreyboxConfig config, float streetWallZ)
+        {
+            Vector3 size = config.openButtonSize;
+            float x = -config.customerRoomSize.x * 0.5f + 1.2f;
+
+            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = "OpenButton";
+            box.transform.SetParent(root, false);
+            box.transform.localPosition = new Vector3(
+                x, config.openButtonHeight, streetWallZ - (config.wallThickness + size.z) * 0.5f);
+            box.transform.localScale = size;
+            box.GetComponent<MeshRenderer>().sharedMaterial = GreyboxMaterials.Shared(config.openButtonColor);
+            box.AddComponent<OpenButton>();
         }
 
         private static void BuildServiceWindows(
@@ -449,135 +1057,31 @@ namespace BoxCo.Gameplay
             return new Vector3(x, 0f, z);
         }
 
-        private static void BuildIsolators(
-            Transform root,
-            DepotGreyboxConfig config,
-            BalanceConfig balance,
-            IReadOnlyList<DefectDefinition> defects,
-            List<float> centres,
-            float hallHalfZ)
-        {
-            if (defects == null)
-            {
-                return;
-            }
-
-            Vector2 size = config.isolatorRoomSize;
-            float centreZ = -(hallHalfZ + size.y * 0.5f);
-            float halfX = size.x * 0.5f;
-            float halfZ = size.y * 0.5f;
-
-            for (int i = 0; i < centres.Count && i < defects.Count; i++)
-            {
-                DefectDefinition defect = defects[i];
-                string label = defect != null ? defect.Id : $"unknown_{i}";
-                float centreX = centres[i];
-
-                BuildFloor(root, $"Floor_Isolator_{label}", new Vector3(centreX, 0f, centreZ), size,
-                    config.isolatorFloorColor, config);
-
-                BuildWallAlongX(root, $"Wall_Isolator_{label}_Far", centreZ - halfZ, size.x,
-                    new List<Vector2>(), config, centreX);
-                BuildWallAlongZ(root, $"Wall_Isolator_{label}_West", centreX - halfX, size.y,
-                    new List<Vector2>(), config, 0f, centreZ);
-                BuildWallAlongZ(root, $"Wall_Isolator_{label}_East", centreX + halfX, size.y,
-                    new List<Vector2>(), config, 0f, centreZ);
-
-                BuildIsolatorPen(root, config, balance, i, defect, new Vector3(centreX, 0f, centreZ));
-            }
-        }
-
         /// <summary>
-        /// The pen one kind of broken cargo has to end up standing on, and the sign that says which kind.
-        ///
-        /// The sign matters as much as the pen. A player can hear that something is ticking long before they
-        /// know which door to carry it through, and a room that does not say what it is for turns a hearing
-        /// test into a memory test.
+        /// One rack per zone, in two facing rows. Rack ids stay tied to the zone index rather than the
+        /// position in a row, so rearranging the rows can never renumber a shelf.
         /// </summary>
-        private static void BuildIsolatorPen(
-            Transform root, DepotGreyboxConfig config, BalanceConfig balance,
-            int defectIndex, DefectDefinition defect, Vector3 centre)
+        private static void BuildRacks(Transform root, DepotGreyboxConfig config, BalanceConfig balance)
         {
-            float cell = balance.cellSize;
-            int cellsWide = Mathf.Max(1, config.isolatorPenCells.x);
-            int cellsDeep = Mathf.Max(1, config.isolatorPenCells.y);
-            float width = cellsWide * cell;
-            float depth = cellsDeep * cell;
-
-            var anchor = new GameObject($"Pen_{defectIndex}").transform;
-            anchor.SetParent(root, false);
-            anchor.localPosition = new Vector3(
-                centre.x - width * 0.5f, config.isolatorPenHeight, centre.z - depth * 0.5f);
-            anchor.localRotation = Quaternion.identity;
-
-            CreateBox(anchor, "Board",
-                new Vector3(width * 0.5f, -config.isolatorPenHeight * 0.5f, depth * 0.5f),
-                new Vector3(width, config.isolatorPenHeight, depth), config.isolatorPenColor);
-
-            // On the far wall, facing whoever comes through the door.
-            CreateBox(root, $"Sign_Isolator_{defectIndex}",
-                new Vector3(centre.x, config.wallHeight * 0.6f, centre.z - config.isolatorRoomSize.y * 0.5f + 0.25f),
-                new Vector3(config.isolatorRoomSize.x * 0.6f, config.rackSignHeight * 3f, 0.12f),
-                defect != null ? config.isolatorFloorColor * 1.6f : config.wallColor);
-
-            var surface = anchor.gameObject.AddComponent<StorageSurface>();
-            surface.Configure(new Vector2Int(cellsWide, cellsDeep), Mathf.Max(1, config.isolatorPenHeadroomCells),
-                cell, defect != null ? $"поддон: {defect.DisplayName}" : "поддон");
-            surface.AssignShelfId(SurfaceIds.Isolator + defectIndex);
-
-            anchor.gameObject.AddComponent<Isolator>().Configure(defectIndex);
-        }
-
-        private static void BuildRacks(
-            Transform root,
-            DepotGreyboxConfig config,
-            BalanceConfig balance,
-            IReadOnlyList<DestinationDefinition> destinations)
-        {
-            if (destinations == null)
+            int zones = config.rackZones != null ? config.rackZones.Length : 0;
+            if (zones == 0)
             {
+                Debug.LogWarning("[BOXCO] No zones authored, so the hall has no racks.");
                 return;
             }
 
-            int inbound = 0;
-            int outbound = 0;
-            foreach (DestinationDefinition destination in destinations)
+            int southCount = (zones + 1) / 2;
+            int northCount = zones / 2;
+
+            for (int zone = 0; zone < zones; zone++)
             {
-                if (destination == null)
-                {
-                    continue;
-                }
-
-                if (destination.IsLocal)
-                {
-                    inbound++;
-                }
-                else
-                {
-                    outbound++;
-                }
-            }
-
-            // Two rows facing each other: parcels waiting for a customer on one side, parcels waiting for a
-            // truck on the other. Rack ids stay tied to the destination's position in the registry rather
-            // than to its position in a row, so moving the rows around cannot renumber a shelf.
-            int placedInbound = 0;
-            int placedOutbound = 0;
-            for (int i = 0; i < destinations.Count; i++)
-            {
-                DestinationDefinition destination = destinations[i];
-                if (destination == null)
-                {
-                    continue;
-                }
-
-                bool local = destination.IsLocal;
-                int count = local ? inbound : outbound;
-                int position = local ? placedInbound++ : placedOutbound++;
+                bool south = zone % 2 == 0;
+                int count = south ? southCount : northCount;
+                int position = zone / 2;
 
                 float x = -(count - 1) * config.rackSpacing * 0.5f + position * config.rackSpacing;
-                float z = local ? config.inboundRackRowZ : config.outboundRackRowZ;
-                RackBuilder.Build(config, balance, destination, i, new Vector3(x, 0f, z), root);
+                float z = south ? config.rackRowSouthZ : config.rackRowNorthZ;
+                RackBuilder.Build(config, balance, zone, new Vector3(x, 0f, z), root);
             }
         }
 
@@ -591,7 +1095,7 @@ namespace BoxCo.Gameplay
 
         /// <summary>
         /// A wall running along X at a fixed Z, cut by any number of gaps. Gaps are given as intervals in the
-        /// wall's own coordinates, which is what lets one hall wall carry four isolator doorways without the
+        /// wall's own coordinates, which is what lets one wall carry several openings without the
         /// caller doing arithmetic.
         /// </summary>
         private static void BuildWallAlongX(

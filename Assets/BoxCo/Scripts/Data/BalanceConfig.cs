@@ -1,10 +1,14 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace BoxCo.Data
 {
     /// <summary>
     /// Every tunable number in one asset. No balance value may be hardcoded anywhere else - the whole
-    /// point is that tuning a shift never requires touching or recompiling code.
+    /// point is that tuning a day never requires touching or recompiling code.
+    ///
+    /// GDD v2 has no numbers yet (§07 is explicit about it), so everything here is a placeholder tagged
+    /// as ambiguity B2 in the tech plan. Two of its laws do bind this file: nothing in it may be a
+    /// deadline, and nothing random it drives may lead to a penalty.
     ///
     /// Config assets use plain public fields on purpose: they are a designer-facing blob of numbers, not
     /// a contract, and twenty read-only properties would only get in the way.
@@ -12,27 +16,105 @@ namespace BoxCo.Data
     [CreateAssetMenu(menuName = "BOXCO/Balance Config", fileName = "BalanceConfig")]
     public sealed class BalanceConfig : ScriptableObject
     {
-        [Header("Shift")]
-        [Tooltip("Hard end of the day. The truck leaves on its own when this runs out, so a crew that never " +
-                 "presses the dispatch button still gets a report.")]
-        public float shiftLengthSeconds = 720f;
+        [Header("Day pacing (no deadlines - these pace presentation, they never punish)")]
+        [Tooltip("The look-around beat between closing the svodka and the first client setting out. " +
+                 "Pacing, not pressure: nothing is lost when it ends (placeholder B1).")]
+        public float morningSeconds = 10f;
 
-        [Header("The truck")]
-        [Tooltip("How many destinations one truck visits. Rolled fresh every day from the remote " +
-                 "destinations, so a parcel may have to wait for a shift whose route includes its town.")]
-        public int truckRoutesMin = 1;
+        [Tooltip("How many people stand at one window at once, the one being served included.")]
+        public int customerQueueMax = 3;
 
-        public int truckRoutesMax = 2;
+        [Tooltip("How fast a client walks up. Presentation only - the queue slot replicates, the walk " +
+                 "to it is worked out on each machine.")]
+        public float customerWalkSpeed = 1.6f;
 
-        [Tooltip("How long the truck takes to drive in and to pull away. Pure theatre - nothing is scored " +
-                 "during either - but it is also the only moment the crew can see the day begin.")]
+        [Header("Volume (crew-scaled: two players land between the solo and four-player numbers)")]
+        [Tooltip("Parcels in day one's pallet with a single player.")]
+        public int parcelsDayOneSolo = 10;
+
+        public int parcelsDayOneFourPlayers = 26;
+
+        [Tooltip("Extra parcels per day after the first. Volume must outgrow capacity - that is the " +
+                 "game's whole pressure (GDD v2 §01).")]
+        public int parcelsPerDayGrowth = 2;
+
+        public int parcelsPerDayMax = 60;
+
+        [Tooltip("Clients per day who bring returns rather than collect.")]
+        public int bringersDayOne = 2;
+
+        [Tooltip("One more bringer every this many days.")]
+        public int bringersGrowthDays = 3;
+
+        [Tooltip("Most boxes one bringer turns up with. They put down what fits on the counter and " +
+                 "hold the rest, so a big armful is a queue that stops until the counter is cleared.")]
+        public int bringerParcelsMax = 3;
+
+        [Header("Parcel generation")]
+        [Tooltip("Relative chance of each size class in a pallet: Small, Medium, Large.")]
+        public float[] sizeWeights = { 4f, 4f, 2f };
+
+        [Tooltip("Chance a generated parcel is fragile. No consequence until M6 - the flag exists and " +
+                 "shows on the card so the language is learnable before the rule arrives.")]
+        [Range(0f, 1f)]
+        public float fragileChance = 0.15f;
+
+        [Tooltip("Chance a generated parcel needs cold. There is a fridge now, and the stripe on the " +
+                 "lid says which boxes belong in it, so this is a rule the player can always keep.")]
+        [Range(0f, 1f)]
+        public float coldChance = 0.18f;
+
+        [Header("Damage")]
+        [Tooltip("Packing kits laid out on the bench each morning. Finite on purpose: three kits is " +
+                 "three repairs, and choosing which box gets one is the whole point of the shortage.")]
+        public int restorationKitsPerDay = 3;
+
+        [Tooltip("Charged the moment a parcel is spoiled by us. This is a buyout, not a fine: the " +
+                 "aggregator will not take back what we broke, so we pay for it and it becomes ours.")]
+        public int penaltySpoiled = 40;
+
+        [Tooltip("Paid for putting a spoiled parcel down the utiliser. A pittance - it is a way to get " +
+                 "the floor back, never a way to earn.")]
+        public int utiliserPay = 3;
+
+        [Tooltip("Reputation lost when a spoiled parcel is handed to a client anyway. Allowed on " +
+                 "purpose: fix it, refuse them, or give them the dented one and wear it (GDD v2 §05).")]
+        public int reputationSpoiledHandover = 2;
+
+        [Tooltip("Radius of the puddle a cold parcel leaves when it goes off overnight, in metres.")]
+        public float puddleRadius = 1.1f;
+
+        [Tooltip("How long the mop has to be held on a puddle to clear it. An action's length, never " +
+                 "a deadline - nothing is lost while it is being cleaned.")]
+        public float puddleCleanSeconds = 1.6f;
+
+        [Header("Money (we are a ПВЗ: commission per handed-over parcel; the only minus is a buyout)")]
+        [Tooltip("Commission per parcel a client collected, indexed by ParcelSize.")]
+        public int[] commissionBySize = { 6, 9, 14 };
+
+        [Tooltip("Paid per outbound parcel the evening vehicle carries away.")]
+        public int shippedPayPerParcel = 4;
+
+        [Header("Progress and reputation")]
+        [Tooltip("Progress per handled parcel - collected or shipped. Progress only ever goes up.")]
+        public int progressPerParcel = 1;
+
+        [Tooltip("Reputation lost when a player refuses a client (the E key).")]
+        public int reputationRefuseStep = 1;
+
+        [Tooltip("Reputation gained for a day with zero refusals.")]
+        public int reputationCleanDayBonus = 1;
+
+        [Header("The vehicle")]
+        [Tooltip("How long the vehicle takes to drive in and to pull away. Pure theatre - nothing is " +
+                 "scored during either - but it is also the only moment the crew sees the evening begin.")]
         public float truckArrivalSeconds = 4f;
 
         public float truckDepartureSeconds = 3.5f;
 
         [Header("The mail car")]
-        [Tooltip("How long the car spends slowing down once the shift is started. The journey outside the " +
-                 "windows eases to a stop over exactly this long, and the door opens at the end.")]
+        [Tooltip("How long the car spends slowing down once the shift is started. The journey outside " +
+                 "the windows eases to a stop over exactly this long, and the door opens at the end.")]
         public float trainArrivalSeconds = 5f;
 
         [Tooltip("How fast the world slides past the windows while the crew is still choosing.")]
@@ -41,75 +123,22 @@ namespace BoxCo.Data
         [Tooltip("How hard the empty car accelerates away once the last player steps off.")]
         public float trainDepartAcceleration = 3.5f;
 
-        [Header("Volume")]
-        [Tooltip("Parcels in the truck with a single player. Four players get the four player number. " +
-                 "Whatever does not fit on the bed is not loaded, so this is a target rather than a promise.")]
-        public int parcelsPerShiftSolo = 14;
+        [Header("The pallet")]
+        [Tooltip("Edge of the square pallet base, in cells. Layers pack whole boxes of one size class " +
+                 "each, so this decides how many of each size fit per layer.")]
+        public int palletCells = 6;
 
-        public int parcelsPerShiftFourPlayers = 45;
-        [Tooltip("How many parcels in one truckload are broken. Rolled onto ordinary types at spawn: a " +
-                 "defect is a property of the box in front of you, never of a kind of box.")]
-        public int defectsPerShiftMin = 1;
-
-        public int defectsPerShiftMax = 2;
-
-        [Tooltip("Chance that a parcel handed in over the counter is broken. The second door for defects, " +
-                 "and the nastier one - nobody vouched for what a stranger put on the counter.")]
-        [Range(0f, 1f)]
-        public float postedDefectChance = 0.08f;
-
-        [Tooltip("Test aid: the first truck of a session carries one of every defect there is, ignoring the " +
-                 "counts above. Turn it off to play the shift as it is meant to be balanced.")]
-        public bool firstShiftHasEveryDefect = true;
-
-        [Header("Payout")]
-        [Tooltip("Base payout per parcel, indexed by ParcelSize. Paid when a customer collects it, and " +
-                 "again in the other direction when the truck carries one away to the right town.")]
-        public int[] payoutBySize = { 8, 12, 16, 20 };
-
-        [Tooltip("Payout for a perishable parcel that reached its customer in time.")]
-        public int payoutColdRoute = 30;
-
-        [Header("Penalties")]
-        [Tooltip("Charged once, when a truck leaves carrying a parcel for a town it is not visiting. The " +
-                 "parcel itself is not lost - a later truck brings it back to be shipped properly.")]
-        public int penaltyWrongDestination = 25;
-
-        public int penaltyBrokenFragile = 60;
-        public int penaltyMissedDefect = 150;
-        public int penaltyCustomerLeft = 15;
-
-        [Tooltip("Sending a customer away because their parcel cannot be found. Cheaper than making them " +
-                 "wait out their patience - being told is better than being ignored - but never free, or " +
-                 "clearing the queue would beat serving it.")]
-        public int penaltyTurnedAway = 10;
-
-        [Header("Customers")]
-        // Not specified in the GDD. Placeholder until the designer sets an actual patience curve.
-        public float customerPatienceSeconds = 90f;
-
-        [Tooltip("Gap between arrivals. The queue is what makes the window a bottleneck, so this and the " +
-                 "queue length together decide whether sorting or serving is the harder job.")]
-        public float customerIntervalSeconds = 14f;
-
-        [Tooltip("How many customers can be at one window at once, the one being served included.")]
-        public int customerQueueMax = 4;
-
-        [Tooltip("How fast a customer walks up to the window. Presentation only - where they belong in the " +
-                 "queue replicates, the walk to it is worked out on each machine.")]
-        public float customerWalkSpeed = 1.6f;
-
-        [Tooltip("Most parcels one person turns up to post. They put down what fits on the counter and hold " +
-                 "the rest, so a big armful is a queue that stops moving until the counter is cleared.")]
-        public int customerPostParcelsMax = 3;
+        [Tooltip("Pallet spots in the bay. A day whose pallet was never unpacked leaves it standing; " +
+                 "past this many, the oldest spot is reused (placeholder B9 - the mess is the point).")]
+        public int palletMaxCount = 3;
 
         [Header("Performance")]
-        [Tooltip("Hard cap on parcels alive in the world at once. Excess stays inside truck manifests.")]
+        [Tooltip("Hard cap on parcels alive in the world at once.")]
         public int maxActiveParcels = 150;
 
         [Header("Stack stability")]
-        [Tooltip("Tallest free standing stack, in cells. A parcel on the floor has no shelf above it, so " +
-                 "this is what stops players from building towers they could never reach the top of.")]
+        [Tooltip("Tallest free standing stack, in cells. A parcel on the floor has no shelf above it, " +
+                 "so this is what stops towers nobody could reach the top of.")]
         public int floorStackMaxCells = 6;
 
         [Tooltip("Tilt of the bottom parcel, in degrees, past which a free standing stack topples.")]
@@ -122,51 +151,37 @@ namespace BoxCo.Data
         public float stackBumpSpeed = 2.5f;
 
         [Header("Storage grid")]
-        [Tooltip("Edge of one storage cell in metres. Every parcel is a whole number of cells on every axis, " +
-                 "so this number scales the entire cargo scale of the game at once.")]
-        public float cellSize = 0.3f;
+        [Tooltip("Edge of one storage cell in metres. Boxes are cubes of 1, 2 and 3 cells (placeholder " +
+                 "B3: the GDD's 25/40/60 cm rounds to whole cells so the grid stays honest).")]
+        public float cellSize = 0.25f;
 
-        [Header("Parcel footprints (whole cells: x wide, y tall, z deep), indexed by ParcelSize")]
-        public Vector3Int[] parcelFootprints =
-        {
-            new Vector3Int(1, 1, 1),
-            new Vector3Int(2, 1, 2),
-            new Vector3Int(2, 2, 2),
-            new Vector3Int(3, 2, 3)
-        };
+        /// <summary>Cube edge in cells for a size class. The enum value is the edge minus one.</summary>
+        public int GetParcelEdgeCells(ParcelSize size) => (int)size + 1;
 
-        /// <summary>Cell footprint for a size class, with a safe fallback if the table is short.</summary>
+        /// <summary>Cell footprint for a size class: an n-cube.</summary>
         public Vector3Int GetParcelFootprint(ParcelSize size)
         {
-            int index = (int)size;
-            if (parcelFootprints == null || index < 0 || index >= parcelFootprints.Length)
-            {
-                Debug.LogError($"[BOXCO] No footprint authored for parcel size {size}.", this);
-                return Vector3Int.one;
-            }
-
-            Vector3Int footprint = parcelFootprints[index];
-            return new Vector3Int(Mathf.Max(1, footprint.x), Mathf.Max(1, footprint.y), Mathf.Max(1, footprint.z));
+            int edge = GetParcelEdgeCells(size);
+            return new Vector3Int(edge, edge, edge);
         }
 
         /// <summary>Box dimensions in metres. Always derived, never authored, so nothing can disagree.</summary>
         public Vector3 GetParcelDimensions(ParcelSize size)
         {
-            Vector3Int footprint = GetParcelFootprint(size);
-            return new Vector3(footprint.x, footprint.y, footprint.z) * cellSize;
+            return (Vector3)GetParcelFootprint(size) * cellSize;
         }
 
-        /// <summary>Base payout for a size class, ignoring route bonuses and penalties.</summary>
-        public int GetPayout(ParcelSize size)
+        /// <summary>Commission for a size class, with a safe fallback if the table is short.</summary>
+        public int GetCommission(ParcelSize size)
         {
             int index = (int)size;
-            if (payoutBySize == null || index < 0 || index >= payoutBySize.Length)
+            if (commissionBySize == null || index < 0 || index >= commissionBySize.Length)
             {
-                Debug.LogError($"[BOXCO] No payout authored for parcel size {size}.", this);
+                Debug.LogError($"[BOXCO] No commission authored for parcel size {size}.", this);
                 return 0;
             }
 
-            return payoutBySize[index];
+            return commissionBySize[index];
         }
     }
 }

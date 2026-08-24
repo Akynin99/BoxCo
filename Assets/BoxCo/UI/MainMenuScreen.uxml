@@ -6,6 +6,7 @@
             <ui:Button name="multiplayer" text="Мультиплеер" class="menu-button" />
             <ui:Button name="settings" text="Настройки" class="menu-button" />
             <ui:Button name="customise" text="Внешний вид — позже" class="menu-button" />
+            <ui:Button name="showcase" text="Галерея моделей" class="menu-button" />
             <ui:Button name="quit" text="Выйти" class="menu-button menu-button--danger" />
         </ui:VisualElement>
     </ui:VisualElement>

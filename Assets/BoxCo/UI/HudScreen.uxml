@@ -1,4 +1,4 @@
-﻿<ui:UXML xmlns:ui="UnityEngine.UIElements">
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:VisualElement name="hud-root" class="hud-root">
         <ui:VisualElement name="crosshair" class="crosshair" />
         <ui:Label name="shift-banner" class="shift-banner" />
@@ -15,11 +15,10 @@
                 </ui:VisualElement>
                 <ui:VisualElement class="address-text">
                     <ui:Label name="parcel-title" class="address-title" />
-                    <ui:Label name="parcel-destination" class="address-line" />
+                    <ui:Label name="parcel-shape" class="address-line" />
                     <ui:Label name="parcel-status" class="address-line" />
                 </ui:VisualElement>
             </ui:VisualElement>
-            <ui:Label name="defect-line" class="defect-line" />
         </ui:VisualElement>
         <ui:VisualElement name="report-panel" class="report-panel">
             <ui:VisualElement class="menu-panel menu-panel--wide">
@@ -27,7 +26,8 @@
                 <ui:VisualElement name="report-lines" />
                 <ui:Label name="report-blame-title" class="settings-heading" />
                 <ui:VisualElement name="report-blame" />
-                <ui:Label class="menu-note" text="Отправленное не в тот город вернётся следующим грузовиком." />
+                <ui:Button name="report-continue" class="menu-button" text="Открыть новый день" />
+                <ui:Label class="menu-note" text="Сводка называет имена; последствия будут на полу утром." />
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>

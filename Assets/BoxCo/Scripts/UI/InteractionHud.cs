@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using BoxCo.Core;
 using BoxCo.Data;
 using BoxCo.Gameplay;
 using BoxCo.Net;
@@ -8,8 +9,8 @@ using UnityEngine.UIElements;
 namespace BoxCo.UI
 {
     /// <summary>
-    /// Everything the game says while it is being played: the crosshair, the prompt, the shift banner, the
-    /// card describing whatever is under the crosshair, the corner meters and the end of day report.
+    /// Everything the game says while it is being played: the crosshair, the prompt, the day banner, the
+    /// card describing whatever is under the crosshair, the corner meters and the svodka.
     ///
     /// The layout is UXML and the colours are USS; this file only decides what the text says. That split is
     /// the point of moving off IMGUI - the interface can be restyled without a programmer, it scales with the
@@ -45,24 +46,24 @@ namespace BoxCo.UI
         private VisualElement _sectorChip;
         private Label _sectorLetter;
         private Label _parcelTitle;
-        private Label _parcelDestination;
+        private Label _parcelShape;
         private Label _parcelStatus;
-        private Label _defectLine;
         private VisualElement _reportPanel;
         private Label _reportTitle;
         private VisualElement _reportLines;
         private Label _reportBlameTitle;
         private VisualElement _reportBlame;
+        private Button _reportContinue;
 
         private string _noticeText;
         private float _noticeUntil;
         private int _framesThisSample;
         private float _secondsThisSample;
-        private int _reportShiftShown = -1;
+        private int _reportDayShown = -1;
 
         /// <summary>
         /// A short message that is not about what the player is looking at - the host refusing something this
-        /// player had already been shown doing, or a customer saying the box is not theirs. Without it a
+        /// player had already been shown doing, or a client saying the box is not theirs. Without it a
         /// refused action just snaps back and reads as a glitch.
         /// </summary>
         public void ShowNotice(string message)
@@ -139,14 +140,26 @@ namespace BoxCo.UI
             _sectorChip = _root.Q<VisualElement>("sector-chip");
             _sectorLetter = _root.Q<Label>("sector-letter");
             _parcelTitle = _root.Q<Label>("parcel-title");
-            _parcelDestination = _root.Q<Label>("parcel-destination");
+            _parcelShape = _root.Q<Label>("parcel-shape");
             _parcelStatus = _root.Q<Label>("parcel-status");
-            _defectLine = _root.Q<Label>("defect-line");
             _reportPanel = _root.Q<VisualElement>("report-panel");
             _reportTitle = _root.Q<Label>("report-title");
             _reportLines = _root.Q<VisualElement>("report-lines");
             _reportBlameTitle = _root.Q<Label>("report-blame-title");
             _reportBlame = _root.Q<VisualElement>("report-blame");
+            _reportContinue = _root.Q<Button>("report-continue");
+
+            if (_reportContinue != null)
+            {
+                _reportContinue.clicked += () =>
+                {
+                    GameSession session = GameSession.Instance;
+                    if (session != null && session.Phase == ShiftPhase.Summary)
+                    {
+                        session.ServerRequestMorning();
+                    }
+                };
+            }
         }
 
         private void Update()
@@ -208,15 +221,19 @@ namespace BoxCo.UI
             string state = session.Phase switch
             {
                 ShiftPhase.TrainArriving => "поезд прибывает",
-                ShiftPhase.TruckArriving => "грузовик заезжает",
-                ShiftPhase.TruckLeaving => "грузовик уезжает",
-                ShiftPhase.Unloading => $"разгрузка  ·  осталось {Clock(session.SecondsRemaining)}",
-                ShiftPhase.Loading =>
-                    $"погрузка в {session.RouteLabel()}  ·  осталось {Clock(session.SecondsRemaining)}",
-                _ => "грузовик ушёл"
+                ShiftPhase.Morning => "утро",
+                ShiftPhase.Day => $"день  ·  клиентов ещё {session.ClientsLeftToday}",
+                ShiftPhase.TruckArriving => "машина подъезжает",
+                ShiftPhase.Evening => "вечер  ·  погрузка исходящего",
+                ShiftPhase.TruckLeaving => "машина уезжает",
+                ShiftPhase.Night => "ночь  ·  «Открыться» — у окна выдачи",
+                ShiftPhase.Summary => "сводка",
+                _ => ""
             };
 
-            _banner.text = $"Смена {session.ShiftNumber}  ·  {state}  ·  ${session.Money}";
+            _banner.text = $"День {session.DayNumber}  ·  {state}  ·  ${session.Money}"
+                           + $"  ·  наборов {session.KitsLeft}"
+                           + $"  ·  прогресс {session.Progress}  ·  репутация {session.Reputation}";
         }
 
         private void UpdatePrompt()
@@ -237,13 +254,9 @@ namespace BoxCo.UI
         }
 
         /// <summary>
-        /// Where the parcel under the crosshair is going, and failing that the one in the player's hands.
+        /// The card for the parcel under the crosshair, and failing that the one in the player's hands.
         /// Carrying it is the moment the question is actually asked - the box is in the way of the view and
         /// the answer decides which rack the player walks to.
-        ///
-        /// It names the defect too, and that is deliberately a confirmation rather than a search: this only
-        /// ever describes a parcel somebody is aiming at from arm's length or already holding. Ears find the
-        /// shelf, this says which box on it.
         /// </summary>
         private void UpdateAddressCard()
         {
@@ -255,100 +268,132 @@ namespace BoxCo.UI
                 carried = parcel != null;
             }
 
-            ParcelDefinition definition = parcel != null ? parcel.Definition : null;
-            MenuScreens.SetVisible(_addressCard, definition != null);
-            if (definition == null)
+            MenuScreens.SetVisible(_addressCard, parcel != null);
+            if (parcel == null)
             {
                 return;
             }
 
-            DestinationDefinition destination = definition.Destination;
+            DepotGreyboxConfig greybox =
+                GameContext.Instance != null && GameContext.Instance.Registry != null
+                    ? GameContext.Instance.Registry.Greybox
+                    : null;
 
-            // The chip repeats the sector sign above the rack, so matching a box to a rack is one colour
-            // comparison rather than reading two words.
-            _sectorChip.style.backgroundColor = destination != null ? destination.SignColor : Color.grey;
-            _sectorLetter.text = destination != null ? destination.Letter : "?";
+            // The chip repeats the zone tab on the box and the sign above the rack, so matching a box to
+            // a rack is one colour comparison rather than reading two words.
+            _sectorChip.style.backgroundColor = greybox != null ? greybox.ZoneColor(parcel.Zone) : Color.grey;
+            _sectorLetter.text = greybox != null ? greybox.ZoneLabel(parcel.Zone) : "??";
 
-            // The code first, because at the window it is the only thing that matters: a customer reads one
-            // out and the player has to match it against the box in their hands.
-            string title = $"{parcel.PickupCode}   {Prettify(definition.Id)}";
-            _parcelTitle.text = carried ? title + "  (в руках)" : title;
-
-            _parcelDestination.text = destination != null ? destination.DisplayName : "без адреса";
-            _parcelStatus.text = Status(destination);
-
-            DefectDefinition defect = parcel.ActiveDefect;
-            MenuScreens.SetVisible(_defectLine, defect != null);
-            if (defect == null)
-            {
-                return;
-            }
-
-            bool contained = parcel.IsContained;
-            _defectLine.EnableInClassList("defect-line--contained", contained);
-            _defectLine.text = contained
-                ? $"{defect.DisplayName} — обезврежено"
-                : $"{defect.DisplayName} — нести в изолятор";
+            _parcelTitle.text = carried ? parcel.Code + "  (в руках)" : parcel.Code;
+            _parcelShape.text = Shape(parcel);
+            _parcelStatus.text = Status(parcel);
         }
 
-        private static string Status(DestinationDefinition destination)
+        /// <summary>
+        /// What this box needs from the player right now. Damage comes first because it changes every
+        /// other answer: a broken box has no shelf to go to and no client who will be pleased.
+        /// </summary>
+        private static string Status(Parcel parcel)
         {
-            if (destination == null)
+            switch (parcel.Condition)
             {
-                return "этого никто не ждёт";
+                case ParcelCondition.Damp:
+                    return "промокла — на стол упаковки или в утилизатор";
+
+                case ParcelCondition.Crushed:
+                    return "помята — на стол упаковки или в утилизатор";
+
+                case ParcelCondition.Opened:
+                    return "вскрыта — только на отправку";
             }
 
-            if (destination.IsLocal)
+            if (parcel.IsOutbound)
             {
-                return "заберут здесь, через окно";
+                return "к отправке — грузить в машину вечером";
             }
 
-            GameSession session = GameSession.Instance;
-            return session != null && session.IsOnRoute(destination)
-                ? "уедет сегодняшним грузовиком"
-                : "ждёт грузовик в эту сторону";
+            return parcel.Storage == StorageKind.Cold
+                ? "ждёт клиента — на ночь в холодильник"
+                : "ждёт своего клиента";
+        }
+
+        private static string Shape(Parcel parcel)
+        {
+            string size = parcel.Size switch
+            {
+                ParcelSize.Small => "малая",
+                ParcelSize.Large => "большая",
+                _ => "средняя"
+            };
+
+            string storage = parcel.Storage switch
+            {
+                StorageKind.Cold => "  ·  холод",
+                StorageKind.Dry => "  ·  сухо",
+                _ => ""
+            };
+
+            return size + storage + (parcel.Fragile ? "  ·  хрупкое" : "");
         }
 
         // -------------------------------------------------------------------------------------------------
-        // Report.
+        // The svodka.
         // -------------------------------------------------------------------------------------------------
 
         private void UpdateReport()
         {
             GameSession session = GameSession.Instance;
-            bool showing = session != null && session.Phase == ShiftPhase.Report;
+            bool showing = session != null && session.Phase == ShiftPhase.Summary;
             MenuScreens.SetVisible(_reportPanel, showing);
 
             if (!showing)
             {
-                _reportShiftShown = -1;
+                _reportDayShown = -1;
                 return;
             }
 
-            // Built once per shift rather than every frame: the numbers stop moving the moment the truck
-            // leaves, and rebuilding a dozen elements sixty times a second to say the same thing is waste.
+            // Built once per day rather than every frame: the numbers stop moving the moment the night
+            // ends, and rebuilding a dozen elements sixty times a second to say the same thing is waste.
             ShiftReport report = session.Report;
-            if (_reportShiftShown == report.ShiftNumber)
+            if (_reportDayShown == report.DayNumber)
             {
                 return;
             }
 
-            _reportShiftShown = report.ShiftNumber;
-            _reportTitle.text = $"Смена {report.ShiftNumber} закончена";
+            _reportDayShown = report.DayNumber;
+            _reportTitle.text = $"Сводка дня {report.DayNumber}";
 
             _reportLines.Clear();
             AddLine("Выдано клиентам", report.DeliveredCount, report.DeliveredPay);
-            AddLine("Отправлено", report.ShippedCount, report.ShippedPay);
-            AddLine("Принято на отправку", report.TakenInCount, 0);
-            AddLine("Не в тот город", report.MisroutedCount, -report.MisroutePenalty);
-            AddLine("Не дождались", report.CustomersLeftCount, -report.CustomersLeftPenalty);
-            AddLine("Сработало на складе", report.MissedDefectCount, -report.MissedDefectPenalty);
-            AddLine("Обезврежено за ночь", report.NeutralisedCount, 0);
-            AddLine("Отправлено домой", report.TurnedAwayCount, -report.TurnedAwayPenalty);
-            AddLine("Выдано дефектных", report.DeliveredDefectiveCount, 0);
+            AddLine("Принято возвратов", report.TakenInCount, 0);
+            AddLine("Отгружено машиной", report.ShippedCount, report.ShippedPay);
+
+            VisualElement refused = AddLine("Отказано клиентам", report.RefusedCount, 0);
+            if (report.RefusedCount > 0)
+            {
+                refused.AddToClassList("report-row--bad");
+            }
+
+            VisualElement spoiled = AddLine("Испорчено (выкуп)", report.SpoiledCount, -report.SpoiledPenalty);
+            if (report.SpoiledCount > 0)
+            {
+                spoiled.AddToClassList("report-row--bad");
+            }
+
+            AddLine("Восстановлено", report.RestoredCount, 0);
+            AddLine("Утилизировано", report.UtilisedCount, report.UtilisedPay);
+
+            VisualElement handed = AddLine("Выдано испорченным", report.HandedOverSpoiledCount, 0);
+            if (report.HandedOverSpoiledCount > 0)
+            {
+                handed.AddToClassList("report-row--bad");
+            }
+
+            AddMeterLine("Прогресс", report.ProgressGained);
+            AddMeterLine("Репутация", report.ReputationDelta);
 
             AddLine("За день", -1, report.Net).AddToClassList("report-total");
-            AddLine("В кассе депо", -1, report.MoneyAfter, neutral: true);
+            AddLine("В кассе", -1, report.MoneyAfter, neutral: true);
 
             BuildBlame(session);
         }
@@ -378,6 +423,31 @@ namespace BoxCo.UI
             return row;
         }
 
+        /// <summary>A meter movement: signed, and about standing rather than money.</summary>
+        private void AddMeterLine(string name, int delta)
+        {
+            var row = new VisualElement();
+            row.AddToClassList("report-row");
+
+            var label = new Label(name);
+            label.AddToClassList("report-name");
+            row.Add(label);
+
+            var value = new Label(delta > 0 ? $"+{delta}" : delta.ToString());
+            value.AddToClassList("report-value");
+            if (delta > 0)
+            {
+                value.AddToClassList("report-value--good");
+            }
+            else if (delta < 0)
+            {
+                value.AddToClassList("report-value--bad");
+            }
+
+            row.Add(value);
+            _reportLines.Add(row);
+        }
+
         /// <summary>
         /// Who did what.
         ///
@@ -387,22 +457,25 @@ namespace BoxCo.UI
         private void BuildBlame(GameSession session)
         {
             var earned = new Dictionary<int, int>();
-            var lost = new Dictionary<int, int>();
+            var refusals = new Dictionary<int, int>();
 
             foreach (ShiftEvent entry in session.Events)
             {
-                if (entry.Amount == 0)
+                if (entry.Amount > 0)
                 {
-                    continue;
+                    earned.TryGetValue(entry.ClientId, out int running);
+                    earned[entry.ClientId] = running + entry.Amount;
                 }
 
-                Dictionary<int, int> bucket = entry.Amount < 0 ? lost : earned;
-                bucket.TryGetValue(entry.ClientId, out int running);
-                bucket[entry.ClientId] = running + Mathf.Abs(entry.Amount);
+                if (entry.Kind == (byte)ShiftEventKind.Refused)
+                {
+                    refusals.TryGetValue(entry.ClientId, out int count);
+                    refusals[entry.ClientId] = count + 1;
+                }
             }
 
             var everyone = new HashSet<int>(earned.Keys);
-            everyone.UnionWith(lost.Keys);
+            everyone.UnionWith(refusals.Keys);
 
             _reportBlame.Clear();
             MenuScreens.SetVisible(_reportBlameTitle, everyone.Count > 0);
@@ -411,7 +484,7 @@ namespace BoxCo.UI
             foreach (int clientId in everyone)
             {
                 earned.TryGetValue(clientId, out int plus);
-                lost.TryGetValue(clientId, out int minus);
+                refusals.TryGetValue(clientId, out int refused);
 
                 var row = new VisualElement();
                 row.AddToClassList("report-row");
@@ -420,7 +493,8 @@ namespace BoxCo.UI
                 name.AddToClassList("report-name");
                 row.Add(name);
 
-                var value = new Label($"+${plus}   −${minus}");
+                string refusedPart = refused > 0 ? $"   отказов: {refused}" : "";
+                var value = new Label($"+${plus}{refusedPart}");
                 value.AddToClassList("report-value");
                 row.Add(value);
 
@@ -429,27 +503,5 @@ namespace BoxCo.UI
         }
 
         private static string Money(int amount) => amount < 0 ? $"−${Mathf.Abs(amount)}" : $"+${amount}";
-
-        private static string Clock(float seconds)
-        {
-            int whole = Mathf.Max(0, Mathf.CeilToInt(seconds));
-            return $"{whole / 60:00}:{whole % 60:00}";
-        }
-
-        /// <summary>
-        /// Turns a content id into something readable. Stands in for the sticker: once a parcel carries
-        /// authored label art, that is what the player reads and this goes away.
-        /// </summary>
-        private static string Prettify(string id)
-        {
-            if (string.IsNullOrEmpty(id))
-            {
-                return "посылка";
-            }
-
-            string trimmed = id.StartsWith("parcel_") ? id.Substring("parcel_".Length) : id;
-            trimmed = trimmed.Replace('_', ' ').Trim();
-            return trimmed.Length == 0 ? id : char.ToUpperInvariant(trimmed[0]) + trimmed.Substring(1);
-        }
     }
 }

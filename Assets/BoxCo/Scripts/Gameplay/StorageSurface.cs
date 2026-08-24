@@ -26,9 +26,28 @@ namespace BoxCo.Gameplay
         [SerializeField] private string displayName = "shelf";
 
         private CellGrid _grid;
+        private string _placementLockedReason;
 
         /// <summary>Parcel this surface belongs to, or null for a shelf.</summary>
         public Parcel Owner { get; private set; }
+
+        /// <summary>
+        /// Only cargo flagged outbound may be placed here - the truck bed. The flag replicates with the
+        /// parcel, so the prediction and the host read the same answer.
+        /// </summary>
+        public bool OutboundOnly { get; set; }
+
+        /// <summary>
+        /// Whole cargo only - a shelf, the fridge, the vehicle.
+        ///
+        /// This is the GDD's "полка = защита" as one flag: a shelf is where nothing comes to harm, and
+        /// the price of that is that it will not hold anything already harmed. Broken boxes live on the
+        /// floor, where they are in the way, which is exactly the pressure they are meant to be.
+        /// </summary>
+        public bool IntactOnly { get; set; }
+
+        /// <summary>Cold cargo left here overnight keeps. Anywhere else it goes off.</summary>
+        public bool KeepsCold { get; set; }
 
         /// <summary>
         /// Network identity for a shelf, assigned in build order. Negative means this surface is not a shelf
@@ -65,6 +84,16 @@ namespace BoxCo.Gameplay
         public void SetHeadroom(int headroom)
         {
             headroomCells = headroom;
+        }
+
+        /// <summary>
+        /// Cargo comes off this surface but never goes on - a pallet layer. The host still parks the
+        /// manifest here through ServerPark, which bypasses CanPlace on purpose: the lock is a rule for
+        /// players, not for the world arranging itself.
+        /// </summary>
+        public void SetPlacementLocked(string reason)
+        {
+            _placementLockedReason = reason;
         }
 
         /// <summary>Cell the player is pointing at, shifted so the footprint centres on it and stays inside.</summary>
@@ -108,7 +137,35 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            if (Owner != null && !Owner.IsUpright)
+            if (_placementLockedReason != null)
+            {
+                reason = _placementLockedReason;
+                return false;
+            }
+
+            // The top of a box still sitting on the pallet is not a shelf: building on it would defeat
+            // the top-down rule and put cargo inside the film.
+            if (Owner != null && Owner.PalletLayer != null)
+            {
+                reason = "Сначала снять с паллета";
+                return false;
+            }
+
+            if (OutboundOnly && !AllOutbound(parcel))
+            {
+                reason = "Это не к отправке";
+                return false;
+            }
+
+            if (IntactOnly && !AllIntact(parcel))
+            {
+                reason = $"Испорченное не кладут: {displayName}";
+                return false;
+            }
+
+            // Only a loose box can have fallen over. A parked one was put down square and lid up, however
+            // far round it was turned, so its top face is always there to build on.
+            if (Owner != null && Owner.State == ParcelState.Loose && !Owner.IsUpright)
             {
                 reason = "Коробка завалилась";
                 return false;
@@ -151,15 +208,62 @@ namespace BoxCo.Gameplay
             return true;
         }
 
+        /// <summary>The whole tower has to be whole, or a broken box rides a good one onto the shelf.</summary>
+        private static bool AllIntact(Parcel parcel)
+        {
+            if (!parcel.IsIntact)
+            {
+                return false;
+            }
+
+            if (parcel.Top != null)
+            {
+                foreach (Parcel child in parcel.Top.Grid.Occupants)
+                {
+                    if (!AllIntact(child))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// The whole carried tower has to be flagged, not just the box in hand - one unflagged parcel
+        /// riding on a flagged one would smuggle itself onto the vehicle.
+        /// </summary>
+        private static bool AllOutbound(Parcel parcel)
+        {
+            if (!parcel.IsOutbound)
+            {
+                return false;
+            }
+
+            if (parcel.Top != null)
+            {
+                foreach (Parcel child in parcel.Top.Grid.Occupants)
+                {
+                    if (!AllOutbound(child))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>
         /// Order matters and is not obvious: the parcel leaves its previous surface as part of being parked,
         /// and when that previous surface is this one - which happens whenever the same placement is applied
         /// twice - releasing after occupying would erase the entry that was just made. Park first, then claim
         /// the cells, and applying the same placement any number of times lands on the same state.
         /// </summary>
-        public void Place(Parcel parcel, Vector2Int origin)
+        public void Place(Parcel parcel, Vector2Int origin, byte orientation = 0)
         {
-            parcel.SetParked(this, origin);
+            parcel.SetParked(this, origin, orientation);
             Grid.Occupy(origin, parcel.FootprintXZ, parcel);
         }
 
@@ -227,7 +331,12 @@ namespace BoxCo.Gameplay
             // A parcel on the floor is a perfectly good base - building a stack down there and carrying it up
             // in one trip is the point. One in somebody's hands is not, and neither is one lying on its side:
             // a tipped box offers no top face, so it offers no prompt and no ghost either.
-            if (Owner != null && (Owner.State == ParcelState.Held || !Owner.IsUpright))
+            if (Owner != null && Owner.State == ParcelState.Held)
+            {
+                return false;
+            }
+
+            if (Owner != null && Owner.State == ParcelState.Loose && !Owner.IsUpright)
             {
                 return false;
             }

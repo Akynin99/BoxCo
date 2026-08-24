@@ -1,65 +1,57 @@
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// What the day came to. One value rather than a row of counters, for the same reason a parcel's
-    /// placement is one value: the numbers are read together, and a report that arrives half updated would
-    /// show a total that matches none of its lines.
+    /// What the day came to - the svodka's numbers. One value rather than a row of counters, for the
+    /// same reason a parcel's placement is one value: the numbers are read together, and a report that
+    /// arrives half updated would show a total that matches none of its lines.
     ///
-    /// These are the depot's totals. Who did what is in the event log next to it, because attribution is a
-    /// list of incidents rather than a column of numbers - "Player 2 gave B-14 to the wrong person" is the
-    /// sentence the design is built around, and it cannot be summed.
+    /// These are the depot's totals. Who did what is in the event log next to it, because attribution
+    /// is a list of incidents rather than a column of numbers.
     /// </summary>
     public struct ShiftReport
     {
-        public int ShiftNumber;
+        public int DayNumber;
 
-        /// <summary>Parcels collected by their customers, and what they paid.</summary>
+        /// <summary>Parcels collected by their clients, and the commission they paid.</summary>
         public int DeliveredCount;
 
         public int DeliveredPay;
 
-        /// <summary>Parcels taken in over the counter to be posted.</summary>
+        /// <summary>Returns taken in over the counter.</summary>
         public int TakenInCount;
 
-        /// <summary>Parcels the truck carried to a town it was actually visiting.</summary>
+        /// <summary>Outbound parcels the evening vehicle carried away, and what that paid.</summary>
         public int ShippedCount;
 
         public int ShippedPay;
 
-        /// <summary>Parcels the truck carried somewhere they were not addressed to.</summary>
-        public int MisroutedCount;
+        /// <summary>Clients a player refused. Costs reputation, never money.</summary>
+        public int RefusedCount;
 
-        public int MisroutePenalty;
+        /// <summary>Parcels we broke, and what buying them off the aggregator cost.</summary>
+        public int SpoiledCount;
 
-        /// <summary>Defects nobody found before the truck left.</summary>
-        public int MissedDefectCount;
+        public int SpoiledPenalty;
 
-        public int MissedDefectPenalty;
+        /// <summary>Parcels a packing kit saved.</summary>
+        public int RestoredCount;
 
-        /// <summary>
-        /// Parcels fetched back out of an isolator and handed over anyway. Paid for like any other, because
-        /// the customer got the thing they came for - but the day remembers who did it.
-        /// </summary>
-        public int DeliveredDefectiveCount;
+        /// <summary>Parcels written off down the utiliser, and the pittance they returned.</summary>
+        public int UtilisedCount;
 
-        /// <summary>Defects that spent the night in the right pen and are ordinary cargo again.</summary>
-        public int NeutralisedCount;
+        public int UtilisedPay;
 
-        /// <summary>Customers who ran out of patience and walked off.</summary>
-        public int CustomersLeftCount;
+        /// <summary>Parcels handed to a client in a state we would rather they had not seen.</summary>
+        public int HandedOverSpoiledCount;
 
-        public int CustomersLeftPenalty;
+        /// <summary>Progress earned today. Progress only ever goes up.</summary>
+        public int ProgressGained;
 
-        /// <summary>Customers who were told there was nothing for them.</summary>
-        public int TurnedAwayCount;
-
-        public int TurnedAwayPenalty;
+        /// <summary>Reputation movement today, refusals and the clean-day bonus combined.</summary>
+        public int ReputationDelta;
 
         public int MoneyAfter;
 
-        public int Penalties =>
-            MisroutePenalty + CustomersLeftPenalty + MissedDefectPenalty + TurnedAwayPenalty;
-
-        public int Net => DeliveredPay + ShippedPay - Penalties;
+        public int Net => DeliveredPay + ShippedPay + UtilisedPay - SpoiledPenalty;
     }
 }

@@ -16,7 +16,31 @@ MonoBehaviour:
   ambienceVolume: 0.7
   ambienceMinDistance: 3
   ambienceMaxDistance: 22
-  defectVolume: 1
-  defectMinDistance: 1.5
-  defectMaxDistance: 16
-  defectRolloff: 0
+  trainWheelLoop: {fileID: 8300000, guid: 74dc3e6d62e7980438a3a76f27215d7b, type: 3}
+  trainVolume: 0.85
+  trainPitchSlow: 0.72
+  trainPitchCruise: 1
+  trainMinDistance: 6
+  trainMaxDistance: 45
+  truckEngineLoop: {fileID: 8300000, guid: 991dd599a73a86e48b13912622264b95, type: 3}
+  truckVolume: 0.8
+  truckPitchIdle: 0.8
+  truckPitchDriving: 1.15
+  truckMinDistance: 4
+  truckMaxDistance: 40
+  truckBrake: {fileID: 8300000, guid: c21ec44b65a6f4d4a83faa128f32d522, type: 3}
+  truckBrakeVolume: 0.7
+  garageDoorLoop: {fileID: 8300000, guid: d6f72ca47e10fe845b877fadd4e1aaf7, type: 3}
+  garageDoorVolume: 0.6
+  garageDoorThud: {fileID: 8300000, guid: ad86b828b430a49409313f3830a9229b, type: 3}
+  garageDoorThudVolume: 0.7
+  garageDoorMinDistance: 3
+  garageDoorMaxDistance: 30
+  buttonPress: {fileID: 8300000, guid: b7c548d2dc3d3e44fb3ca496f984aee1, type: 3}
+  buttonVolume: 0.8
+  buttonMinDistance: 2
+  buttonMaxDistance: 18
+  uiHover: {fileID: 8300000, guid: 67e107d0907473d49b438ee8c3d7092e, type: 3}
+  uiClick: {fileID: 8300000, guid: 6f1abc8fc84f2bc4daebe3e244e8d6e4, type: 3}
+  uiHoverVolume: 0.35
+  uiClickVolume: 0.7

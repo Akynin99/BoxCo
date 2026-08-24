@@ -12,44 +12,46 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b0c00006000000000000000000000000, type: 3}
   m_Name: BalanceConfig
   m_EditorClassIdentifier:
-  shiftLengthSeconds: 720
-  truckRoutesMin: 1
-  truckRoutesMax: 2
+  morningSeconds: 10
+  customerQueueMax: 3
+  customerWalkSpeed: 1.6
+  parcelsDayOneSolo: 10
+  parcelsDayOneFourPlayers: 26
+  parcelsPerDayGrowth: 2
+  parcelsPerDayMax: 60
+  bringersDayOne: 2
+  bringersGrowthDays: 3
+  bringerParcelsMax: 3
+  sizeWeights:
+  - 4
+  - 4
+  - 2
+  fragileChance: 0.15
+  coldChance: 0.18
+  restorationKitsPerDay: 3
+  penaltySpoiled: 40
+  utiliserPay: 3
+  reputationSpoiledHandover: 2
+  puddleRadius: 1.1
+  puddleCleanSeconds: 1.6
+  commissionBySize:
+  - 6
+  - 9
+  - 14
+  shippedPayPerParcel: 4
+  progressPerParcel: 1
+  reputationRefuseStep: 1
+  reputationCleanDayBonus: 1
   truckArrivalSeconds: 4
   truckDepartureSeconds: 3.5
   trainArrivalSeconds: 5
   trainCruiseSpeed: 14
   trainDepartAcceleration: 3.5
-  parcelsPerShiftSolo: 14
-  parcelsPerShiftFourPlayers: 45
-  defectsPerShiftMin: 1
-  defectsPerShiftMax: 2
-  postedDefectChance: 0.08
-  firstShiftHasEveryDefect: 1
-  payoutBySize:
-  - 8
-  - 12
-  - 16
-  - 20
-  payoutColdRoute: 30
-  penaltyWrongDestination: 25
-  penaltyBrokenFragile: 60
-  penaltyMissedDefect: 150
-  penaltyCustomerLeft: 15
-  penaltyTurnedAway: 10
-  customerPatienceSeconds: 90
-  customerIntervalSeconds: 14
-  customerQueueMax: 4
-  customerWalkSpeed: 1.6
-  customerPostParcelsMax: 3
+  palletCells: 6
+  palletMaxCount: 3
   maxActiveParcels: 150
   floorStackMaxCells: 6
   stackTiltBreakDegrees: 25
   stackImpactBreakImpulse: 2.5
   stackBumpSpeed: 2.5
-  cellSize: 0.3
-  parcelFootprints:
-  - {x: 1, y: 1, z: 1}
-  - {x: 2, y: 1, z: 2}
-  - {x: 2, y: 2, z: 2}
-  - {x: 3, y: 2, z: 3}
+  cellSize: 0.25

@@ -29,7 +29,7 @@ namespace BoxCo.UI
         // Only what the game actually reads. The input asset still carries template actions nothing listens
         // to, and offering those for rebinding would be offering nothing.
         private static readonly string[] RebindableActions =
-            { "Move", "Sprint", "Jump", "Interact", "Drop", "Refuse" };
+            { "Move", "Sprint", "Jump", "Interact", "Inspect", "Drop", "Refuse" };
 
         private readonly VisualElement _root;
         private readonly VisualElement _pageAudio;

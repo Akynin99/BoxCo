@@ -99,6 +99,9 @@ namespace BoxCo.UI
             Button customise = _rootScreen.Q<Button>("customise");
             customise.SetEnabled(false);
 
+            _rootScreen.Q<Button>("showcase").clicked += () =>
+                SceneManager.LoadScene(SceneNames.Showcase, LoadSceneMode.Single);
+
             _addressField = _multiplayerScreen.Q<TextField>("address");
             _addressField.SetValueWithoutNotify(SessionIntent.Address);
             _multiplayerScreen.Q<Button>("create").clicked += CreateRoom;

@@ -1,4 +1,5 @@
-﻿using UnityEngine;
+﻿using BoxCo.Core;
+using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
@@ -20,6 +21,7 @@ namespace BoxCo.Gameplay
 
         public void Interact(PlayerInteractor interactor)
         {
+            Sfx.PlayButton(transform.position);
             BoxCo.UI.PauseMenu.Local?.OpenInvite();
         }
     }
@@ -42,7 +44,7 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            prompt = "[ЛКМ] Начать смену";
+            prompt = "[ЛКМ] Прибыть на место";
             return true;
         }
 
@@ -51,6 +53,7 @@ namespace BoxCo.Gameplay
             GameSession session = GameSession.Instance;
             if (session != null && session.Phase == ShiftPhase.Waiting)
             {
+                Sfx.PlayButton(transform.position);
                 session.ServerRequestStartShift();
             }
         }

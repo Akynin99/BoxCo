@@ -1,48 +1,55 @@
+using BoxCo.Core;
+using BoxCo.Data;
+using BoxCo.Visual;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// A placeholder person: a capsule with a coloured head, facing the window.
+    /// A person at the window: a low-poly body under a VisualRoot, and the one collider the aim probe
+    /// needs on the gameplay root itself.
     ///
-    /// The colour is the errand, not the individual. A queue at a window is read at a glance from across the
-    /// room - who is collecting and who is posting decides whether a player runs for a rack or comes empty
-    /// handed - and that is worth a colour long before anyone deserves a face.
+    /// The jacket still carries the errand. Who is collecting and who is bringing decides whether a
+    /// player runs for a rack or comes empty handed, and that has to be readable from across the room -
+    /// so the errand tints the outfit hard enough to survive the distance.
     /// </summary>
     internal static class CustomerBodyBuilder
     {
-        private static readonly Color CollectColor = new Color(0.78f, 0.74f, 0.58f);
-        private static readonly Color PostColor = new Color(0.42f, 0.6f, 0.72f);
+        private static readonly Color CollectTint = new Color(0.78f, 0.68f, 0.44f);
+        private static readonly Color BringTint = new Color(0.40f, 0.56f, 0.72f);
 
         public static void Build(Transform parent, CustomerErrand errand)
         {
             const float height = 1.7f;
             const float radius = 0.28f;
 
-            Color color = errand == CustomerErrand.Post ? PostColor : CollectColor;
-
-            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            body.name = "Body";
-            Object.Destroy(body.GetComponent<Collider>());
-            body.transform.SetParent(parent, false);
-            body.transform.localPosition = new Vector3(0f, height * 0.5f, 0f);
-            body.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
-            body.GetComponent<MeshRenderer>().sharedMaterial = GreyboxMaterials.Shared(color);
-
-            // The one collider on a customer, and it is what the aim probe finds. Sized to the whole person
-            // rather than the head, because a player leaning at the window must be able to hit it.
+            // The one collider on a customer, and it is what the aim probe finds. It belongs to the
+            // gameplay root, not the visual - swapping the body for an authored model must never move
+            // the thing the crosshair reads.
             var probe = parent.gameObject.AddComponent<CapsuleCollider>();
             probe.height = height;
             probe.radius = radius;
             probe.center = new Vector3(0f, height * 0.5f, 0f);
 
-            GameObject head = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            head.name = "Head";
-            Object.Destroy(head.GetComponent<Collider>());
-            head.transform.SetParent(parent, false);
-            head.transform.localPosition = new Vector3(0f, height + 0.16f, 0f);
-            head.transform.localScale = new Vector3(0.3f, 0.3f, 0.3f);
-            head.GetComponent<MeshRenderer>().sharedMaterial = GreyboxMaterials.Shared(color * 1.2f);
+            VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Theme
+                : null;
+
+            if (theme == null)
+            {
+                return;
+            }
+
+            // Seeded off the instance id: stable for this person's lifetime, different between people in
+            // the same queue. Nothing about looks replicates - the errand does, and the rest is local
+            // dressing that only has to be consistent, not identical across machines.
+            int seed = Mathf.Abs(parent.GetInstanceID());
+            Color jacket = Color.Lerp(
+                VisualTheme.Pick(theme.outfit, seed, CollectTint),
+                errand == CustomerErrand.Bring ? BringTint : CollectTint,
+                0.65f);
+
+            CharacterKit.Build(parent, theme, height, jacket, seed, cap: errand == CustomerErrand.Bring);
         }
     }
 }

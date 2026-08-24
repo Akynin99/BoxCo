@@ -1,421 +1,263 @@
-# BOXCO — technical plan
+# BOXCO — engineering plan
 
-Approved 2026-08-09. Derived from `GDD_BOXCO_sorting_depot.md`, which is a living draft: where this plan and
-the GDD disagree, the GDD wins on *what the game is* and this plan wins on *how it is built*.
+Rewritten 2026-08-20 for **GDD v2** — the chapter set in `Docs/GDD/` (owned by the game designer,
+imported from Confluence). The previous plan tracked the single-file draft GDD; that game was a
+city-sorting depot with timed shifts and hidden defects. GDD v2 is a different frame: **we are a
+parcel pickup point (ПВЗ)**, there are **no timers anywhere**, cargo arrives as a **shrink-wrapped
+pallet**, damage is **caused by players** rather than hidden in boxes, and the pressure is space and
+consumables, not a clock.
 
-## 1. The game in one paragraph
+Everything below M5 describes the new frame. History: M0–M4.5 shipped against GDD v1 and their
+engineering survives — the network architecture, the storage model, the front end and the vehicle
+theatre all carry over. The gameplay written on top of them is what changes.
 
-Co-op depot simulator for 1–4 players (demo). A shift is one truck and about 12 minutes. It arrives loaded
-with parcels addressed to this town; players empty it, sort them onto the racks and hand them over at the
-window. Meanwhile customers walk up with parcels addressed *elsewhere*, which are taken in, stored, and then
-loaded into that same truck before it leaves. The rare defective parcel (ticking, leaking) goes to the
-isolator instead. Dispatching the truck ends the day and opens the report, which attributes every mistake by
-name. One resource: money. Between shifts: five purchases and free rebuilding of the warehouse. Solo is
-playable with one AI worker.
+## 1. What the game is now, end to end
 
-Four consequences that drive every technical decision:
-
-- **The content engine is the product.** A parcel is one mesh, one sticker and a row of data; its contents
-  are never modelled, only revealed as a line of text in the report. A content update must be assets only.
-- **Chaos is the product.** No roles, no station locks. Nothing may be gated behind one player.
-- **Audio is a mechanic, not polish.** Defect detection is perceptual — a 3D sound everyone nearby hears.
-- **Networking is the main risk**, and the GDD pre-empts it with three rules (see §4).
-
-### The day, end to end (decided 2026-08-09, extends the GDD)
-
-Cargo moves in two directions, and the truck is the clock.
-
-| Phase | What is possible | Ends when |
-|---|---|---|
-| **Unloading** | The truck is full. Parcels come out, get sorted onto the racks, get handed to customers. Customers also start arriving with parcels of their own. | The last parcel leaves the truck bed |
-| **Loading** | The empty truck accepts parcels. Anything on the racks may be put in — correctly or not. | A player presses the dispatch button, or the shift timer runs out |
-| **Report** | Nothing. The truck is closed and gone. | The players close it |
-
-- **Inbound cargo is addressed here.** Almost all of what the truck brings is for a customer in this town: it
-  is sorted, then collected at the window against a pickup code. The exception is a parcel this depot itself
-  misrouted on an earlier day, which comes back still addressed away and has to be shipped again.
-- **Outbound cargo is addressed away.** Only customers produce it. It is taken in at the window, stored like
-  anything else, and its whole purpose is to be in the truck when the truck leaves.
-- **The truck's route is random and may be two destinations at once.** A parcel loaded for a destination the
-  truck is not visiting is a paid mistake, charged once when the truck goes; a later truck brings it back and
-  it has to be shipped correctly after all.
-- **Nothing is finished in one day.** A customer may hand in a parcel for a city no truck is visiting this
-  shift, so outbound cargo waits on the racks for the right route. The warehouse carries over between shifts
-  and the depot is never empty at the start of a day. Storage is therefore a resource before the shop ever
-  sells more of it.
-- **The two phases never overlap.** Loading cannot begin while a single parcel is still on the bed, which
-  makes "is the truck empty" the only state the phase machine has to watch, and makes the switch legible in
-  the room rather than announced by UI.
-
-The report is itemised by where the money came from — handed to customers, shipped out — and every penalty is
-a line of its own with the name of whoever earned it. That is the one part of the design that must not be
-simplified: the whole co-op hypothesis is that the day ends with an argument about the list.
-
-Two things this needs from systems that already exist, and nothing more: **the truck bed is a
-`StorageSurface`** with a cell grid, exactly like a shelf, and **the service window sill is another one** —
-that is how a parcel physically changes hands in either direction. Loading is placement, unloading is a pick
-up, and both are already networked. The new code is the phase machine, the route roll, the scoring and the
-button.
-
-The consequence for content is that a destination is now two kinds of thing: **local** destinations name
-sectors of this town and are what inbound parcels are sorted by, **remote** ones are cities the truck drives
-to and are what outbound parcels are addressed to. That is a flag on `DestinationDefinition` and more assets,
-not a second system — rack sectors are still generated one per destination.
-
-### Entering a session (decided 2026-08-10)
-
-The game opens on a main menu, offline: Multiplayer, Settings, Customisation (a stub until it is designed),
-Quit. Multiplayer either creates a room or joins one by address. Creating or joining loads the gameplay scene
-once, and that is the last load a player ever sees — from the moment a session exists, every transition is
-physical.
-
-Players spawn in the **mail car** (built 2026-08-10, from primitives until the authored train lands): a
-train car docked flush against the depot's east wall, windows facing away, scenery streaming past them while
-the crew configures. The journey is fake - the car never moves, the world outside the windows does -
-because a vehicle that really carried players would need moving-platform physics for a trick invisible from
-inside. Starting the shift eases the scenery to a stop, the door into the hall opens, and the crew walks
-out; once the last player steps off, the door seals and the empty car pulls away. The doorway is cut to
-the car and sealed by its body, truck-and-garage style, so it is never a way outside.
-
-Two buttons on the car's end wall: one opens the invite panel, the other starts the shift. **Anyone may
-press start** — this is a game with no roles, and a lobby that waits for one particular person to notice a
-button is a worse problem than an impatient start. The teleport that used to move the crew is gone; walking
-out of the doors replaced it, exactly as planned. What remains for later is the tunnel — there is nothing to
-stream yet, so there is nothing for it to hide. Late joiners during a shift skip the car and spawn on the
-floor, since by then it has usually already left.
-
-Before Steam, an invite is an address: the panel shows the host's address with a copy button, and the main
-menu can join by one. It is one view; Steam later replaces its backend, not the flow. A host who leaves ends
-the session for everyone — there is no host migration, by plan.
-
-The dev loop survives untouched: pressing Play in `Depot` still auto-hosts or auto-joins and skips the menu,
-because Multiplayer Play Mode virtual players cannot click through one. The menu path is exercised from
-`Boot`.
-
-### The truck arrives (decided 2026-08-10)
-
-The truck stops being parked scenery. It waits on the street west of the hall, drives up when the shift
-starts, and docks against the wall; the garage door opens onto the open end of its bed, so the doorway is
-sealed by the truck itself and there is never a way outside. Dispatch closes the door and the truck drives
-off. A window beside the door is how the crew watches it come and go.
-
-Two phases carry the theatre — `TruckArriving` and `TruckLeaving` — and everything else derives: the door is
-a pure function of phase, and the truck moves kinematically from the phase-change tick on every client, which
-is the conveyor rule applied to a lorry. Parked parcels ride the bed for free, because a parked parcel's
-position comes from its surface rather than the network. Customers stop teleporting the same way: the queue
-slot replicates as before, and the walk to it is local presentation.
-
-## 2. Architecture
-
-1. **The host is the only writer of game state.** Clients send intent, the host validates and mutates, the
-   result replicates. One serialisation point resolves every race over a box, a slot or a purchase.
-2. **Content is addressed by id**, and travels over the network as an index into a deterministic registry.
-3. **State is flat records, objects are views.** "Which parcel occupies which cells" is a record; GameObjects
-   only visualise records. Late join, reconnect and the save file read the same records.
-4. **A shift phase machine limits which requests are legal at all.** No racks move during a shift, no
-   parcels are carried during build mode. Whole classes of race conditions become impossible by design.
-5. **No framework built for a hypothetical future.**
-
-| Layer | What | Where |
-|---|---|---|
-| Definitions | Immutable authored content + balance | `Assets/BoxCo/Content`, indexed by `DefinitionRegistry` |
-| Authoritative state | SyncTypes + host-only simulation (shift phases, the truck, customers, economy, event log) | FishNet behaviours, host services |
-| Presentation | Meshes, stickers, audio, particles, UI | local on every client |
-| Persistence | JSON snapshot of the same records | host only, one slot |
-
-Scenes: `Boot` (services, then the offline main menu) → `Depot` (the only gameplay scene; the waiting room
-and the depot floor are two areas of one world, and the shift, build mode and the report are phases and UI
-on top of it). Entering a room loads `Depot` once; nothing loads after that — see §1.
-
-### Storage model
-
-Everything a parcel can be put on is a **cell grid**, and every parcel is a whole number of cells on every
-axis. Metres are derived from the cell size, never authored separately, so geometry and rules cannot drift
-apart — a shelf is exactly as deep as the cells it offers.
-
-- `StorageSurface` — a rectangular grid with a headroom in cells. A shelf is one. So is **the top face of
-  every parcel**, which is what makes stacking work without a second system.
-- `CellGrid` — occupancy only: which parcel holds which cells. This is the record that gets replicated from
-  M2 and saved from M7; it is deliberately free of Unity types.
-- A stacked parcel rests on exactly one surface below it, never bridging two parcels. Support is therefore a
-  single reference rather than a search, and the rule stays visible to the player: it fits on that box or it
-  does not.
-- A tower is carried, validated and placed as one unit. The base decides the footprint (everything above is
-  no larger, by the stacking rule) and the tallest branch decides the height.
-- Free physics only ever touches a *loose* parcel. A tower that is set down stays standing and comes apart on
-  four defined events: it is thrown, another parcel hits it hard enough, a player walks into it, or its base
-  tilts past a threshold. Landing flat after a deliberate drop is not one of them.
-
-**How this replicates (built in M2).** Stacking is expressed locally with transform parenting, but that
-parenting is *never* what travels over the network. A parcel replicates where it is, not what it hangs off:
-`{definition index, state, carrier, surface reference, origin cell}`, where a surface reference is either a
-shelf on the layout or the top face of another parcel identified by that parcel's network id. Every client
-rebuilds parenting and position from those fields.
-
-This avoids nesting networked objects inside each other, which is the expensive way to do stacking, and it
-keeps the same records serving replication, late join and the save file. It also means a tower is not a thing
-that can desync as a unit: each parcel independently knows the one surface it stands on.
-
-Four rules that came out of actually building it, each earned the hard way:
-
-- **The placement is one value, not several.** State, carrier, surface and cell change together or not at all.
-  Sent separately they arrive separately, and a client would briefly believe a parcel is parked on a surface
-  it has not heard of yet.
-- **Applying a placement must be idempotent.** Replicated state can be delivered twice - a host receives its
-  own change both as the server and as its own client - and an apply that corrupts state on the second pass
-  produces a bug that appears on the host only, which is a miserable thing to chase.
-- **A parcel's transform is only synchronised while it is loose.** Held, its position comes from a hand that
-  is already replicated; parked, from a surface and a cell that are already replicated. Syncing it anyway
-  wastes bandwidth on every shelved box and fights the parenting a prediction depends on.
-- **Every refusal is answered.** A silent no is indistinguishable from a dropped keypress, and the losing side
-  of a race is exactly who most needs to be told what happened.
-
-### Interface (decided 2026-08-09)
-
-Everything on screen today - the prompt, the shift banner, the address card, the report, the pause menu and
-its settings - is **IMGUI**, drawn from code in `OnGUI`. That is a deliberate placeholder, not a choice of UI
-framework: it costs no prefabs, no canvas assets and no inspector wiring, which is what let each mechanic
-arrive with a readable interface on the same day it was built.
-
-It cannot ship. IMGUI allocates every frame, does not scale with resolution, has no gamepad navigation and
-cannot be styled. The pause menu in particular is the most photographed screen in the game.
-
-**The replacement is UI Toolkit, pulled forward into M4.5 (2026-08-10)**: the main menu and the waiting room
-need real menus anyway, so the whole migration rides along — menus first, HUD second, done when `OnGUI`
-appears nowhere. Not uGUI: menus with tabs, sliders and a rebinding list are exactly what UXML and USS are
-for, the markup lives apart from the code so a designer can move things without a programmer, and it is the
-system Unity is actually developing. Two risks are named up front, and both are checked in a player build in
-the first stage rather than the last: the font must cover Cyrillic, and runtime click handling under the
-Input System package must be proven.
-
-## 3. Core data model
-
-| Bucket | Parcel | Elsewhere |
-|---|---|---|
-| Static definition | id, size class, sticker, destination, route, defect, reveal text, spawn weight, fragile flag; cell footprint per size class in `BalanceConfig` | destinations, defects, equipment, customer archetypes, `BalanceConfig` |
-| Networked authoritative | instance id, definition index, lifecycle state, carrier, defect active, pickup code, supporting surface + origin cell | phase + end time, money, cell grids, today's truck route, customer queue, layout, claims |
-| Host-only runtime | perishable decay timer, `placedBy` for attribution | wave schedule, event log, AI job queue |
-| Persistent | parked records: surface + origin cell + definition (+ decay) | money, shift number, purchases, layout, format version |
-| Local / visual | mesh, sticker, code text, tick sound, puddle decals, placement ghost | animation, HUD, report screen, customer barks |
-
-Parcel lifecycle (authoritative): `Held(player) → InFlight → Loose → Parked(surface, cell)`, entered either
-from the truck bed or from a customer at the window, and left by `HandedOver` (to a customer) or `Dispatched`
-(the truck drove off with it). A `Dispatched` parcel whose destination the truck was not visiting is charged
-as a misroute and comes back in a later manifest, so nothing but `Spoiled` — a cold parcel that decayed
-outside the fridge — actually removes a parcel from the game. Being in the truck is not a lifecycle state:
-the bed is a storage surface, so a parcel waiting there is `Parked` like any other. A parcel parked on another parcel's top surface is how a stack is represented — there is no separate
-stack object.
-
-**The contract this buys:** a new parcel type, destination, price or reveal line is an asset. A new defect is
-an asset plus a sound; code is needed only for a new *behaviour*. A new station is an equipment definition
-plus a prefab carrying a storage surface with its own cell grid — the fridge, the pallet truck bed and the
-pickup counter are all the same component with different cell counts.
-
-## 4. Networking model
-
-FishNet, host-authoritative (the host plays), transport via Multipass: Tugboat for local iteration,
-FishySteamworks (Steam relay) for real sessions. No dedicated servers. **No in-game voice chat** — cut on
-2026-08-09; players use Discord.
-
-Canonical flow:
+One day, no clocks:
 
 ```
-client: interaction → ServerRpc Request
-host:   validate (exists? free? in range? right phase?) → mutate → replicate
-client: OnChange → presentation
-denied: TargetRpc → local feedback, no rollback of state that never changed
+УТРО ──▶ ДЕНЬ ──▶ ВЕЧЕР ──▶ НОЧЬ ──▶ СВОДКА ──▶ УТРО
 ```
 
-**Latency model (decided 2026-08-09).** Nothing tactile may wait for a round trip:
+- **Morning.** Consequences of the night materialise (puddles, slid boxes — M6); the pallet from
+  yesterday evening stands untouched; world news (M10). Ends automatically after a short beat.
+- **Day.** Opens by button. A finite list of clients comes to the window one at a time, nobody has a
+  patience meter, and the length of the list *is* the length of the day. Four parallel jobs: the
+  window, taking returns, unpacking the pallet, tidying. Day ends when the last client leaves.
+- **Evening.** The one vehicle arrives: it leaves tomorrow's pallet and takes everything flagged
+  outbound. Loading is the whole crew's job. The red button sends it off.
+- **Night.** No time at all. Unpack leftovers, restore damaged boxes (M6), buy and rearrange (M9).
+  The green button ("Открыться") ends it.
+- **Summary.** The svodka screen: per-crew totals and per-player attribution. It names the guilty;
+  the morning shows the cost. Closing it starts the next morning.
 
-- **Own movement** — client-authoritative NetworkTransform. Zero input latency, no prediction machinery.
-  Remote avatars interpolate ~100 ms behind; unavoidable and unreadable at this pace.
-- **Grab / place / drop** — optimistic local prediction. The initiator sees the box in hand immediately and
-  sends the request; the host's confirmation normally matches the prediction, so nothing flickers. On a lost
-  race the host denies and the loser's box visibly snaps away — rare, and thematically a feature.
-- **Throws and falls** — every client simulates the flight locally from a broadcast throw event; the host's
-  simulation is authoritative for *outcomes* and sends a settle position. Two events instead of a stream of
-  transforms.
-- **Money, purchases, handovers, equipment claims** stay strict request→confirm. Latency is imperceptible
-  there and a desynced wallet would be a real bug.
-- **Parcels at rest are kinematic.** They cannot be kicked around. Ambient physics on shared objects is the
-  main desync generator; impulses come only from explicit actions.
+Cargo model: every parcel is born with an **owner client** who will come for it on a known day, so
+"asked for a parcel that does not exist" is impossible by construction. A parcel is a cube S/M/L with
+a storage condition, a fragile flag, a code `ЗОНА-NNNN`, and a condition (intact / damp / crushed /
+opened — the damaged states arrive in M6). Money is **commission per handed-over parcel**; the only
+negative number in the game is the buyout for cargo we ourselves ruined (M6). Two meters: progress
+(only up, unlocks content) and reputation (swings, changes conditions).
 
-Explicitly rejected: full client-side physics for shared objects (no judge for two simulations of one
-contested box) and FishNet's prediction/rollback stack (weeks of work for a competitive problem this game
-does not have).
+## 2. What carries over unchanged
 
-Edge cases that must be tested (M2 and M9): two players racing for one box / slot / purchase; disconnect
-while carrying (parcel drops where the avatar stood); late join and reconnect (rejoin maps by SteamID so
-attribution survives); acting on stale state; host quitting (session ends — no host migration in the demo).
+- Host-authoritative state, client prediction with refusal, presentation derived from replicated
+  ticks. All of it is exactly what a timerless, button-driven day needs.
+- `StorageSurface` + cell grid as the one storage concept: shelves, the truck bed, counters, parcel
+  tops — and now pallet layers.
+- The front end: menu → train → depot, pause, settings, help, UI Toolkit everywhere.
+- Builders-from-primitives with config-driven dimensions; every builder is one replacement seam for
+  authored art.
+- The co-op philosophy (no mechanic needs two players) and per-player attribution via
+  `LastHandledBy` — GDD v2 asks for exactly this in §08.
 
-## 5. Milestones
+## 3. What is deleted
 
-Estimates are clean solo days — a dependency ordering, not a promise.
+Cities/destinations and truck routes; the 12-minute shift clock and every deadline; customer
+patience; hidden defects (ticking/leaking/alive/stinking), isolator rooms, overnight neutralisation;
+`ParcelDefinition`/`DestinationDefinition`/`DefectDefinition` and their content assets (parcel
+*types* no longer exist — a parcel is its instance data). The registry keeps configs and prefabs.
 
-**Progress as of 2026-08-09:** M0 and M1 done. M1 went further than planned — the flat slot list became the
-cell grid described in §2, with stacking. That was scope added deliberately, because the fridge, the pallet
-truck and the pickup counter now cost a configuration rather than a system.
+## 4. Milestones
 
-**M4.5 is built (2026-08-10).** The game opens on a menu, a session is created or joined by address, the
-crew waits in a room until somebody starts the shift, the truck drives in behind a garage door cut to its own
-bed, customers walk to the window, and every pixel of interface is UI Toolkit with `OnGUI` gone from the
-project. Three things are worth keeping:
-
-- **A note between scenes, not a service.** `SessionIntent` holds host-or-join and nothing else, so the
-  launcher never learns that menus exist - and pressing Play straight into `Depot` still works, which is the
-  only way Multiplayer Play Mode can test two players.
-- **Presentation is derived, not sent.** The truck's phase and the tick it started on already replicate, and
-  that is enough for every machine to place a moving lorry, a rising door and a walking customer. A client
-  joining mid-journey lands on the same answer as everybody else.
-- **One block of colour.** Every interface colour is a variable in `BoxCo.uss`; the real palette arrives with
-  the 3D assets and will cost a dozen lines.
-
-**M4's solo half is built (2026-08-10).** All four defects exist and are findable: ticking is heard,
-stinking hangs in a haze, a live parcel twitches, a leak spouts from the lid. Isolator rooms have pens, a
-night in the right pen turns a parcel back into ordinary cargo, and anything still broken when the truck
-leaves goes off and costs 150 with somebody's name on it. What is left of M4 needs people: Steam invites,
-four players, and re-running the audio spike with everyone talking at once. De-gated on 2026-08-10 — it runs
-whenever people are available, and nothing waits for it (see §5).
-
-Three decisions worth keeping:
-
-- **A defect belongs to the box, not to the type.** It was authored on `ParcelDefinition` and that made the
-  parcel card read the defect out loud - a type that always ticks is a label players learn instead of a sound
-  they hunt. It is now instance state rolled by the host at spawn, and the authored field survives only for
-  content that is meant to be always suspicious.
-- **Only the mesh shakes.** The collider, the cell grid and anything stacked on top hang off the parcel root,
-  so a twitching box occupies exactly the cells it did and towers on it stand still. Shaking the root would
-  have made a live parcel unstackable.
-- **A defect with no signal never spawns.** Detectability is a property of the asset - a sound, an effect or a
-  shake - and a defect authored without one stays out of the world rather than shipping an unavoidable
-  penalty.
-
-Beyond the plan, and worth the days they cost the moment anybody else plays this: a pause menu that stops the
-world only in solo, settings that persist, a rebindable control scheme, and an F1 sheet. All IMGUI, all
-placeholder (§2).
-
-**M3 is built and unproven.** The phase machine, the truck, the window, the queue, the economy and a report
-that names players all exist and run. The truck bed, the counter and the racks are one component with
-different cell counts, so unloading, loading and both directions of handover needed no placement code of
-their own. A pause menu with persisted settings came along with it, which was not in the plan and is worth
-the day it cost the moment somebody else has to play this.
-
-What closes M3 is not more code: **a player build and a two-player session.** Play mode is not proof, and the
-one milestone nobody built shipped magenta.
-
-The three loose ends going into M4: defects do not spawn at all yet, A9 needs an answer before the isolator
-can score anything, and A29 - how many towns against how many routes - can only be settled by playing.
-
-**Audio spike result (2026-08-09): passed.** A ticking parcel among ten, in a depot with four spatialised
-noise sources, is found by ear quickly and without hesitation. The GDD's central bet — that a defect can
-announce itself well enough to be hunted — holds, so the isolator, the missed-defect penalty and the whole
-perceptual-inspection design stay in. Re-test at M4 with four people talking over each other, which is the
-condition that actually matters.
-
-| # | Milestone | Days | Gate it closes |
-|---|---|---|---|
-| M0 | ✅ Foundation: stack compiles, folders, definition registry, greybox, offline controller | 2–3 | R7 version compatibility |
-| M1 | ✅ Offline carry slice: interaction, carrying, throwing, cell grid, stacking, audio spike | 2–3 | carrying feels good; a tick is audible |
-| M2 | ✅ Same over the network, 2 players, races, disconnects, prediction | 5–6 | **first multiplayer interaction test — passed** |
-| M3 | Crude shift, both directions: truck unload → racks → window → take-in → truck load → dispatch → report → next day on the same racks | 7–9 | **first 2-player gameplay test** |
-| M4 | Steam invites, 4 players, audio re-test — floats until people are available; ~~defects, isolator~~ ✅ | 5–6 | is it audible, is it funny — **de-gated 2026-08-10**, blocks nothing |
-| M4.5 | ✅ Front end: main menu, waiting room, invite-by-address, UI Toolkit everywhere, the arriving truck, walking customers | 7–9 | menu → room → shift, two players — **in a build, still to run** |
-| M5 | 25 parcel types, conveyor, leaking, sorting audit, report v1, full 12 minutes | 6–8 | **first full shift** |
-| M6 | Shop: pallet truck, fridge + perishables | 4–5 | does new cargo really break the layout |
-| M7 | Build mode, expansion, save | 6–7 | **first progression playtest** |
-| M8 | Solo AI worker | 4–5 | solo playability |
-| M9 | Reconnect and session resilience | 3–4 | R8 state integrity |
-| M10 | Performance and proxy LOD | 3–4 | R6 |
-| M11 | Polish to a complete demo, including the real interface in UI Toolkit (see §2) | 5–7 | — |
-
-**The M4 gate was removed on 2026-08-10, by the designer's call.** The four-player fun check still exists —
-the GDD's question of whether anybody laughs has not been answered, only postponed — but it needs people who
-are not currently available, and waiting on it had started to block everything else. It now floats: it runs
-whenever there are hands, no later milestone waits for it, and the plan accepts that some built work may end
-up postdating a failed check.
-
-## 6. Schedule reality
-
-Sum: ~59–72 clean days, i.e. 12–15 weeks solo for the full demo — M3 grew by the second cargo flow (A22),
-and M4.5 added the front end: menu, waiting room, UI Toolkit and the truck that actually arrives. The GDD's
-"3–4 weeks" was realistic up to the four-player check (~20 days), which is almost certainly what it meant;
-that check is now unscheduled, so the full-demo decision has no fixed date either.
-Cuts that do not damage the core hypothesis (chaos co-op + attribution + perceptual defects), in order:
-AI worker; warehouse expansion; second conveyor; leaking defect; customer archetypes down to one model.
-Never cut: the report with attribution, the truck's two phases, window + queue, ticking + isolator, the 25 stickers, basic
-build mode, saving.
-
-## 7. GDD ambiguities
-
-None of these block M0–M2. A4, A5 and A12 were wanted before M3 and are answered. A23, A24, A26, A29 and A30 came out of A22 and were agreed on
-2026-08-09. They are still guesses at a mechanic the GDD does not contain rather than things the GDD says,
-so they are worth re-reading once the loop is playable — A29 in particular can only be settled by playing.
-
-| # | Question | Placeholder until answered |
+| Milestone | Contents | Status |
 |---|---|---|
-| A1 | Demo scope lists 4 stations, §5 lists 6 (packing, cleaning) | no packing station; cleaning is what happens to puddles (A8) |
-| A2 | Fragile cargo appears in the balance table and report but not the demo scope | `fragile` flag exists in data, no mechanic |
-| A3 | Pallet truck is both a base dock tool and purchase #1 | start without it, so the first purchase is felt |
-| A4 | ✅ **Answered:** a destination is where the parcel is addressed to. Each destination owns a rack sector, sorting means putting a parcel in the sector its address belongs to, and the pickup code carries that sector. **Amended by A22:** inbound parcels are all addressed to this town, so they cannot be sorted by city. A destination gains a local/remote flag — local ones are town sectors and sort the inbound flow, remote ones are truck routes and address the outbound flow | — |
-| A5 | ✅ **Answered:** an isolated parcel can be taken back out and handed over. A customer whose parcel is lost for good can be turned away by the player. A customer whose parcel is merely still somewhere in the depot comes back on a later day | — |
-| A6 | When is a sorting mistake locked in? **Amended 2026-08-09:** there is no wrong handover any more. A customer reads the code off whatever lands on the counter and takes their parcel or says it is not theirs, so the window cannot be got wrong - only got slowly. The mistakes that remain are the truck's route and a customer who ran out of patience | sector mistakes audited at end of shift, so re-sorting fixes them |
-| A6b | **Does a parcel merely thrown onto a shelf count as sorted?** It lies there physically but occupies no cells, so the end of shift audit cannot see it. Three options: it does not count (throwing is fast but has to be tidied up), it counts (snapping becomes optional), or it settles into free cells by itself. This changes the tempo of the whole sorting loop and is needed before M5. | does not count — a loose parcel is invisible to storage |
-| A7 | Is spoiled perishable the same as the leaking defect? | separate `Spoiled` state: lost payout, not a 150 penalty |
-| A8 | What cleans up puddles with no cleaning station? | they evaporate after N seconds; slippery while present |
-| A23b | ✅ **Answered 2026-08-10:** a parcel that spends the night in the pen for its own defect is ordinary cargo the next morning. Containment is a state a parcel passes through on its way back to being deliverable, not the end of its life - without this an isolator is a bin, a posted defect can never be shipped, and the pens fill up over a long session until there is nowhere to put the next one | — |
-| A9 | Is isolated cargo paid for? Does it still bang? Superseded in part by A5: the customer does come and the parcel can be fetched back out, so what is the penalty for handing over a parcel that is still defective? | fetching it out and handing it over pays normally but counts as a delivered defect; bang only outside the isolator |
-| A20 | ✅ **Built 2026-08-10:** a customer at the window can be sent home with a key of its own, for a small penalty. It exists because a parcel really can be gone - misrouted, blown up, buried - and a queue whose front cannot be cleared eats the whole shift behind it. Customers still do not come back on a later day; that part waits | — |
-| A21 | ✅ **Answered:** one isolator per defect type. Four were named, not three - ticking, leaking, moving, stinking - which is exactly the `DefectBehaviour` set, so the rooms are generated one per registered defect rather than counted in code. Adding a defect asset adds its room | — |
-| A22 | ✅ **Answered, and it replaces the GDD's shift structure.** Cargo runs both ways: the truck brings parcels addressed here (plus this depot's own misroutes coming back), customers bring only parcels addressed away. Outbound cargo is stored like any other and loaded into the same truck. The truck has an unloading phase and a loading phase, the second beginning the moment the bed is empty; a dispatch button closes it, and its departure ends the day. Loading a parcel for a destination the truck is not visiting is a penalty. See §1 "The day, end to end". It lands in M3, not after M5 — deferring it would mean building the shift loop twice | — |
-| A23 | ✅ **Agreed.** The GDD's waves are gone: it describes trucks every ~90 s across a 12-minute shift, A22 describes one truck whose departure *is* the end of the day. These cannot both be true, and the truck wins. It describes trucks arriving every ~90 s across a 12-minute shift; A22 describes one truck whose departure *is* the end of the day. These cannot both be true | one truck per shift. Its cargo is sized to fill the 12 minutes. Revisit at M5 when the full shift is first tuned |
-| A24 | ✅ **Agreed:** the shift timer forces the truck out; the button only ends the day early. | the shift timer forces the truck out; the button only ends it early. An unbounded day is not a state the report can be written from |
-| A25 | ✅ **Answered:** yes, a customer may hand in a parcel for a city the truck is not visiting today. It stays in the warehouse until a truck goes there. Note the two different meanings of "saved": cargo surviving **from one shift to the next inside a session** is just state that nobody clears, and belongs in M3; cargo surviving **quitting the game** is a file, and stays in M7 | — |
-| A26 | ✅ **Agreed:** paid on dispatch. | on dispatch. The report the design asks for has a "shipped" line, and paying at both ends would double-count. Accepting a parcel and never shipping it earns nothing and costs nothing |
-| A27 | ✅ **Answered:** yes, a parcel handed in by a customer can be defective. Inspection now has two doors instead of one, which is the strongest version of the mechanic — a stranger puts a ticking box on your counter and walks off | the rule is in from M3; the spawn weight for defective take-ins stays at 0 until M4, because until the isolator exists such a parcel has nowhere to go |
-| A28 | ✅ **Answered:** a parcel sent to the wrong city is not lost — a later truck returns it, and it must then be shipped correctly. The penalty is charged once, when it leaves | — |
-| A29 | ✅ **Agreed on a starting value, but this one is only settled by playing.** How many remote destinations against how many routes a day? With N cities and 2 routes an outbound parcel waits ~N/2 shifts, and the racks quietly fill with cargo nobody can ship yet | 2–3 remote destinations in M3, so a parcel rarely waits more than a day. This is the number that decides whether storage pressure is a mechanic or a softlock, and only playing can set it |
-| A30 | ✅ **Agreed.** Follows from A27: what may a player do with a defective parcel a customer is holding out? Refuse it at the window, take it and isolate it, or take it and ship it? | take it, and it is then an ordinary defect — isolating it is right and shipping it is a penalty. Refusing at the window is the same feature as turning a customer away (A20), so it waits for the same milestone |
-| A31 | The new menus force the language half of A19 early: Russian menus over English prompts is not a state anything ships in | the visible interface speaks Russian for now, matching the people who will playtest it; proper localisation stays an M11 question |
-| A32 | What is a room code before Steam? | the host's address, on the invite panel with a copy button, joined by a field in the main menu. One view — Steam later replaces its backend, not the flow |
-| A33 | How long does the truck take to drive in and out? | a few seconds each, in `BalanceConfig`. Pure theatre, tuned by eye |
-| A10 | Does ticking explode mid-shift? | no, only at end of shift |
-| A11 | Solo promises an AI worker, but hiring is purchase #5 at 5000 | one free AI in solo from shift one; the purchase is an extra hire |
-| A12 | ✅ **Answered:** rooms, not one hall. A large central rack room, and from it doors to the isolator space, to the customer room with the service windows, and to the truck bay | — |
-| A13 | Is XL carried by one player? | yes, with a speed penalty; two-handed oversize is EA. Shelves no longer refuse XL by a flag — it fits or it does not, by cells. To keep it homeless, make shelves shallower than its footprint |
-| A14 | Parcel schema has no price, pickup code or spawn weight | price from size/route tables in `BalanceConfig`, code generated at runtime, weight on the definition |
-| A15 | Stink is described as an effect of spoiled perishables, but is not a demo defect | puddle without the cloud in the demo |
-| A17 | "You'll have to demolish something" — selling equipment is undefined | equipment is never sold, only moved |
-| A18 | Does the save belong to the host? | yes, one slot, host-owned; the wallet is shared |
-| A19 | Language (GDD is Russian, Next Fest traffic is English) | all game text lives in data; decide the language set by M11 |
-| — | **Voice chat is still promised in GDD §10** but was cut on 2026-08-09. The EA "dispatcher with a PA system" idea rested entirely on it. Designer decision needed. |
+| M0–M4.5 | greybox, carrying, storage, net, front end, train | ✅ under GDD v1 |
+| M5 — ПВЗ core | new parcel model, phase machine (morning→svodka), pallet, owner-born clients, commission, progress/reputation, zone racks, svodka | ✅ |
+| M6 — damage | damp/crushed states, fragile-throw, cold chain + fridge, puddles + mop, packing kits, shelf refusal, buyout, утилизатор | ✅ |
+| M7 — the window, full | fitting room + sounds, client refusal outcome, странные клиенты (document checks), replies | |
+| **M8 — intake & marking** | приёмка table, scanner, dial scales, stamp + editor, stickers, ПКМ precision mode, hand states | **next** |
+| M9 — night | shop, furniture rearrangement (grid, night-only), progress unlocks | |
+| M10 — world | morning news, event catalog (data assets), full svodka spec, garage-sale poster beat | → демка |
+| M4 (floating) | Steam, four players, audio re-test | waits for people |
 
-## 8. Critical path
+Post-demo backlog (designer's own list): heavy, сухо, garage sale event, тетрис-погрузка, плёнка as
+consumable, competitors/diversions as mechanics, отправления beyond the simple form.
 
-```
-M0 foundation → M1 carry/snap offline → M2 the same networked (2p)
-  → M3 crude shift → M4.5 front end
-  → M5 content + conveyor + full 12 minutes → M6 shop → M7 build mode + save
-  → M8 AI, M9 reconnect, M10 performance → M11 polish → complete demo
+## 5. M5 in detail — what is being built right now
 
-M4 (Steam, 4 players, the fun check) floats beside the path: it runs whenever
-people are available, and nothing waits for it.
-```
+**Parcel.** Instance data replicates as `size` (S/M/L cubes), `storage` (normal/cold), `fragile`,
+`condition`, `zone` + `number` (the code), `outbound` flag. No definition index. The mesh is built
+from size; the lid carries a colour stripe (storage), the HUD card reads the code. Cold and fragile
+*generate* in M5 but have no consequences until M6 — the fridge does not exist yet, so M5 rolls
+`storage = normal` only.
 
-| Check | After | Clean days in |
-|---|---|---|
-| First multiplayer interaction test — **passed 2026-08-09** | M2 | ~10 |
-| First 2-player gameplay test | M3 | ~17 |
-| Menu → room → shift, two players, in a build | M4.5 | ~25 |
-| First full 12-minute shift | M5 | ~32 |
-| First progression playtest | M7 | ~43 |
-| First 4-player chaos/fun test | M4 | whenever people are available (+5–6 days when it runs) |
+**Phases.** `Idle → Waiting → TrainArriving → Morning → Day → TruckArriving → Evening →
+TruckLeaving → Night → Summary → Morning…`. Day 1 starts at Morning with the pallet already standing
+(the designer's own leaning in §04). The truck rig and garage door reuse the old arriving/leaving
+theatre unchanged.
 
-## 9. Post-demo / EA
+**Pallet.** A 6×6-cell base at the truck bay; parcels pack into full-size layers (L, then M, then S),
+each layer a `StorageSurface`; a translucent film box shrinks as layers empty. Top-down rule: a
+parcel can be taken only when no layer above it holds anything; nothing can ever be placed back.
+Pallet existence replicates as a record list; each machine builds the scenery for itself, and the
+parcels on it replicate exactly like parcels anywhere else, so late join costs nothing.
 
-Live cargo, oversize, valuables and a safe, a second window, 12 destinations, 5–6 players, pen, forklift,
-night shift, second floor, second location, cosmetics. Cheap hooks taken now because they cost nothing:
-`Pen`/`Wide` routes and `Alive`/`Stinking` defects already exist in the enums but never spawn; a pen, a safe
-or a fridge is a storage surface with a different cell count rather than a new system; the pickup window is an
-instance, not a singleton; destinations and player counts are data. Not pre-built: multi-carrier oversize,
-second floor, host migration.
+**Clients.** Planned when their pallet spawns: every parcel gets an owner who comes on the pallet's
+day, plus a few bringers with returns (outbound-flagged boxes, the old poster flow). One at a time,
+no patience. Collector: the right parcel on the counter is taken, commission + progress. **E** is the
+player's refusal: reputation down, client leaves, their parcel is flagged outbound (returns to the
+aggregator — placeholder, see B5). Day ends when the plan and the queue are both empty.
+
+**Economy.** `commissionBySize`, `shippedPayPerParcel`; progress +1 per handled parcel, reputation −1
+per refusal, +1 per clean day. The truck bed accepts only outbound-flagged cargo (predicted and
+enforced through the same `CanPlace`).
+
+**Svodka.** The old report panel reworked: issued / returns taken / shipped / refusals, progress and
+reputation deltas, per-player blame, and a continue button that starts the morning.
+
+**Turning a box, and keeping the turn.** Holding `Player/Inspect` (RMB) turns the carried box in the
+hands, freely, on both axes; the controller drops the look while it is held, so one mouse is never
+doing two jobs. The turn itself is local — what the depot must agree on is where the box lands, not
+the gesture — and on placement it becomes one of **four quarter turns about the shelf's upright**
+(`ParcelOrientation`), sent as a byte inside `ParcelPlacement`.
+
+Four rather than all twenty-four axis-aligned orientations: a parked box is always lid up, because its
+lid is the face other boxes stack on and one laid on its side would be a hole in a rack that nothing
+could be built over.
+
+Which quarter is chosen by asking the player's question — *which side of this box am I looking at, and
+which turn puts it back towards me* — not by taking the smallest turn. They agree whenever the box is
+near square already and part company once it has been rolled about, where smallest-turn can leave the
+side being read pointing away. Measured against the four candidates, the facing rule's worst case is
+45°, which is the floor for a 90° step; smallest-turn reaches 180°.
+
+Every parcel is a cube, so orientation never changes the cells filled and no placement rule moves. The
+one thing it does touch is a parcel's own top face: its grid is counter-rotated back square with the
+shelf, or cell (0,0) would start from a different corner on every box and a tower would step sideways
+as it rose.
+
+**Daylight, driven by work.** The day is one number, 0 (first light) to 1 (deep night), and the depot
+walks along it *as the work gets done*: each phase owns a contiguous stretch, and the phase's own
+progress says how far along it we are. `GameSession.PhaseProgress` answers with **work** for the
+phases that contain work — clients served during the day, outbound cargo loaded during the evening —
+and with elapsed seconds only for the beats that are pure theatre (the morning, a vehicle driving).
+The work fraction is a replicated float the host recomputes as things happen, and it is deliberately
+monotonic: taking a box back off the lorry does not put the sun back up.
+
+`DaylightRig` samples four authored `SkyState` keys (`DepotGreyboxConfig`) around that position and
+drives the sun, the flat ambient, the skybox and the depot's lamps. Easing is exponential rather than
+constant-speed, so a five-percent step (one client of twenty) and a whole-phase jump both settle over
+the same second and a half; a machine joining mid-day starts settled rather than watching a sunrise
+it missed.
+
+**No sun, and stars.** `Assets/BoxCo/Art/DepotSky.shader` draws a gradient and a generated star field
+and never draws a sun disc — Unity's procedural skybox put a second, brighter sun in the window every
+time the light swung. The directional light still moves and still drags the shadows with it. The
+material is referenced from the greybox config (not `Resources`, so no name lookup) and instanced at
+runtime, or writing colours into it would edit the asset on disk. The hall is roofed with one glazed
+skylight over the central aisle - the only real sun indoors, so a patch of daylight crosses the floor
+while the lamps do the rest of the lighting.
+
+## 5b. M6 in detail — damage
+
+The first milestone where money goes backwards, and every route into it is something a player did.
+
+**States.** `ParcelCondition` becomes real: intact / damp / crushed / opened. Damp and crushed are one
+state — spoiled — wearing two faces, and the face is the lesson: wet means cold cargo was left out,
+dented means it was thrown. Opened is not damage (M7's fitting room) and cannot be repaired.
+
+**Two causes, both avoidable by reading.** Fragile plus a throw is instant, with no dice roll
+anywhere: the sticker says do not throw. Cold plus a night outside the fridge is the cycle one, and
+it leaves a puddle. A puddle soaks whatever loose box is standing in it *the following* night — never
+the same night it appeared, so a puddle is a warning the crew get a morning to act on rather than a
+trap that has already sprung.
+
+**The night resolves as it ends**, inside `CloseDay` before the svodka is stamped, so the svodka can
+name who left what where — and the morning is the first time anyone *sees* the damp boxes and the
+puddles. Splitting the accusation from the sight of it is GDD v2 §01's co-op loop, verbatim.
+
+**Shelf = protection**, expressed as one flag: `StorageSurface.IntactOnly`. Racks, the fridge and the
+lorry bed take whole cargo only; a box that spoils while on a shelf comes off it the moment it
+happens, load and all. Broken boxes live on the floor, in the way, which is the pressure they are for.
+`KeepsCold` is the fridge's other flag and the whole of the cold chain.
+
+**Restoration is a place, not a number.** The packing bench mends whatever spoiled box is put on it,
+spending one kit off the shelf beneath it. Kits are objects, laid out fresh each morning, so "two
+repairs left" is something the crew can see across the hall and argue about — and the day's second
+finite resource after floor space. The shop that sells them is M9; until then the morning refills them.
+
+**The buyout.** Spoiling charges `penaltySpoiled` on the spot, and the wording matters: the aggregator
+will not take back what we broke, so we buy the item and it becomes ours. That is what makes the
+utiliser coherent — a chute that pays a pittance for something we now own, trading floor for money at
+a rate that is never worth it. A spoiled box can also still be handed over: the client takes it and
+reputation pays. Fix it, refuse them, or wear it — the three outcomes of §05.
+
+## 5c. The visual prototype kit
+
+Everything visible is procedural - no imported model, texture or asset anywhere - and it all comes
+from one system under `Scripts/Visual/`:
+
+- **`MeshKit`** generates the geometry the style is made of: chamfered boxes, low-poly cylinders,
+  cones, faceted spheres and seed-jittered rocks. Flat shading everywhere (vertices never shared
+  between facets) plus a small chamfer is the entire look. Meshes cache by parameters - a hundred
+  parcels are one mesh.
+- **`VisualTheme`** (asset in `Content/Config/`) is the one palette and the bevel rules. Restyling
+  the game is editing that asset. Arrays (foliage, skin, outfits) exist for seeded variety:
+  everything picks deterministically, never through Random, so all machines grow the same world.
+- **`PartKit` / `MaterialKit`** place parts (never with colliders) and hand out cached matte,
+  translucent and emissive materials off the one greybox template.
+- **`CharacterKit`**, **`VehicleKit`**, **`ParcelVisualKit`**, **`EnvironmentKit`** compose models:
+  people with heads, arms and caps; the truck's cab, wheels and lights; the mail car's underframe,
+  bogies and window frames; taped parcels with labels; trees, bushes, rocks, hills, mountains,
+  poles, lamps, rails and fences.
+
+Visual and gameplay stay separated: dressing lives under a `VisualRoot` child, colliders and
+surfaces stay where they were, and any kit call can later be swapped for instantiating an authored
+prefab without touching logic. The journey outside the train is now three parallax bands (fence
+line at full speed, forest at 0.45, mountains at 0.12) whose pieces wrap ahead of the ride, plus an
+hour-tinted exponential fog that separates the planes.
+
+**The showcase** (`Scenes/Showcase.unity`, «Галерея моделей» in the main menu) lays every generated
+model out on one field: fly camera (F), sprint (Shift), the day on keys 1-4 through
+`DaylightRig.OverridePosition`, key list on screen, Esc back to the menu. No session, no network,
+no collisions - it is the workbench the style is judged on.
+
+## 6. GDD v2 ambiguities and placeholder decisions
+
+The old A1–A33 list tracked GDD v1 and is retired with it (git history keeps it). New list:
+
+- **B1. Morning/Day/Night buttons.** §01 says morning ends "automatically" but day "opens by
+  button", and night ends with «Открыться» while svodka sits between night and morning. Placeholder:
+  night → green button → svodka → its continue button → morning → after `morningSeconds` (pacing,
+  not pressure) the day begins and clients start walking. Needs the designer to bless the exact
+  button count.
+- **B2. All economy numbers.** Commission, shipping pay, reputation steps, parcels per day and
+  growth, bringers per day — placeholders in `BalanceConfig`, tagged in tooltips.
+- **B3. Shelf slots vs geometry.** §10 says S/M/L = 1/2/4 slots with 25/40/60 cm cubes; a 2D cell
+  grid cannot express 1/2/4 with square cubes. Placeholder: cell 0.25 m, cubes 1³/2³/3³ cells
+  (0.25/0.50/0.75 m), so real capacity ratio is 1/4/9. Designer to say whether 1/2/4 is load-bearing.
+- **B4. Zones.** Codes are `ЗОНА-NNNN`; zone labels live in `DepotGreyboxConfig.rackZones` and name
+  the racks. Which zone a parcel gets is random; sorting by zone is player convention, not a scored
+  rule — nothing in GDD v2 penalises shelving into the "wrong" zone.
+- **B5. A parcel whose client left without it.** GDD v2 has no unclaimed-parcel mechanic (§99
+  rejects it). Placeholder: after a refusal the parcel is flagged outbound and returns to the
+  aggregator that evening, so shelves do not silt up. Same for the day's-end leftovers of refused
+  clients.
+- **B6. Fitting room capacity, client archetypes, replies, how the code is spoken** — §05 open;
+  M5 shows the code in the prompt line as before.
+- **B7. Layout.** §06 blocks the level metric and start layout; the current greybox stays, minus the
+  isolator wing, plus pallet spots in the bay. Player metrics from §10 (camera 1.55, walk 2.5, L
+  slows) land in M8 with the rest of interaction.
+- **B8. Vehicle capacity / overflow.** Placeholder: the bed is the capacity; what does not fit stays
+  and ships next evening, no penalty.
+- **B9. Pallet spots.** Up to 3 pallets stand in the bay; a fourth reuses the oldest spot. Silt is
+  meant to be visible («три паллета посреди прохода»), so overlap is a feature until layout lands.
+- **B11. What a puddle damages.** §02 gives the "сухо" property its own line (damaged by standing in
+  a puddle) but §99 defers сухо to post-demo, while §06 says flatly that everything on the floor is
+  vulnerable to puddles. Placeholder: the §06 reading — a puddle soaks any loose box standing in it
+  overnight, and сухо when it lands can mean something stricter.
+- **B12. Puddles do not grow.** §99 asks the prototype about "скорость роста зоны лужи", which implies
+  they spread over time. A growing puddle is a countdown wearing a coat, so for now one appears at full
+  size with the night and stays that size until mopped.
+- **B13. Handing over a spoiled parcel.** §05 lists it as the third outcome and gives it no price. It
+  costs `reputationSpoiledHandover` and pays the normal commission — the client did get their thing.
+- **B14. The mop.** §10 makes the mop a tool that occupies the hands, which is the hand-state system in
+  M8. Until then a puddle is cleared by holding the interact key on it with free hands.
+- **B10. Svodka close.** One player's continue press moves everyone to morning. §08 leaves "who
+  presses" open.
+
+## 7. Editor-side steps for the user
+
+M5 needs no editor work: content assets are deleted, not added, and the registry asset is edited in
+place. If the console complains about the UI catalog after pulling, run **BOXCO > Rebuild UI
+Catalog** once.

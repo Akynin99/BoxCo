@@ -33,11 +33,14 @@ namespace BoxCo.Gameplay
         private InputAction _interactAction;
         private InputAction _releaseAction;
         private InputAction _refuseAction;
+        private InputAction _inspectAction;
+        private InputAction _lookAction;
         private float _releaseHeldSince = -1f;
         private bool _throwFired;
         private PlacementGhost _ghost;
         private IInteractable _target;
         private Parcel _highlighted;
+        private Puddle _mopping;
 
         public ParcelCarrier Carrier { get; private set; }
 
@@ -78,6 +81,11 @@ namespace BoxCo.Gameplay
             _interactAction = actions.FindAction("Player/Interact");
             _releaseAction = actions.FindAction("Player/Drop");
             _refuseAction = actions.FindAction("Player/Refuse");
+            _inspectAction = actions.FindAction("Player/Inspect");
+
+            // The same delta the camera uses. Read here rather than off the mouse directly so that
+            // inspecting keeps working for anything the look is ever bound to.
+            _lookAction = actions.FindAction("Player/Look");
         }
 
         private void OnDisable()
@@ -87,6 +95,16 @@ namespace BoxCo.Gameplay
                 _ghost.Hide();
             }
 
+            // Opening the pause menu switches this component off, and if that happened mid-turn the flag
+            // would still be set when it came back - leaving the camera locked with nothing holding it.
+            Carrier.StopInspecting();
+
+            if (_mopping != null)
+            {
+                _mopping.StopCleaning();
+                _mopping = null;
+            }
+
             // A remote player's interactor is disabled the moment it spawns, and a parcel left glowing
             // because of it would glow on everyone's screen.
             SetFocus(null);
@@ -94,6 +112,7 @@ namespace BoxCo.Gameplay
 
         private void Update()
         {
+            UpdateInspect();
             UpdateTarget();
 
             if (_interactAction != null && _interactAction.WasPressedThisFrame())
@@ -101,15 +120,62 @@ namespace BoxCo.Gameplay
                 Activate();
             }
 
-            // Its own key rather than the context action. Sending somebody away costs money and cannot be
-            // taken back, and the interact button gets pressed several hundred times a shift a metre from
+            UpdateMopping();
+
+            // Its own key rather than the context action. Refusing somebody costs reputation and cannot be
+            // taken back, and the interact button gets pressed several hundred times a day a metre from
             // the queue.
             if (_refuseAction != null && _refuseAction.WasPressedThisFrame() && _target is Customer customer)
             {
-                customer.RequestTurnAway();
+                customer.RequestRefuse();
             }
 
             UpdateRelease();
+        }
+
+        /// <summary>
+        /// Keeps a mop going while the key is down and the aim has not wandered.
+        ///
+        /// The interact key is a press everywhere else in the game, and this is the one thing that takes
+        /// a moment - so the press starts it and this keeps it alive. Look away or let go and it stops
+        /// where it stood, because a half-mopped puddle that finished itself would be a lie.
+        /// </summary>
+        private void UpdateMopping()
+        {
+            bool holding = _interactAction != null && _interactAction.IsPressed();
+            var aimed = _target as Puddle;
+
+            if (_mopping != null && (_mopping != aimed || !holding || Carrier.IsCarrying))
+            {
+                _mopping.StopCleaning();
+                _mopping = null;
+            }
+
+            if (aimed != null && holding && !Carrier.IsCarrying)
+            {
+                _mopping = aimed;
+                aimed.KeepCleaning();
+            }
+        }
+
+        /// <summary>
+        /// Holding the inspect key turns the box in the hands instead of turning the head.
+        ///
+        /// It costs nothing when the hands are empty - the key simply does not apply - so there is no need
+        /// to explain why it sometimes works. The camera stands still while it is held, because the mouse
+        /// cannot be doing both, and a box you can only examine while the room spins is no use for
+        /// reading the code off a label.
+        /// </summary>
+        private void UpdateInspect()
+        {
+            if (_inspectAction == null || !Carrier.IsCarrying || !_inspectAction.IsPressed())
+            {
+                Carrier.StopInspecting();
+                return;
+            }
+
+            Vector2 delta = _lookAction != null ? _lookAction.ReadValue<Vector2>() : Vector2.zero;
+            Carrier.Inspect(delta);
         }
 
         /// <summary>
@@ -203,7 +269,7 @@ namespace BoxCo.Gameplay
             // Carrying something and aiming at nothing useful still has an answer, so say what it is.
             if (_target == null && Carrier.IsCarrying)
             {
-                Prompt = "[Q] Положить     [удержать Q] Бросить";
+                Prompt = "[Q] Положить     [удержать Q] Бросить     [удержать ПКМ] Повертеть";
             }
 
             SetFocus(focus);
@@ -280,10 +346,16 @@ namespace BoxCo.Gameplay
             Vector2Int origin = surface.GetOriginCell(AimPoint, carried.FootprintXZ);
             bool allowed = surface.CanPlace(carried, origin, out string _);
 
+            // Shown in the orientation it would actually land in, not square to the shelf. The preview is
+            // the only place a player can check that the face they turned towards themselves is the face
+            // that will end up looking back at them.
+            Quaternion orientation =
+                surface.transform.rotation * ParcelOrientation.Get(Carrier.OrientationOn(surface));
+
             _ghost.Show(
                 carried,
                 surface.GetPlacementPosition(carried, origin),
-                surface.transform.rotation,
+                orientation,
                 allowed);
         }
 

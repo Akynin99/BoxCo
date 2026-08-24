@@ -28,6 +28,7 @@ namespace BoxCo.Gameplay
         [SerializeField] private float maxPitch = 85f;
 
         private CharacterController _controller;
+        private ParcelCarrier _carrier;
         private InputAction _moveAction;
         private InputAction _lookAction;
         private InputAction _sprintAction;
@@ -38,6 +39,7 @@ namespace BoxCo.Gameplay
 
         private void Awake()
         {
+            _carrier = GetComponent<ParcelCarrier>();
             _controller = GetComponent<CharacterController>();
             if (_controller == null)
             {
@@ -82,9 +84,18 @@ namespace BoxCo.Gameplay
 
         private void Update()
         {
+            // The svodka has a clickable button, so it borrows the cursor the same way a menu does - but
+            // through this component's own lock, because two owners of the cursor lock is how you get a
+            // menu you cannot click. Movement stays alive; only the look is surrendered with the mouse.
+            GameSession session = GameSession.Instance;
+            bool summary = session != null && session.Phase == ShiftPhase.Summary;
+            SetCursorLocked(!summary);
+
             // Escape belongs to the pause menu, which switches this component off - and switching it off is
-            // what frees the cursor. Two owners of the cursor lock is how you get a menu you cannot click.
-            if (Cursor.lockState == CursorLockMode.Locked)
+            // what frees the cursor. Turning a box over borrows the mouse the same way, without unlocking
+            // it: the head stays still while the hands work.
+            bool inspecting = _carrier != null && _carrier.IsInspecting;
+            if (Cursor.lockState == CursorLockMode.Locked && !inspecting)
             {
                 ApplyLook();
             }

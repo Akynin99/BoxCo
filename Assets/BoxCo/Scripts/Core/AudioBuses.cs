@@ -17,7 +17,7 @@ namespace BoxCo.Core
     /// Deliberately not an AudioMixer. A mixer is an asset with exposed parameters that has to be authored,
     /// wired and kept in step with the code that reads it; this is a list of sources and a multiplier, which
     /// is all three sliders currently need. When effects need routing rather than volume - reverb inside the
-    /// isolator, ducking under a bang - a mixer replaces this without any call site changing.
+    /// fitting room, ducking under a bang - a mixer replaces this without any call site changing.
     ///
     /// A source registers the volume it wants at full slider, because the slider multiplies that rather than
     /// replacing it: a parcel's tick and the room tone are not meant to be equally loud.

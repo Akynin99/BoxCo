@@ -1,0 +1,8 @@
+﻿<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="showcase-overlay" class="showcase-overlay">
+        <ui:VisualElement class="showcase-panel">
+            <ui:Label text="Галерея моделей" class="settings-heading" />
+            <ui:VisualElement name="showcase-keys" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -1,41 +1,84 @@
-using BoxCo.Data;
+﻿using BoxCo.Data;
+using BoxCo.Visual;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// Presentation for one parcel: the sticker from its definition applied to the mesh child.
+    /// Presentation for one parcel: the boxed-up look under a VisualRoot, the highlight, and the face
+    /// it pulls when it is broken. The three reading distances of GDD v2 §02 - size and silhouette from
+    /// across the room, the stripe and the tab from nearby, the code from the HUD card at arm's length.
     ///
     /// A pure view. It owns no state, decides nothing and never talks to the network - the authoritative
-    /// parcel state lives next to it on the same object and is replicated separately from milestone M2.
+    /// parcel state lives next to it on the same object and replicates separately.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class ParcelView : MonoBehaviour
     {
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
-        private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
 
         /// <summary>How far towards white a parcel goes while the player is aiming at it.</summary>
         private const float HighlightBlend = 0.55f;
 
         private MaterialPropertyBlock _propertyBlock;
-        private MeshRenderer _renderer;
+        private MeshRenderer _body;
+        private Transform _visualRoot;
+        private Vector3 _rootScale = Vector3.one;
+        private DepotGreyboxConfig _greybox;
+        private Color _baseColor = Color.grey;
         private bool _highlighted;
 
-        public ParcelDefinition Definition { get; private set; }
-
-        /// <summary>Applies everything the definition says about how this parcel looks.</summary>
-        public void Apply(ParcelDefinition definition, MeshRenderer renderer)
+        /// <summary>Builds the whole look from what the parcel is. Called once, from the parcel's build.</summary>
+        public void Build(Parcel parcel, DefinitionRegistry registry)
         {
-            if (definition == null || renderer == null)
+            if (parcel == null || registry == null || registry.Greybox == null || registry.Theme == null)
             {
-                Debug.LogError("[BOXCO] Cannot apply a parcel view without a definition and a renderer.", this);
+                Debug.LogError("[BOXCO] Cannot build a parcel view without the parcel and its configs.", this);
                 return;
             }
 
-            Definition = definition;
-            _renderer = renderer;
-            renderer.sharedMaterial = GreyboxMaterials.ParcelBase;
+            _greybox = registry.Greybox;
+
+            _body = ParcelVisualKit.Build(
+                transform, registry.Theme, _greybox, parcel.Dimensions,
+                _greybox.StorageStripeColor(parcel.Storage), _greybox.ZoneColor(parcel.Zone),
+                out _visualRoot);
+
+            _rootScale = _visualRoot.localScale;
+            ApplyCondition(parcel.Condition);
+        }
+
+        /// <summary>
+        /// What being broken looks like, and the point is that the two kinds look *different*.
+        ///
+        /// A dark, sagging box means somebody left cold cargo out overnight; a dented one means it was
+        /// thrown or crushed. Both behave identically - the state is one state - but a player who cannot
+        /// tell them apart never learns which mistake they made, and the whole design rests on the
+        /// mistake being legible (GDD v2 §02).
+        /// </summary>
+        public void ApplyCondition(ParcelCondition condition)
+        {
+            if (_greybox != null)
+            {
+                int index = (int)condition;
+                Color[] colors = _greybox.conditionColors;
+                _baseColor = colors != null && index >= 0 && index < colors.Length
+                    ? colors[index]
+                    : _greybox.parcelColor;
+            }
+
+            if (_visualRoot != null)
+            {
+                // Squashed a little and unevenly, so a broken box reads from across the room by
+                // silhouette and not only by tint - the far reading distance of the three.
+                _visualRoot.localScale = condition switch
+                {
+                    ParcelCondition.Damp => Vector3.Scale(_rootScale, new Vector3(1.02f, 0.90f, 1.02f)),
+                    ParcelCondition.Crushed => Vector3.Scale(_rootScale, new Vector3(0.94f, 0.88f, 1.03f)),
+                    ParcelCondition.Opened => Vector3.Scale(_rootScale, new Vector3(1f, 1.06f, 1f)),
+                    _ => _rootScale
+                };
+            }
 
             Repaint();
         }
@@ -56,29 +99,24 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// One place that writes the property block. Tint and highlight both land in the same colour, so
-        /// setting either separately would erase the other.
+        /// One place that writes the property block. Base colour and highlight both land in the same
+        /// colour, so setting either separately would erase the other.
         /// </summary>
         private void Repaint()
         {
-            if (Definition == null || _renderer == null)
+            if (_body == null)
             {
                 return;
             }
 
             Color tint = _highlighted
-                ? Color.Lerp(Definition.LabelTint, Color.white, HighlightBlend)
-                : Definition.LabelTint;
+                ? Color.Lerp(_baseColor, Color.white, HighlightBlend)
+                : _baseColor;
 
             _propertyBlock ??= new MaterialPropertyBlock();
-            _renderer.GetPropertyBlock(_propertyBlock);
+            _body.GetPropertyBlock(_propertyBlock);
             _propertyBlock.SetColor(BaseColorId, tint);
-            if (Definition.LabelTexture != null)
-            {
-                _propertyBlock.SetTexture(BaseMapId, Definition.LabelTexture);
-            }
-
-            _renderer.SetPropertyBlock(_propertyBlock);
+            _body.SetPropertyBlock(_propertyBlock);
         }
     }
 }

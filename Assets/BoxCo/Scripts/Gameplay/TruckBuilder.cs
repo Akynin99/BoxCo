@@ -1,4 +1,6 @@
-﻿using BoxCo.Data;
+﻿using BoxCo.Core;
+using BoxCo.Data;
+using BoxCo.Visual;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -70,8 +72,29 @@ namespace BoxCo.Gameplay
             // Added last: the surface reads what is under it when it wakes, and an empty bed would be cached
             // as the truth for the rest of the session.
             var surface = anchor.gameObject.AddComponent<StorageSurface>();
-            surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, "грузовик");
+            surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, "машина");
             surface.AssignShelfId(SurfaceIds.TruckBed);
+
+            // The bed only takes cargo that is actually leaving. This one flag is the whole difference
+            // between loading and losing: a parcel that is not flagged outbound still has a client coming.
+            surface.OutboundOnly = true;
+
+            // And only whole cargo: the aggregator will not take back what we broke. That is what leaves
+            // a spoiled box our problem, and why there is a utiliser to put it down.
+            surface.IntactOnly = true;
+
+            // Everything below is dressing: the cab, the wheels, the lights. It rides the same root the
+            // hull does, so the rig that drives the truck in and out moves all of it for free.
+            VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Theme
+                : null;
+
+            if (theme != null)
+            {
+                Transform visual = PartKit.VisualRoot(root);
+                VehicleKit.TruckCab(visual, theme, config.truckColor, width, depth, bedY);
+                VehicleKit.TruckRunningGear(visual, theme, width, depth, bedY);
+            }
 
             return root;
         }

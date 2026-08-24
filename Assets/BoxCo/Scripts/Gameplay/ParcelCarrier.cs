@@ -21,7 +21,12 @@ namespace BoxCo.Gameplay
         [SerializeField] private Vector3 handLocalPosition = new Vector3(0.35f, 0.8f, 0.8f);
         [SerializeField] private float throwSpeed = 6.5f;
 
+        [Tooltip("Degrees of turn per pixel of mouse movement while inspecting. Independent of the look " +
+                 "sensitivity: turning a box over and turning your head are different gestures.")]
+        [SerializeField] private float inspectSensitivity = 0.4f;
+
         private Transform _hand;
+        private Transform _eye;
 
         public Parcel Carried { get; private set; }
         public bool IsCarrying => Carried != null;
@@ -29,8 +34,88 @@ namespace BoxCo.Gameplay
         /// <summary>Where a carried parcel hangs. Other machines need it to show what this player holds.</summary>
         public Transform Hand => _hand;
 
+        /// <summary>
+        /// True while the player is turning the box over.
+        ///
+        /// The controller reads it to leave the camera alone: the same mouse cannot be aiming the head and
+        /// rolling a box at once, and a box that could only be inspected while the room spun would be no
+        /// use for reading a label.
+        /// </summary>
+        public bool IsInspecting { get; private set; }
+
+        /// <summary>
+        /// How the carried box is turned, relative to the hand.
+        ///
+        /// Local to this machine on purpose. Nobody else needs to watch you turn a box over - what the
+        /// depot has to agree on is which way round it ends up on the shelf, and that travels with the
+        /// placement. Replicating the turning itself would be a quaternion on the wire every frame
+        /// somebody is fiddling, to show a gesture that ends in a value everyone gets anyway.
+        /// </summary>
+        private Quaternion _handRotation = Quaternion.identity;
+
         /// <summary>Called from replicated state rather than from input; the host has already decided.</summary>
-        internal void SetCarried(Parcel parcel) => Carried = parcel;
+        internal void SetCarried(Parcel parcel)
+        {
+            Carried = parcel;
+
+            // A box arrives in the hand facing front, however it was sitting on the shelf. Carrying over
+            // its old rotation would look tidier and would be a lie: this rotation is local, so every
+            // other machine would keep showing the box the way it was, and no two screens would agree.
+            _handRotation = Quaternion.identity;
+            IsInspecting = false;
+        }
+
+        /// <summary>
+        /// Turns the box in the hands: sideways by the horizontal drag, over by the vertical one.
+        ///
+        /// The turn is composed in world axes and then expressed back in the hand's frame, so dragging
+        /// right always rolls the box to the right whatever the box has already been turned to - the
+        /// alternative accumulates in the box's own axes and stops matching the mouse after two turns.
+        /// </summary>
+        public void Inspect(Vector2 delta)
+        {
+            IsInspecting = true;
+            if (Carried == null || _hand == null || delta.sqrMagnitude <= 0f)
+            {
+                return;
+            }
+
+            Vector3 right = _eye != null ? _eye.right : transform.right;
+            Quaternion world = _hand.rotation * _handRotation;
+
+            world = Quaternion.AngleAxis(delta.x * inspectSensitivity, Vector3.up)
+                    * Quaternion.AngleAxis(-delta.y * inspectSensitivity, right)
+                    * world;
+
+            _handRotation = Quaternion.Inverse(_hand.rotation) * world;
+            Carried.SetHandRotation(_handRotation);
+        }
+
+        public void StopInspecting() => IsInspecting = false;
+
+        /// <summary>
+        /// Which quarter turn this box would land at on a given surface.
+        ///
+        /// Worked out from the box's actual world rotation rather than from the stored hand rotation, so
+        /// the answer is the one the player can see. Both it and the direction they are standing in are
+        /// handed over in the surface's own frame, because square means square to the shelf.
+        /// </summary>
+        public byte OrientationOn(StorageSurface surface)
+        {
+            if (Carried == null || surface == null)
+            {
+                return 0;
+            }
+
+            Quaternion intoSurface = Quaternion.Inverse(surface.transform.rotation);
+            Quaternion held = intoSurface * Carried.transform.rotation;
+
+            // Back down the line of sight is where the player is standing, near enough: they are looking
+            // at the shelf they are about to put this on.
+            Vector3 toPlayer = intoSurface * -(_eye != null ? _eye.forward : transform.forward);
+
+            return ParcelOrientation.Nearest(held, toPlayer);
+        }
 
         private void Awake()
         {
@@ -44,6 +129,12 @@ namespace BoxCo.Gameplay
             _hand.SetParent(handParent, false);
             _hand.localPosition = handLocalPosition;
             _hand.localRotation = Quaternion.identity;
+
+            // The camera, for the axis a vertical drag turns the box about. Found rather than wired,
+            // because a reference that has to be re-dragged after every restructure is one that will be
+            // missing one day.
+            Camera view = GetComponentInChildren<Camera>(true);
+            _eye = view != null ? view.transform : null;
         }
 
         /// <summary>
@@ -52,7 +143,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         public bool CanPickUp(Parcel parcel)
         {
-            return !IsCarrying && parcel != null && parcel.State != ParcelState.Held;
+            return !IsCarrying && parcel != null && parcel.CanBeTaken(out string _);
         }
 
         /// <summary>Client id of the person at this machine, or -1 before their avatar exists.</summary>
@@ -86,6 +177,11 @@ namespace BoxCo.Gameplay
             }
 
             Parcel parcel = Carried;
+
+            // Read before the parcel leaves the hand, because it is read off the box's world rotation and
+            // the placement is about to change it.
+            byte orientation = OrientationOn(surface);
+
             parcel.PredictPlacement(new ParcelPlacement
             {
                 State = ParcelState.Parked,
@@ -93,10 +189,11 @@ namespace BoxCo.Gameplay
                 SurfaceKind = kind,
                 SurfaceId = surfaceId,
                 CellX = originCell.x,
-                CellY = originCell.y
+                CellY = originCell.y,
+                Orientation = orientation
             });
 
-            parcel.ServerRequestPlace(kind, surfaceId, originCell.x, originCell.y);
+            parcel.ServerRequestPlace(kind, surfaceId, originCell.x, originCell.y, orientation);
         }
 
         /// <summary>

@@ -3,31 +3,90 @@ using UnityEngine;
 namespace BoxCo.Data
 {
     /// <summary>
-    /// Soundscape settings. Small for now because it exists to answer one question early: can a ticking
-    /// parcel be found by ear in a working depot. The GDD is blunt that if the mix does not carry the tick,
-    /// the entire defect mechanic - the isolator, the 150 penalty, half the comedy - does not exist.
+    /// Every sound in the game and how loud it sits, in one asset.
     ///
-    /// It grows into the real mix in milestone M4, where these sources move onto named mixer groups.
+    /// Clips are optional on purpose. A slot left empty is simply silent - no source is made, nothing is
+    /// logged past a single warning - so the game runs complete while the sound is still being found, and
+    /// dropping a file into the slot is the whole of adding a sound.
+    ///
+    /// Volumes here are the level at a full slider; the audio buses multiply them by whatever the player
+    /// set. A ticking parcel and the room tone are not meant to be equally loud.
     /// </summary>
     [CreateAssetMenu(menuName = "BOXCO/Audio Config", fileName = "AudioConfig")]
     public sealed class AudioConfig : ScriptableObject
     {
         [Header("Warehouse ambience")]
-        [Tooltip("Looping machine noise. Stands in for the conveyors until they exist.")]
+        [Tooltip("Looping room tone. Stands in for the building until authored sound arrives.")]
         public AudioClip ambienceLoop;
 
         public float ambienceVolume = 0.7f;
         public float ambienceMinDistance = 3f;
         public float ambienceMaxDistance = 22f;
 
-        [Header("Defect sources")]
-        [Tooltip("Loud enough to notice across a noisy room, quiet enough that it still has to be hunted for.")]
-        public float defectVolume = 1f;
+        [Header("The mail car")]
+        [Tooltip("Looping wheels-on-rails clatter. Played while the car is travelling and while it pulls " +
+                 "out; its speed drives both the volume and the pitch, so slowing down is heard, not timed.")]
+        public AudioClip trainWheelLoop;
 
-        public float defectMinDistance = 1.5f;
-        public float defectMaxDistance = 16f;
+        public float trainVolume = 0.85f;
 
-        [Tooltip("Logarithmic keeps a source audible far away while still giving a usable direction sense.")]
-        public AudioRolloffMode defectRolloff = AudioRolloffMode.Logarithmic;
+        [Tooltip("Pitch at a crawl and at full cruise. The gap between them is how much the ear notices " +
+                 "the train slowing; too wide and it sounds like a tape winding down.")]
+        public float trainPitchSlow = 0.72f;
+
+        public float trainPitchCruise = 1f;
+
+        [Tooltip("Heard across the car's interior, gone by the far side of the depot.")]
+        public float trainMinDistance = 6f;
+
+        public float trainMaxDistance = 45f;
+
+        [Header("The vehicle")]
+        [Tooltip("Looping engine, played only while the vehicle is actually moving. Its speed drives the " +
+                 "volume and pitch, so the lorry revs up and settles as it rolls in.")]
+        public AudioClip truckEngineLoop;
+
+        public float truckVolume = 0.8f;
+        public float truckPitchIdle = 0.8f;
+        public float truckPitchDriving = 1.15f;
+        public float truckMinDistance = 4f;
+        public float truckMaxDistance = 40f;
+
+        [Tooltip("One shot when the vehicle finishes docking. An air brake, a handbrake - whatever says " +
+                 "'it has arrived' without a word.")]
+        public AudioClip truckBrake;
+
+        public float truckBrakeVolume = 0.7f;
+
+        [Header("The garage door")]
+        [Tooltip("Looping rattle while the door is moving, in either direction.")]
+        public AudioClip garageDoorLoop;
+
+        public float garageDoorVolume = 0.6f;
+
+        [Tooltip("One shot when the door finishes, open or shut.")]
+        public AudioClip garageDoorThud;
+
+        public float garageDoorThudVolume = 0.7f;
+        public float garageDoorMinDistance = 3f;
+        public float garageDoorMaxDistance = 30f;
+
+        [Header("Buttons on walls")]
+        [Tooltip("The clunk of a physical button in the depot: dispatch, open up, invite, start.")]
+        public AudioClip buttonPress;
+
+        public float buttonVolume = 0.8f;
+        public float buttonMinDistance = 2f;
+        public float buttonMaxDistance = 18f;
+
+        [Header("Interface")]
+        [Tooltip("Cursor moving onto a button. Short and quiet - it fires constantly.")]
+        public AudioClip uiHover;
+
+        [Tooltip("A menu button, toggle or dropdown being clicked.")]
+        public AudioClip uiClick;
+
+        public float uiHoverVolume = 0.35f;
+        public float uiClickVolume = 0.7f;
     }
 }

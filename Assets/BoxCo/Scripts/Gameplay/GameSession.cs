@@ -12,12 +12,13 @@ using Random = UnityEngine.Random;
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// Runs the day. The truck is the clock: it arrives loaded with cargo addressed to this town, and the
-    /// moment the last parcel comes off its bed the same truck becomes the outbound one.
+    /// Runs the day: Утро → День → Вечер → Ночь → Сводка, none of it on a clock. Every phase ends with
+    /// an event or a button, which is GDD v2's first law, and the day's length is the finite list of
+    /// clients planned when its pallet was packed.
     ///
-    /// Everything here is a host decision. Clients ask to send the truck or to start the next shift and read
-    /// the phase, the money and the report; nothing about the day is decided anywhere else, which is what
-    /// stops two players from ending the same shift twice.
+    /// Everything here is a host decision. Clients ask - to start, to dispatch, to open, to refuse - and
+    /// read the phase, the money, the meters and the svodka; nothing about the day is decided anywhere
+    /// else, which is what stops two players from ending the same day twice.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class GameSession : NetworkBehaviour
@@ -26,50 +27,84 @@ namespace BoxCo.Gameplay
         public static GameSession Instance { get; private set; }
 
         private readonly SyncVar<ShiftPhase> _phase = new SyncVar<ShiftPhase>(ShiftPhase.Idle);
-        private readonly SyncVar<int> _shiftNumber = new SyncVar<int>(0);
+        private readonly SyncVar<int> _dayNumber = new SyncVar<int>(0);
         private readonly SyncVar<int> _money = new SyncVar<int>(0);
-        private readonly SyncVar<uint> _shiftEndTick = new SyncVar<uint>(0);
+        private readonly SyncVar<int> _progress = new SyncVar<int>(0);
+        private readonly SyncVar<int> _reputation = new SyncVar<int>(0);
+
+        /// <summary>Clients still to come today plus those standing in the queue - the day's fuel gauge.</summary>
+        private readonly SyncVar<int> _clientsLeft = new SyncVar<int>(0);
+
+        /// <summary>
+        /// How much of the current phase's work is done, 0 to 1.
+        ///
+        /// This is the day's clock, and it is made of work rather than seconds: during the day it is the
+        /// clients served, during the evening the outbound cargo loaded. The sky is drawn from it, so the
+        /// light moves because the crew moved it. Replicated because only the host can count the work, and
+        /// it costs nothing on the wire - it changes when a client leaves or a box lands, not every frame.
+        /// </summary>
+        private readonly SyncVar<float> _workProgress = new SyncVar<float>(0f);
 
         /// <summary>
         /// When the current phase began.
         ///
-        /// This is what lets presentation be derived rather than sent: a truck driving in for four seconds
-        /// needs no moving transform on the wire, only the moment it set off. A client that joins mid-journey
-        /// works out the same position as everybody else.
+        /// This is what lets presentation be derived rather than sent: a vehicle driving in for four
+        /// seconds needs no moving transform on the wire, only the moment it set off. A client that
+        /// joins mid-journey works out the same position as everybody else.
         /// </summary>
         private readonly SyncVar<uint> _phaseStartTick = new SyncVar<uint>(0);
 
         /// <summary>
         /// The tick the empty mail car was released, or zero while it is still docked. Set once, when the
-        /// last player steps off after the shift has begun; every client derives the departure from it.
+        /// last player steps off after the first morning begins; every client derives the departure from it.
         /// </summary>
         private readonly SyncVar<uint> _trainLeftTick = new SyncVar<uint>(0);
         private readonly SyncVar<ShiftReport> _report = new SyncVar<ShiftReport>(default);
 
-        /// <summary>Registry indices of the destinations this shift's truck is visiting.</summary>
-        private readonly SyncList<int> _route = new SyncList<int>();
-
         /// <summary>Everything that happened today, in order, with whose fault it was.</summary>
         private readonly SyncList<ShiftEvent> _events = new SyncList<ShiftEvent>();
 
-        // Host only. A misroute is not a loss: the parcel comes back in a later manifest, so the definition
-        // index of every parcel sent to the wrong town waits here until a truck arrives to return it.
-        private readonly List<int> _returns = new List<int>();
+        /// <summary>
+        /// Every pallet currently standing, as records each machine builds scenery from. What is on the
+        /// layers replicates parcel by parcel; this list only says the pallets exist.
+        /// </summary>
+        private readonly SyncList<PalletRecord> _pallets = new SyncList<PalletRecord>();
+
+        /// <summary>Every puddle on the floor. Same idea as the pallets: a record, not a GameObject.</summary>
+        private readonly SyncList<PuddleRecord> _puddles = new SyncList<PuddleRecord>();
+
+        /// <summary>Packing kits left on the bench today. Finite, and visibly so.</summary>
+        private readonly SyncVar<int> _kitsLeft = new SyncVar<int>(0);
+
+        /// <summary>One planned visit to the window. The day is the list of these.</summary>
+        private struct PlannedClient
+        {
+            public bool Bringer;
+            public int ParcelObjectId;
+            public short Zone;
+            public short Number;
+            public int BringCount;
+        }
+
+        // Host only.
+        private readonly List<PlannedClient> _todayPlan = new List<PlannedClient>();
+        private readonly List<PlannedClient> _tomorrowPlan = new List<PlannedClient>();
         private readonly List<Parcel> _scratch = new List<Parcel>();
         private readonly List<Customer> _queue = new List<Customer>();
         private readonly List<StorageSurface> _counters = new List<StorageSurface>();
 
-        // What was standing on each counter last frame. A customer only speaks up about a parcel that has
+        // What was standing on each counter last frame. A client only speaks up about a parcel that has
         // just arrived; repeating themselves at whatever is already lying there would be noise.
         private readonly List<HashSet<int>> _counterSeen = new List<HashSet<int>>();
 
         private StorageSurface _bed;
         private DefinitionRegistry _registry;
-        private uint _nextCustomerTick;
+        private int _refusalsToday;
 
-        // Registry indices of the defects still waiting for a box to be loaded into. A list rather than a
-        // count, because a test shift asks for one of each kind and not merely for three of something.
-        private readonly List<int> _defectsToLoad = new List<int>();
+        // How many clients today started with, so what is left can be read as a fraction.
+        private int _clientsToday;
+        private ushort _palletCounter;
+        private ushort _puddleCounter;
         private bool _worldPaused;
         private uint _pausedAtTick;
 
@@ -84,6 +119,87 @@ namespace BoxCo.Gameplay
         public bool WorldPaused => _worldPaused;
 
         public ShiftPhase Phase => _phase.Value;
+        public int DayNumber => _dayNumber.Value;
+        public int Money => _money.Value;
+        public int Progress => _progress.Value;
+        public int Reputation => _reputation.Value;
+        public int ClientsLeftToday => _clientsLeft.Value;
+        public ShiftReport Report => _report.Value;
+        public IEnumerable<ShiftEvent> Events => _events;
+        public IEnumerable<PalletRecord> Pallets => _pallets;
+        public IEnumerable<PuddleRecord> Puddles => _puddles;
+        public int KitsLeft => _kitsLeft.Value;
+
+        public bool HasPuddle(ushort number)
+        {
+            foreach (PuddleRecord record in _puddles)
+            {
+                if (record.Number == number)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public bool HasPallet(ushort number)
+        {
+            foreach (PalletRecord record in _pallets)
+            {
+                if (record.Number == number)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// How far through the current phase the depot is, 0 to 1, on any machine.
+        ///
+        /// Two kinds of phase answer differently, and the difference is the design: a phase with work in
+        /// it - the day, the evening - answers with the work done, so the light follows the crew. A phase
+        /// that is only a beat of theatre - the morning, a vehicle driving - answers with the time it has
+        /// been running, because watching a lorry is the entire content of it.
+        /// </summary>
+        public float PhaseProgress
+        {
+            get
+            {
+                BalanceConfig balance = Balance;
+                if (balance == null)
+                {
+                    return 0f;
+                }
+
+                switch (_phase.Value)
+                {
+                    case ShiftPhase.Day:
+                    case ShiftPhase.Evening:
+                        return _workProgress.Value;
+
+                    case ShiftPhase.Morning:
+                        return Fraction(balance.morningSeconds);
+
+                    case ShiftPhase.TrainArriving:
+                        return Fraction(balance.trainArrivalSeconds);
+
+                    case ShiftPhase.TruckArriving:
+                        return Fraction(balance.truckArrivalSeconds);
+
+                    case ShiftPhase.TruckLeaving:
+                        return Fraction(balance.truckDepartureSeconds);
+
+                    default:
+                        return 0f;
+                }
+            }
+        }
+
+        private float Fraction(float ofSeconds) =>
+            Mathf.Clamp01(SecondsInPhase / Mathf.Max(0.01f, ofSeconds));
 
         /// <summary>How long the current phase has been running, on any machine.</summary>
         public float SecondsInPhase
@@ -116,73 +232,6 @@ namespace BoxCo.Gameplay
                     : (float)((now - _trainLeftTick.Value) * TimeManager.TickDelta);
             }
         }
-        public int ShiftNumber => _shiftNumber.Value;
-        public int Money => _money.Value;
-        public ShiftReport Report => _report.Value;
-        public IEnumerable<ShiftEvent> Events => _events;
-
-        /// <summary>Seconds before the truck leaves on its own. Zero once the deadline has passed.</summary>
-        public float SecondsRemaining
-        {
-            get
-            {
-                if (_phase.Value != ShiftPhase.Unloading && _phase.Value != ShiftPhase.Loading)
-                {
-                    return 0f;
-                }
-
-                uint now = TimeManager.Tick;
-                uint end = _shiftEndTick.Value;
-                return now >= end ? 0f : (float)((end - now) * TimeManager.TickDelta);
-            }
-        }
-
-        /// <summary>Where the truck is going today, for the sign on the wall.</summary>
-        public string RouteLabel()
-        {
-            if (_registry == null || _route.Count == 0)
-            {
-                return "nowhere";
-            }
-
-            var label = new System.Text.StringBuilder();
-            for (int i = 0; i < _route.Count; i++)
-            {
-                DestinationDefinition destination = _registry.GetDestination(_route[i]);
-                if (destination == null)
-                {
-                    continue;
-                }
-
-                if (label.Length > 0)
-                {
-                    label.Append(" + ");
-                }
-
-                label.Append(destination.DisplayName);
-            }
-
-            return label.Length > 0 ? label.ToString() : "nowhere";
-        }
-
-        public bool IsOnRoute(DestinationDefinition destination)
-        {
-            if (destination == null || _registry == null)
-            {
-                return false;
-            }
-
-            int index = _registry.IndexOfDestination(destination);
-            for (int i = 0; i < _route.Count; i++)
-            {
-                if (_route[i] == index)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
 
         public override void OnStartClient()
         {
@@ -212,21 +261,20 @@ namespace BoxCo.Gameplay
             _bed = SurfaceRegistry.Resolve(SurfaceKind.Shelf, SurfaceIds.TruckBed);
             if (_bed == null)
             {
-                Debug.LogError("[BOXCO] No truck bed in the depot, so no shift can run.", this);
+                Debug.LogError("[BOXCO] No truck bed in the depot, so no day can run.", this);
                 return;
             }
 
             CollectCounters();
 
-            // The shift does not start with the session. Everyone waits in the room until somebody presses
-            // the button, which is the entire point of having a room.
+            // The day does not start with the session. Everyone waits aboard the car until somebody
+            // presses the button, which is the entire point of having a car.
             SetPhase(ShiftPhase.Waiting);
         }
 
         /// <summary>
-        /// Stops or restarts the day. Every deadline in the shift is a tick number, so the time that passed
-        /// while nothing was happening is handed back to each of them on the way out - otherwise a pause
-        /// would quietly cost the crew a minute of their shift and a customer their patience.
+        /// Stops or restarts the world. The few moving deadlines are tick numbers, so the time that
+        /// passed while nothing was happening is handed back to each of them on the way out.
         /// </summary>
         public void SetWorldPaused(bool paused)
         {
@@ -244,19 +292,10 @@ namespace BoxCo.Gameplay
             else
             {
                 uint slept = TimeManager.Tick - _pausedAtTick;
-                _shiftEndTick.Value += slept;
                 _phaseStartTick.Value += slept;
                 if (_trainLeftTick.Value != 0)
                 {
                     _trainLeftTick.Value += slept;
-                }
-                _nextCustomerTick += slept;
-                foreach (Customer customer in _queue)
-                {
-                    if (customer != null)
-                    {
-                        customer.ServerAddPatience(slept);
-                    }
                 }
             }
 
@@ -271,9 +310,9 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            // Every machine, host included: a truck that has driven away must not accept cargo, and the bed
-            // is the only thing standing between a player and loading one that has already gone.
-            _bed.enabled = _phase.Value == ShiftPhase.Unloading || _phase.Value == ShiftPhase.Loading;
+            // Every machine, host included: a vehicle that is not docked must not accept cargo, and the
+            // bed is the only thing standing between a player and loading one that has already gone.
+            _bed.enabled = _phase.Value == ShiftPhase.Evening;
 
             if (!IsServerStarted)
             {
@@ -296,63 +335,63 @@ namespace BoxCo.Gameplay
             {
                 if (SecondsInPhase >= _registry.Balance.trainArrivalSeconds)
                 {
-                    SetPhase(ShiftPhase.TruckArriving);
+                    SetPhase(ShiftPhase.Morning);
                 }
 
                 return;
             }
 
             ReleaseTrainWhenEmpty();
+            RemoveEmptyPallets();
+            ServerUpdateWorkProgress();
 
-            // The two driving phases are on a timer of their own. Nothing is scored while either runs;
-            // they exist so the day visibly begins and ends somewhere other than a number changing.
-            if (_phase.Value == ShiftPhase.TruckArriving)
+            switch (_phase.Value)
             {
-                if (SecondsInPhase >= _registry.Balance.truckArrivalSeconds)
-                {
-                    StartUnloading();
-                }
+                // The look-around beat. Pacing, not pressure: nothing can be lost while it runs, so a
+                // fixed length does not violate the no-timers law.
+                case ShiftPhase.Morning:
+                    if (SecondsInPhase >= _registry.Balance.morningSeconds)
+                    {
+                        StartDay();
+                    }
 
-                return;
-            }
+                    break;
 
-            if (_phase.Value == ShiftPhase.TruckLeaving)
-            {
-                if (SecondsInPhase >= _registry.Balance.truckDepartureSeconds)
-                {
-                    SetPhase(ShiftPhase.Report);
-                }
+                case ShiftPhase.Day:
+                    UpdateCustomers();
+                    _clientsLeft.Value = _todayPlan.Count + _queue.Count;
+                    if (_todayPlan.Count == 0 && _queue.Count == 0)
+                    {
+                        StartEvening();
+                    }
 
-                return;
-            }
+                    break;
 
-            // Emptying the truck is what opens it for loading. Putting something back in closes it again,
-            // which is correct rather than a loophole: the phase describes the truck, not the players.
-            if (_phase.Value == ShiftPhase.Unloading && _bed.Grid.IsEmpty)
-            {
-                SetPhase(ShiftPhase.Loading);
-                Debug.Log($"[BOXCO] Truck empty. Loading for {RouteLabel()}.");
-            }
+                case ShiftPhase.TruckArriving:
+                    if (SecondsInPhase >= _registry.Balance.truckArrivalSeconds)
+                    {
+                        // The vehicle is docked; the driver has rolled tomorrow's pallet off. Packing it
+                        // now rather than during the drive keeps the materialisation off-screen.
+                        SpawnPalletForDay(_dayNumber.Value + 1);
+                        SetPhase(ShiftPhase.Evening);
+                    }
 
-            bool running = _phase.Value == ShiftPhase.Unloading || _phase.Value == ShiftPhase.Loading;
-            if (running)
-            {
-                UpdateCustomers();
-            }
+                    break;
 
-            if (running && TimeManager.Tick >= _shiftEndTick.Value)
-            {
-                Debug.Log("[BOXCO] The shift ran out, so the truck left on its own.");
-                Dispatch();
+                case ShiftPhase.TruckLeaving:
+                    if (SecondsInPhase >= _registry.Balance.truckDepartureSeconds)
+                    {
+                        SetPhase(ShiftPhase.Night);
+                    }
+
+                    break;
             }
         }
 
         /// <summary>
-        /// Lets the mail car go once the shift has begun and nobody is left aboard or in its doorway.
-        ///
-        /// The host is the only machine that can decide this, because it is the only one holding everyone's
-        /// replicated position. It stamps a tick and never touches the car itself - the theatre of leaving
-        /// is derived from that stamp on every client.
+        /// Lets the mail car go once the first morning has begun and nobody is left aboard or in its
+        /// doorway. The host is the only machine that can decide this, because it is the only one holding
+        /// everyone's replicated position. It stamps a tick and never touches the car itself.
         /// </summary>
         private void ReleaseTrainWhenEmpty()
         {
@@ -400,20 +439,100 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
+        /// Recounts how much of this phase's work is behind us. Host only - it is the only machine that
+        /// can see the whole depot at once.
+        ///
+        /// Deliberately monotonic: taking a box back off the lorry does not put the sun back up. Work that
+        /// gets undone still happened, and a sunset that ran backwards every time somebody rearranged the
+        /// bed would read as a bug rather than as a correction.
+        /// </summary>
+        private void ServerUpdateWorkProgress()
+        {
+            float done;
+            switch (_phase.Value)
+            {
+                case ShiftPhase.Day:
+                    done = _clientsToday <= 0
+                        ? 1f
+                        : 1f - (float)(_todayPlan.Count + _queue.Count) / _clientsToday;
+                    break;
+
+                case ShiftPhase.Evening:
+                    done = LoadedFraction();
+                    break;
+
+                default:
+                    return;
+            }
+
+            _workProgress.Value = Mathf.Max(_workProgress.Value, Mathf.Clamp01(done));
+        }
+
+        /// <summary>
+        /// How much of what is leaving tonight is already on the bed. An evening with nothing to ship is
+        /// finished before it began, which is the honest answer: there is no work left to watch.
+        /// </summary>
+        private float LoadedFraction()
+        {
+            int total = 0;
+            int loaded = 0;
+
+            foreach (Parcel parcel in SurfaceRegistry.AllParcels)
+            {
+                if (parcel == null || !parcel.IsOutbound)
+                {
+                    continue;
+                }
+
+                total++;
+                if (parcel.StackRoot.Surface == _bed)
+                {
+                    loaded++;
+                }
+            }
+
+            return total == 0 ? 1f : (float)loaded / total;
+        }
+
+        /// <summary>A pallet unpacked to bare boards stops existing, and every machine sweeps it away.</summary>
+        private void RemoveEmptyPallets()
+        {
+            PalletKeeper keeper = PalletKeeper.Instance;
+            if (keeper == null)
+            {
+                return;
+            }
+
+            for (int i = _pallets.Count - 1; i >= 0; i--)
+            {
+                Pallet pallet = keeper.Find(_pallets[i].Number);
+                if (pallet != null && pallet.IsEmpty)
+                {
+                    _pallets.RemoveAt(i);
+                }
+            }
+        }
+
+        /// <summary>
         /// The only way the phase ever changes, so its start tick can never go unstamped.
         /// </summary>
         private void SetPhase(ShiftPhase phase)
         {
             _phase.Value = phase;
             _phaseStartTick.Value = TimeManager.Tick;
+
+            // Each phase measures its own work from zero. Cleared here rather than by each caller, for the
+            // same reason the tick is stamped here: one place, and it cannot be forgotten.
+            _workProgress.Value = 0f;
         }
 
-        /// <summary>
-        /// Starts the first shift and brings the crew in from the waiting room.
-        ///
-        /// Anyone may press it. There is no host-only rule in a game with no roles, and a lobby where three
-        /// people wait on one person to notice a button is a worse problem than an impatient start.
-        /// </summary>
+        // -------------------------------------------------------------------------------------------------
+        // The buttons. Anyone may press any of them: there is no host-only rule in a game with no roles,
+        // and a lobby where three people wait on one person to notice a button is a worse problem than an
+        // impatient press.
+        // -------------------------------------------------------------------------------------------------
+
+        /// <summary>Starts the session's first day and brings the crew in aboard the mail car.</summary>
         [ServerRpc(RequireOwnership = false)]
         public void ServerRequestStartShift(NetworkConnection sender = null)
         {
@@ -422,14 +541,15 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            PrepareShift();
+            PrepareDayOne();
             SetPhase(ShiftPhase.TrainArriving);
         }
 
+        /// <summary>The red button in the bay: sends the loaded vehicle away.</summary>
         [ServerRpc(RequireOwnership = false)]
         public void ServerRequestDispatch(NetworkConnection sender = null)
         {
-            if (_phase.Value != ShiftPhase.Loading)
+            if (_phase.Value != ShiftPhase.Evening)
             {
                 return;
             }
@@ -437,16 +557,28 @@ namespace BoxCo.Gameplay
             Dispatch();
         }
 
+        /// <summary>The green button by the window: ends the night and puts the svodka on every screen.</summary>
         [ServerRpc(RequireOwnership = false)]
-        public void ServerRequestNextShift(NetworkConnection sender = null)
+        public void ServerRequestOpen(NetworkConnection sender = null)
         {
-            if (_phase.Value != ShiftPhase.Report)
+            if (_phase.Value != ShiftPhase.Night)
             {
                 return;
             }
 
-            PrepareShift();
-            SetPhase(ShiftPhase.TruckArriving);
+            CloseDay();
+        }
+
+        /// <summary>The svodka's continue button: starts the next morning for everyone (placeholder B10).</summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void ServerRequestMorning(NetworkConnection sender = null)
+        {
+            if (_phase.Value != ShiftPhase.Summary)
+            {
+                return;
+            }
+
+            BeginNextDay();
         }
 
         // -------------------------------------------------------------------------------------------------
@@ -454,270 +586,356 @@ namespace BoxCo.Gameplay
         // -------------------------------------------------------------------------------------------------
 
         /// <summary>
-        /// Everything a shift needs before anybody can touch it, done while the truck is still driving in.
-        ///
-        /// The clock deliberately does not start here. A crew whose twelve minutes began while they watched
-        /// a lorry reverse would be right to complain, so the deadline is set when the doors open.
+        /// Everything the session needs before the crew steps off the car: day one's pallet already
+        /// standing (GDD v2 §04 leans that way) and its clients planned.
         /// </summary>
-        private void PrepareShift()
+        private void PrepareDayOne()
         {
             if (_registry == null || _registry.Balance == null)
             {
-                Debug.LogError("[BOXCO] No balance config, so no shift can be scheduled.", this);
+                Debug.LogError("[BOXCO] No balance config, so no day can be scheduled.", this);
                 return;
             }
 
-            BalanceConfig balance = _registry.Balance;
-
-            _shiftNumber.Value += 1;
-            RollRoute(balance);
-
+            _dayNumber.Value = 1;
+            _refusalsToday = 0;
             _events.Clear();
-            _nextCustomerTick = TimeManager.Tick + Seconds(balance.customerIntervalSeconds);
+            _report.Value = new ShiftReport { DayNumber = 1, MoneyAfter = _money.Value };
 
-            // A fresh report rather than the previous one edited: every line has to be about this day, and a
-            // counter that is only reset when something happens to it reads as a total when it is not.
-            _report.Value = new ShiftReport { ShiftNumber = _shiftNumber.Value, MoneyAfter = _money.Value };
-
-            ChooseDefectsForToday(balance);
-            FillTruck(balance);
-            Debug.Log($"[BOXCO] Shift {_shiftNumber.Value} loaded. Truck is going to {RouteLabel()}.");
+            SpawnPalletForDay(1);
+            PromoteTomorrowPlan();
+            _kitsLeft.Value = Mathf.Max(0, _registry.Balance.restorationKitsPerDay);
+            Debug.Log($"[BOXCO] Day 1 prepared: {_todayPlan.Count} clients coming.");
         }
 
-        /// <summary>The doors are open and the day is now being timed.</summary>
-        private void StartUnloading()
+        /// <summary>The window opens and the first client sets out at once.</summary>
+        private void StartDay()
+        {
+            SetPhase(ShiftPhase.Day);
+        }
+
+        /// <summary>The last client has gone; the vehicle sets off with tomorrow aboard.</summary>
+        private void StartEvening()
+        {
+            _clientsLeft.Value = 0;
+            SetPhase(ShiftPhase.TruckArriving);
+        }
+
+        /// <summary>
+        /// Counts the vehicle out and starts it moving. Everything on the bed is outbound by the bed's
+        /// own rule, so this is a straight tally rather than a judgement.
+        /// </summary>
+        private void Dispatch()
         {
             BalanceConfig balance = _registry.Balance;
-            uint length = (uint)Mathf.Max(1f, balance.shiftLengthSeconds / (float)TimeManager.TickDelta);
-            _shiftEndTick.Value = TimeManager.Tick + length;
-            _nextCustomerTick = TimeManager.Tick + Seconds(balance.customerIntervalSeconds);
 
-            SetPhase(ShiftPhase.Unloading);
-        }
-
-        private void RollRoute(BalanceConfig balance)
-        {
-            var remote = new List<int>();
-            IReadOnlyList<DestinationDefinition> destinations = _registry.Destinations;
-            for (int i = 0; i < destinations.Count; i++)
+            _scratch.Clear();
+            foreach (Parcel occupant in _bed.Grid.Occupants)
             {
-                if (destinations[i] != null && destinations[i].IsRemote)
-                {
-                    remote.Add(i);
-                }
+                occupant.CollectStack(_scratch);
             }
 
-            _route.Clear();
-            if (remote.Count == 0)
+            ShiftReport report = _report.Value;
+            foreach (Parcel parcel in _scratch)
             {
-                Debug.LogWarning("[BOXCO] No remote destinations authored, so the truck has nowhere to go.");
+                Earn(balance.shippedPayPerParcel);
+                _progress.Value += balance.progressPerParcel;
+                report.ShippedCount++;
+                report.ShippedPay += balance.shippedPayPerParcel;
+                report.ProgressGained += balance.progressPerParcel;
+                Log(ShiftEventKind.Shipped, parcel.LastHandledBy, balance.shippedPayPerParcel, 0);
+            }
+
+            _report.Value = report;
+
+            foreach (Parcel parcel in _scratch)
+            {
+                Remove(parcel);
+            }
+
+            _scratch.Clear();
+
+            // Counted already, but the door has to come down and the vehicle has to pull away before the
+            // evening is over. Nothing can be reached through a closing door, so nothing is lost by the wait.
+            SetPhase(ShiftPhase.TruckLeaving);
+            Debug.Log($"[BOXCO] Vehicle left with {report.ShippedCount} outbound.");
+        }
+
+        /// <summary>
+        /// The night ends: the day is judged and the svodka goes up. The clean-day bonus lands here so
+        /// the svodka can show it - the accusation screen also gets to hand out the one compliment.
+        /// </summary>
+        private void CloseDay()
+        {
+            BalanceConfig balance = _registry.Balance;
+
+            // Before the svodka is stamped: the night is part of the day being closed, and its damage
+            // has to be in the numbers the crew are about to read.
+            ServerRunTheNight();
+
+            ShiftReport report = _report.Value;
+
+            // Clean means clean: nobody turned away and nothing broken. Damage is counted from the
+            // report rather than a counter of its own, because the report is already the day's truth.
+            bool spotless = _refusalsToday == 0 && _report.Value.SpoiledCount == 0;
+            if (spotless && balance.reputationCleanDayBonus != 0)
+            {
+                _reputation.Value += balance.reputationCleanDayBonus;
+                report.ReputationDelta += balance.reputationCleanDayBonus;
+            }
+
+            report.MoneyAfter = _money.Value;
+            _report.Value = report;
+            SetPhase(ShiftPhase.Summary);
+        }
+
+        /// <summary>A fresh day: yesterday's evening pallet becomes today's work.</summary>
+        private void BeginNextDay()
+        {
+            _dayNumber.Value += 1;
+            _refusalsToday = 0;
+            _events.Clear();
+            _report.Value = new ShiftReport { DayNumber = _dayNumber.Value, MoneyAfter = _money.Value };
+
+            PromoteTomorrowPlan();
+            _kitsLeft.Value = Mathf.Max(0, _registry.Balance.restorationKitsPerDay);
+            SetPhase(ShiftPhase.Morning);
+            Debug.Log($"[BOXCO] Day {_dayNumber.Value}: {_todayPlan.Count} clients coming.");
+        }
+
+        private void PromoteTomorrowPlan()
+        {
+            _todayPlan.Clear();
+            _todayPlan.AddRange(_tomorrowPlan);
+            _tomorrowPlan.Clear();
+            _clientsLeft.Value = _todayPlan.Count;
+
+            // Remembered, because the day's progress is what is left measured against what there was.
+            _clientsToday = _todayPlan.Count;
+        }
+
+        // -------------------------------------------------------------------------------------------------
+        // The pallet and the plan.
+        // -------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Packs one day's pallet and plans its clients. The pallet *is* the day: every box on it gets an
+        /// owner who will come for it, so the client list and the cargo can never disagree.
+        /// </summary>
+        private void SpawnPalletForDay(int day)
+        {
+            BalanceConfig balance = _registry.Balance;
+            PalletKeeper keeper = PalletKeeper.Instance;
+            if (keeper == null)
+            {
+                Debug.LogError("[BOXCO] No pallet keeper in the scene, so no cargo can arrive.", this);
                 return;
             }
 
-            int min = Mathf.Clamp(balance.truckRoutesMin, 1, remote.Count);
-            int max = Mathf.Clamp(balance.truckRoutesMax, min, remote.Count);
-            int count = Random.Range(min, max + 1);
+            int alive = CountAliveParcels();
+            int target = Mathf.Clamp(ManifestSize(balance, day), 0,
+                Mathf.Max(0, balance.maxActiveParcels - alive));
 
+            // Specs first, boxes later: the record has to exist before a single parcel can be parked.
+            var specs = new List<ParcelSpec>(target);
+            int zones = _registry.Greybox != null && _registry.Greybox.rackZones != null
+                ? Mathf.Max(1, _registry.Greybox.rackZones.Length)
+                : 1;
+
+            for (int i = 0; i < target; i++)
+            {
+                specs.Add(new ParcelSpec
+                {
+                    Size = RollSize(balance),
+                    Storage = Random.value < balance.coldChance ? StorageKind.Cold : StorageKind.Normal,
+                    Fragile = Random.value < balance.fragileChance,
+                    Zone = (short)Random.Range(0, zones),
+                    Outbound = false
+                });
+            }
+
+            // Big boxes low, small boxes high: layers hold one size class each, packed bottom-up, and
+            // the top-down unpacking then hands the crew the light stuff first.
+            specs.Sort((a, b) => b.Size.CompareTo(a.Size));
+
+            int palletCells = Mathf.Max(2, balance.palletCells);
+            var layerSpecs = new List<List<ParcelSpec>>();
+            int cursor = 0;
+            while (cursor < specs.Count && layerSpecs.Count < 8)
+            {
+                int edge = balance.GetParcelEdgeCells(specs[cursor].Size);
+                int perLayer = (palletCells / edge) * (palletCells / edge);
+
+                var layer = new List<ParcelSpec>();
+                while (cursor < specs.Count && layer.Count < perLayer
+                       && balance.GetParcelEdgeCells(specs[cursor].Size) == edge)
+                {
+                    layer.Add(specs[cursor]);
+                    cursor++;
+                }
+
+                layerSpecs.Add(layer);
+            }
+
+            if (cursor < specs.Count)
+            {
+                Debug.LogWarning($"[BOXCO] Pallet ran out of layers; {specs.Count - cursor} parcels not sent.");
+            }
+
+            uint heights = 0;
+            for (int i = 0; i < layerSpecs.Count; i++)
+            {
+                uint edge = (uint)balance.GetParcelEdgeCells(layerSpecs[i][0].Size);
+                heights |= edge << (i * 4);
+            }
+
+            _palletCounter++;
+            var record = new PalletRecord
+            {
+                Number = _palletCounter,
+                Spot = (byte)((_palletCounter - 1) % Mathf.Max(1, balance.palletMaxCount)),
+                LayerHeights = heights
+            };
+
+            _pallets.Add(record);
+
+            // Synchronously, so the layers exist on the host in this very frame and the parcels can be
+            // parked on them. Clients race the record against the cargo and retry the placement.
+            keeper.EnsureBuilt(this);
+            Pallet pallet = keeper.Find(record.Number);
+            if (pallet == null)
+            {
+                Debug.LogError("[BOXCO] Pallet scenery failed to build on the host.", this);
+                return;
+            }
+
+            for (int i = 0; i < layerSpecs.Count; i++)
+            {
+                PackLayer(pallet, i, layerSpecs[i], day);
+            }
+
+            Debug.Log($"[BOXCO] Pallet {record.Number} packed for day {day}: "
+                      + $"{specs.Count - Mathf.Max(0, specs.Count - cursor)} parcels in {layerSpecs.Count} layers.");
+
+            PlanBringers(balance, day);
+            ShufflePlan(_tomorrowPlan);
+        }
+
+        /// <summary>Fills one layer left to right, and plans the owner of every box put down.</summary>
+        private void PackLayer(Pallet pallet, int layerIndex, List<ParcelSpec> specs, int day)
+        {
+            BalanceConfig balance = _registry.Balance;
+            PalletLayer layer = layerIndex < pallet.Layers.Count ? pallet.Layers[layerIndex] : null;
+            if (layer == null || specs.Count == 0)
+            {
+                return;
+            }
+
+            int edge = balance.GetParcelEdgeCells(specs[0].Size);
+            int perRow = Mathf.Max(1, balance.palletCells / edge);
+            Vector3 spawnAt = layer.Surface.transform.position;
+
+            for (int i = 0; i < specs.Count; i++)
+            {
+                var cell = new Vector2Int(i % perRow * edge, i / perRow * edge);
+                Parcel parcel = ParcelFactory.Create(_registry, spawnAt, specs[i]);
+                if (parcel == null)
+                {
+                    continue;
+                }
+
+                parcel.ServerPark(layer.Surface, cell);
+
+                _tomorrowPlan.Add(new PlannedClient
+                {
+                    Bringer = false,
+                    ParcelObjectId = parcel.ObjectId,
+                    Zone = (short)parcel.Zone,
+                    Number = parcel.CodeNumber
+                });
+            }
+        }
+
+        private void PlanBringers(BalanceConfig balance, int day)
+        {
+            int count = balance.bringersDayOne + (day - 1) / Mathf.Max(1, balance.bringersGrowthDays);
             for (int i = 0; i < count; i++)
             {
-                int pick = Random.Range(0, remote.Count);
-                _route.Add(remote[pick]);
-                remote.RemoveAt(pick);
+                _tomorrowPlan.Add(new PlannedClient
+                {
+                    Bringer = true,
+                    ParcelObjectId = -1,
+                    BringCount = Random.Range(1, Mathf.Max(1, balance.bringerParcelsMax) + 1)
+                });
             }
         }
 
-        /// <summary>
-        /// Loads the truck with cargo addressed to this town, plus anything a previous shift sent to the
-        /// wrong place. Returns come first: they are cargo the depot already failed once, and burying them
-        /// under a fresh manifest would be the second failure.
-        /// </summary>
-        private void FillTruck(BalanceConfig balance)
+        private static void ShufflePlan(List<PlannedClient> plan)
         {
-            int target = ManifestSize(balance);
-            int loaded = 0;
-
-            for (int i = _returns.Count - 1; i >= 0 && loaded < target; i--)
+            for (int i = plan.Count - 1; i > 0; i--)
             {
-                ParcelDefinition definition = _registry.GetParcel(_returns[i]);
-                _returns.RemoveAt(i);
-                if (definition != null && TryLoadIntoTruck(definition, target - loaded))
-                {
-                    loaded++;
-                }
+                int j = Random.Range(0, i + 1);
+                (plan[i], plan[j]) = (plan[j], plan[i]);
             }
-
-            List<ParcelDefinition> inbound = CollectTypes(local: true);
-            if (inbound.Count == 0)
-            {
-                Debug.LogWarning("[BOXCO] No parcel types addressed to this town, so the truck arrived empty.");
-                return;
-            }
-
-            while (loaded < target)
-            {
-                ParcelDefinition definition = PickWeighted(inbound);
-                if (definition == null || !TryLoadIntoTruck(definition, target - loaded))
-                {
-                    break;
-                }
-
-                loaded++;
-            }
-
-            Debug.Log($"[BOXCO] Truck arrived with {loaded} parcels.");
         }
 
         /// <summary>
-        /// How much cargo this truck brings, scaled to how many people are here to move it.
-        ///
-        /// Both ends of the range are authored; a crew of two lands a third of the way between them. Without
-        /// this the solo number is what four people get, and four people would empty it in a minute.
+        /// How much cargo one day brings, scaled to the crew and growing with the day number - volume
+        /// must outgrow capacity, that is the game's pressure.
         /// </summary>
-        private int ManifestSize(BalanceConfig balance)
+        private int ManifestSize(BalanceConfig balance, int day)
         {
             int crew = Mathf.Clamp(ServerManager.Clients.Count, 1, 4);
             float t = (crew - 1) / 3f;
-            return Mathf.Max(0, Mathf.RoundToInt(
-                Mathf.Lerp(balance.parcelsPerShiftSolo, balance.parcelsPerShiftFourPlayers, t)));
+            float dayOne = Mathf.Lerp(balance.parcelsDayOneSolo, balance.parcelsDayOneFourPlayers, t);
+            return Mathf.Min(balance.parcelsPerDayMax,
+                Mathf.RoundToInt(dayOne) + balance.parcelsPerDayGrowth * (day - 1));
         }
 
-        /// <summary>
-        /// Defects a player has some way of noticing - a sound, or something to look at. Authoring one with
-        /// neither keeps it out of the world until somebody gives it a signal, rather than shipping a penalty
-        /// nobody can avoid.
-        /// </summary>
-        private List<int> DetectableDefects()
+        private ParcelSize RollSize(BalanceConfig balance)
         {
-            var detectable = new List<int>();
-            IReadOnlyList<DefectDefinition> defects = _registry.Defects;
-            for (int i = 0; i < defects.Count; i++)
+            float[] weights = balance.sizeWeights;
+            if (weights == null || weights.Length == 0)
             {
-                if (defects[i] != null && defects[i].IsDetectable)
+                return ParcelSize.Medium;
+            }
+
+            float total = 0f;
+            for (int i = 0; i < weights.Length && i < 3; i++)
+            {
+                total += Mathf.Max(0f, weights[i]);
+            }
+
+            if (total <= 0f)
+            {
+                return ParcelSize.Medium;
+            }
+
+            float roll = Random.value * total;
+            for (int i = 0; i < weights.Length && i < 3; i++)
+            {
+                roll -= Mathf.Max(0f, weights[i]);
+                if (roll <= 0f)
                 {
-                    detectable.Add(i);
+                    return (ParcelSize)i;
                 }
             }
 
-            return detectable;
+            return ParcelSize.Small;
         }
 
-        private int RollDefect()
+        private static int CountAliveParcels()
         {
-            List<int> detectable = DetectableDefects();
-            return detectable.Count == 0 ? -1 : detectable[Random.Range(0, detectable.Count)];
-        }
-
-        /// <summary>
-        /// Which defects this truck is bringing, decided before a single box is loaded.
-        ///
-        /// The first shift of a session can be made to carry one of every kind. That is a test aid and says
-        /// so: four defects in fourteen parcels is not a day anybody should have to work, but it is the only
-        /// way to see all four behaving without restarting until the dice cooperate.
-        /// </summary>
-        private void ChooseDefectsForToday(BalanceConfig balance)
-        {
-            _defectsToLoad.Clear();
-            List<int> detectable = DetectableDefects();
-            if (detectable.Count == 0)
+            int count = 0;
+            foreach (Parcel parcel in SurfaceRegistry.AllParcels)
             {
-                return;
-            }
-
-            if (balance.firstShiftHasEveryDefect && _shiftNumber.Value == 1)
-            {
-                _defectsToLoad.AddRange(detectable);
-                Debug.Log($"[BOXCO] Test shift: the first truck carries all {detectable.Count} defects.");
-                return;
-            }
-
-            int count = Random.Range(
-                Mathf.Max(0, balance.defectsPerShiftMin), Mathf.Max(0, balance.defectsPerShiftMax) + 1);
-
-            for (int i = 0; i < count; i++)
-            {
-                _defectsToLoad.Add(detectable[Random.Range(0, detectable.Count)]);
-            }
-        }
-
-        /// <summary>
-        /// Whether the next box off the pile is the broken one.
-        ///
-        /// The chance climbs as the load runs out, so a shift that promised four defects delivers four. A
-        /// flat coin toss quietly under-delivers, and a shift that silently brought three when it said four
-        /// is the sort of thing that gets blamed on the player.
-        /// </summary>
-        private int TakeDefectFor(int remaining)
-        {
-            if (_defectsToLoad.Count == 0)
-            {
-                return -1;
-            }
-
-            float chance = (float)_defectsToLoad.Count / Mathf.Max(1, remaining);
-            if (Random.value >= chance)
-            {
-                return -1;
-            }
-
-            int index = Random.Range(0, _defectsToLoad.Count);
-            int defectIndex = _defectsToLoad[index];
-            _defectsToLoad.RemoveAt(index);
-            return defectIndex;
-        }
-
-        private bool TryLoadIntoTruck(ParcelDefinition definition, int remaining)
-        {
-            // The bed decides how much a day can hold. Nothing is lost by not fitting - it simply was never
-            // put on this truck.
-            if (!TryFindSlot(_bed, definition, out Vector2Int origin))
-            {
-                return false;
-            }
-
-            int defectIndex = TakeDefectFor(remaining);
-            Parcel parcel = ParcelFactory.Create(definition, _registry, _bed.transform.position, null, defectIndex);
-            if (parcel == null)
-            {
-                // Put it back rather than losing it, or a truck that ran out of room would also quietly lose
-                // the defect it was supposed to be carrying.
-                if (defectIndex >= 0)
+                if (parcel != null)
                 {
-                    _defectsToLoad.Add(defectIndex);
-                }
-
-                return false;
-            }
-
-            parcel.ServerPark(_bed, origin);
-            return true;
-        }
-
-        /// <summary>
-        /// First free footprint on a surface for a parcel type that does not exist yet.
-        ///
-        /// Asked before spawning rather than after, so nothing is ever created only to be destroyed in the
-        /// same frame - a spawn and a despawn both cross the network. Scanned rather than checked through
-        /// CanPlace, because that test is physical and there is no box to test with.
-        /// </summary>
-        private bool TryFindSlot(StorageSurface surface, ParcelDefinition definition, out Vector2Int origin)
-        {
-            Vector3Int cells = _registry.Balance.GetParcelFootprint(definition.Size);
-            var footprint = new Vector2Int(cells.x, cells.z);
-            for (int y = 0; y + footprint.y <= surface.Cells.y; y++)
-            {
-                for (int x = 0; x + footprint.x <= surface.Cells.x; x++)
-                {
-                    var candidate = new Vector2Int(x, y);
-                    if (surface.Grid.IsFree(candidate, footprint))
-                    {
-                        origin = candidate;
-                        return true;
-                    }
+                    count++;
                 }
             }
 
-            origin = default;
-            return false;
+            return count;
         }
 
         // -------------------------------------------------------------------------------------------------
@@ -755,103 +973,62 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
-                // Their parcel left the world without being handed over. That should not be reachable, so it
-                // says so loudly rather than leaving somebody standing at a window nobody can ever satisfy.
-                if (customer.Errand == CustomerErrand.Collect && customer.Wanted == null)
+                // Their parcel is gone - written off down the utiliser, most likely, which is a thing a
+                // player is allowed to decide. They are not dismissed for free: somebody has to walk over
+                // and turn them away, and pay the reputation for it. That is the whole point of having a
+                // refusal key, and quietly clearing the queue instead would hand back the cost.
+                if (customer.Errand == CustomerErrand.Collect && customer.Wanted == null && !customer.ToldParcelGone)
                 {
-                    Debug.LogError(
-                        $"[BOXCO] The parcel {customer.WantedCode()} was waiting for has gone. Dismissing them.", this);
-                    Dismiss(customer);
-                    continue;
+                    customer.ServerMarkParcelGone();
                 }
-
-                if (customer.SecondsLeft > 0f)
-                {
-                    continue;
-                }
-
-                // Nobody's name on this one. A customer who gave up waited through everything the crew was
-                // doing instead, and picking one player to blame for that would be a lie.
-                Log(ShiftEventKind.CustomerLeft, -1, -balance.penaltyCustomerLeft, -1);
-                Charge(balance.penaltyCustomerLeft);
-                Dismiss(customer);
             }
 
             WatchCounters(balance);
 
-            if (_queue.Count < Mathf.Max(1, balance.customerQueueMax) && TimeManager.Tick >= _nextCustomerTick)
+            // Nobody is waited for. The moment there is room in the queue the next person sets off, and
+            // what spaces them out is the walk itself: one steps into place, the next appears on the
+            // street. There used to be a countdown here between arrivals - the last real timer in the
+            // game - and it meant a crew who cleared the window fast then stood about for it.
+            if (_todayPlan.Count > 0
+                && _queue.Count < Mathf.Max(1, balance.customerQueueMax)
+                && LastInQueueHasArrived())
             {
-                SpawnCustomer(balance);
-                _nextCustomerTick = TimeManager.Tick + Seconds(balance.customerIntervalSeconds);
+                SpawnFromPlan();
             }
         }
 
-        private void SpawnCustomer(BalanceConfig balance)
+        /// <summary>
+        /// Whether the person at the back of the queue has finished walking in.
+        ///
+        /// Only the newest one is asked. Everyone ahead of them arrived long ago, and a queue shuffling
+        /// up after a service is exactly the moment the next arrival should be setting off.
+        /// </summary>
+        private bool LastInQueueHasArrived()
         {
-            if (_registry.CustomerPrefab == null || _counters.Count == 0)
+            if (_queue.Count == 0)
+            {
+                return true;
+            }
+
+            Customer last = _queue[_queue.Count - 1];
+            return last == null || last.HasArrived;
+        }
+
+        private void SpawnFromPlan()
+        {
+            if (_registry.CustomerPrefab == null || _counters.Count == 0 || _todayPlan.Count == 0)
             {
                 return;
             }
 
-            // Collecting needs a parcel that actually exists here; posting only needs a town the truck goes
-            // to. When there is nothing to collect the queue is all posters, which is exactly what an empty
-            // depot should look like.
-            Parcel wanted = PickCollectable();
-            List<ParcelDefinition> outbound = CollectTypes(local: false);
-            bool canPost = outbound.Count > 0 && _route.Count > 0;
+            PlannedClient plan = _todayPlan[0];
+            _todayPlan.RemoveAt(0);
 
-            CustomerErrand errand;
-            if (wanted != null && canPost)
+            // A collector whose parcel is somehow gone is a plan entry, not a person - skip it.
+            if (!plan.Bringer && SurfaceRegistry.FindParcel(plan.ParcelObjectId) == null)
             {
-                errand = Random.value < 0.5f ? CustomerErrand.Collect : CustomerErrand.Post;
-            }
-            else if (wanted != null)
-            {
-                errand = CustomerErrand.Collect;
-            }
-            else if (canPost)
-            {
-                errand = CustomerErrand.Post;
-            }
-            else
-            {
+                Debug.LogError("[BOXCO] A planned client's parcel does not exist; skipping them.", this);
                 return;
-            }
-
-            // Both errands carry a parcel type: the poster's is what will be spawned, the collector's is what
-            // lets their slip name a sector without the parcel itself having to exist on that client.
-            int definitionIndex = -1;
-            int pickupCode = 0;
-            var postedTypes = new List<int>();
-
-            if (errand == CustomerErrand.Collect)
-            {
-                definitionIndex = _registry.IndexOfParcel(wanted.Definition);
-                pickupCode = wanted.PickupCodeNumber;
-                if (definitionIndex < 0)
-                {
-                    return;
-                }
-            }
-            else
-            {
-                // Posted parcels are addressed to somewhere today's truck is going. A parcel for any other
-                // town would be correct by the design and unplayable in a milestone with no tomorrow.
-                int armful = Random.Range(1, Mathf.Max(1, balance.customerPostParcelsMax) + 1);
-                for (int i = 0; i < armful; i++)
-                {
-                    ParcelDefinition posted = PickForRoute(outbound);
-                    int index = posted != null ? _registry.IndexOfParcel(posted) : -1;
-                    if (index >= 0)
-                    {
-                        postedTypes.Add(index);
-                    }
-                }
-
-                if (postedTypes.Count == 0)
-                {
-                    return;
-                }
             }
 
             GameObject instance = Instantiate(_registry.CustomerPrefab);
@@ -864,100 +1041,47 @@ namespace BoxCo.Gameplay
             }
 
             customer.ServerInitialize(
-                errand,
+                plan.Bringer ? CustomerErrand.Bring : CustomerErrand.Collect,
                 windowIndex: 0,
                 queueSlot: _queue.Count,
-                patienceEndTick: TimeManager.Tick + Seconds(balance.customerPatienceSeconds),
-                parcelObjectId: errand == CustomerErrand.Collect ? wanted.ObjectId : -1,
-                definitionIndex: definitionIndex,
-                pickupCode: pickupCode,
-                postedTypes: postedTypes);
+                parcelObjectId: plan.ParcelObjectId,
+                zone: plan.Zone,
+                number: plan.Number,
+                bringCount: plan.BringCount);
+
+            if (plan.Bringer)
+            {
+                int zones = _registry.Greybox != null && _registry.Greybox.rackZones != null
+                    ? Mathf.Max(1, _registry.Greybox.rackZones.Length)
+                    : 1;
+
+                for (int i = 0; i < plan.BringCount; i++)
+                {
+                    customer.Undropped.Add(new ParcelSpec
+                    {
+                        Size = RollSize(_registry.Balance),
+                        Storage = StorageKind.Normal,
+                        Fragile = Random.value < _registry.Balance.fragileChance,
+                        Zone = (short)Random.Range(0, zones),
+                        Outbound = true
+                    });
+                }
+            }
 
             InstanceFinder.ServerManager.Spawn(instance);
             _queue.Add(customer);
 
-            Debug.Log(errand == CustomerErrand.Collect
-                ? $"[BOXCO] Customer wants {customer.WantedCode()}, currently on '{Whereabouts(wanted)}'."
-                : $"[BOXCO] Customer is posting {postedTypes.Count} parcels to {customer.PostedTown()}.");
+            Debug.Log(plan.Bringer
+                ? $"[BOXCO] A client is bringing {plan.BringCount} returns."
+                : $"[BOXCO] A client is coming for {customer.WantedCode()}.");
         }
 
         /// <summary>
-        /// A parcel somebody could turn up asking for, that nobody is already waiting for.
+        /// Watches every counter for the parcel its client is waiting for.
         ///
-        /// Cargo still on the truck counts. A customer does not know or care whether their parcel has been
-        /// unloaded yet, so early in a shift they will often ask for something that is still on the bed -
-        /// which is a reason to unload rather than a mistake.
-        /// </summary>
-        private Parcel PickCollectable()
-        {
-            var candidates = new List<Parcel>();
-            foreach (Parcel parcel in SurfaceRegistry.AllParcels)
-            {
-                if (parcel == null || parcel.Definition == null || parcel.Definition.Destination == null)
-                {
-                    continue;
-                }
-
-                if (!parcel.Definition.Destination.IsLocal || IsSpokenFor(parcel))
-                {
-                    continue;
-                }
-
-                candidates.Add(parcel);
-            }
-
-            return candidates.Count == 0 ? null : candidates[Random.Range(0, candidates.Count)];
-        }
-
-        /// <summary>Where a parcel is, in words, for the log. Worth having the first time one cannot be found.</summary>
-        private string Whereabouts(Parcel parcel)
-        {
-            if (parcel.State == ParcelState.Held)
-            {
-                return $"held by {NetworkPlayer.NameFor(parcel.LastHandledBy)}";
-            }
-
-            if (parcel.Surface == null)
-            {
-                return "the floor";
-            }
-
-            return parcel.StackRoot.Surface == _bed ? "the truck" : parcel.Surface.DisplayName;
-        }
-
-        private bool IsSpokenFor(Parcel parcel)
-        {
-            foreach (Customer customer in _queue)
-            {
-                if (customer != null && customer.Errand == CustomerErrand.Collect && customer.Wanted == parcel)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
-
-        private ParcelDefinition PickForRoute(List<ParcelDefinition> outbound)
-        {
-            var onRoute = new List<ParcelDefinition>();
-            foreach (ParcelDefinition definition in outbound)
-            {
-                if (IsOnRoute(definition.Destination))
-                {
-                    onRoute.Add(definition);
-                }
-            }
-
-            return onRoute.Count > 0 ? PickWeighted(onRoute) : null;
-        }
-
-        /// <summary>
-        /// Watches every counter for the parcel its customer is waiting for.
-        ///
-        /// Handing over is not an action a player takes: a customer reads the code off the box in front of
+        /// Handing over is not an action a player takes: a client reads the code off the box in front of
         /// them and either it is theirs or it is not. That makes the counter a search rather than a decision,
-        /// which is the right shape - the hard part of this job is finding B-14 on a rack, not passing it
+        /// which is the right shape - the hard part of this job is finding БХ-4471 on a rack, not passing it
         /// through a window once found.
         /// </summary>
         private void WatchCounters(BalanceConfig balance)
@@ -967,9 +1091,9 @@ namespace BoxCo.Gameplay
                 StorageSurface counter = _counters[w];
                 Customer customer = HeadOfQueue(w);
 
-                if (customer != null && customer.Errand == CustomerErrand.Post)
+                if (customer != null && customer.Errand == CustomerErrand.Bring)
                 {
-                    ServePoster(customer, counter);
+                    ServeBringer(customer, counter);
                     continue;
                 }
 
@@ -1011,17 +1135,34 @@ namespace BoxCo.Gameplay
                 // Anything standing on it belongs to somebody else, so it comes off before the parcel goes.
                 matched.BreakStack();
 
-                int pay = balance.GetPayout(matched.Definition.Size);
-                int typeIndex = _registry.IndexOfParcel(matched.Definition);
-                Log(ShiftEventKind.Delivered, matched.LastHandledBy, pay, typeIndex);
+                int pay = balance.GetCommission(matched.Size);
                 Earn(pay);
+                _progress.Value += balance.progressPerParcel;
 
-                // Paid in full: the customer got what they came for. The report still says who handed over a
-                // parcel that was audibly wrong, which is the whole point of a report that names people.
-                if (matched.IsDefective)
+                ShiftReport report = _report.Value;
+                report.DeliveredCount++;
+                report.DeliveredPay += pay;
+                report.ProgressGained += balance.progressPerParcel;
+                _report.Value = report;
+
+                Log(ShiftEventKind.Delivered, matched.LastHandledBy, pay, 0);
+
+                // Paid in full either way: the client got the thing they came for. But a dented box is a
+                // dented box, and it costs standing - which is the third of the GDD's three outcomes,
+                // the one where the player decides to wear it rather than fix it or refuse.
+                if (matched.IsSpoiled)
                 {
-                    Log(ShiftEventKind.DeliveredDefective, matched.LastHandledBy, 0, typeIndex);
+                    int step = balance.reputationSpoiledHandover;
+                    _reputation.Value -= step;
+
+                    ShiftReport marked = _report.Value;
+                    marked.HandedOverSpoiledCount++;
+                    marked.ReputationDelta -= step;
+                    _report.Value = marked;
+
+                    Log(ShiftEventKind.HandedOverSpoiled, matched.LastHandledBy, 0, -step);
                 }
+
                 seen.Remove(matched.ObjectId);
                 Remove(matched);
                 Dismiss(customer);
@@ -1029,40 +1170,32 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// A customer who came to post something puts their parcels on the counter and waits for them to be
-        /// taken. Nothing is pressed at either end: they put down what fits, and they leave when the counter
-        /// no longer holds anything of theirs.
+        /// A client with returns puts them on the counter and waits for them to be taken. Nothing is
+        /// pressed at either end: they put down what fits, and they leave when the counter no longer
+        /// holds anything of theirs.
         /// </summary>
-        private void ServePoster(Customer customer, StorageSurface counter)
+        private void ServeBringer(Customer customer, StorageSurface counter)
         {
             while (customer.Undropped.Count > 0)
             {
-                ParcelDefinition definition = _registry.GetParcel(customer.Undropped[0]);
-                if (definition == null)
-                {
-                    customer.Undropped.RemoveAt(0);
-                    continue;
-                }
+                ParcelSpec spec = customer.Undropped[0];
 
                 // No room right now. They hold on to the rest rather than losing it, and try again once the
                 // crew has cleared some space - which is what makes a full counter cost time.
-                if (!TryFindSlot(counter, definition, out Vector2Int origin))
+                if (!TryFindSlot(counter, spec.Size, out Vector2Int origin))
                 {
                     break;
                 }
 
-                int defectIndex = Random.value < _registry.Balance.postedDefectChance ? RollDefect() : -1;
-                Parcel parcel = ParcelFactory.Create(
-                    definition, _registry, counter.transform.position, null, defectIndex);
+                Parcel parcel = ParcelFactory.Create(_registry, counter.transform.position, spec);
+                customer.Undropped.RemoveAt(0);
                 if (parcel == null)
                 {
-                    customer.Undropped.RemoveAt(0);
                     continue;
                 }
 
                 parcel.ServerPark(counter, origin);
                 customer.Dropped.Add(parcel.ObjectId);
-                customer.Undropped.RemoveAt(0);
             }
 
             // Anything no longer standing on this counter has been taken into the depot. Picked up, shelved,
@@ -1081,19 +1214,37 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
-                // Nothing is paid here. A parcel earns when it leaves on the right truck, and paying at both
-                // ends would count the same job twice.
-                Log(ShiftEventKind.TookIn, parcel.LastHandledBy, 0, _registry.IndexOfParcel(parcel.Definition));
-
                 ShiftReport report = _report.Value;
                 report.TakenInCount++;
                 _report.Value = report;
+                Log(ShiftEventKind.TookIn, parcel.LastHandledBy, 0, 0);
             }
 
             if (customer.Undropped.Count == 0 && customer.Dropped.Count == 0)
             {
                 Dismiss(customer);
             }
+        }
+
+        private bool TryFindSlot(StorageSurface surface, ParcelSize size, out Vector2Int origin)
+        {
+            int edge = _registry.Balance.GetParcelEdgeCells(size);
+            var footprint = new Vector2Int(edge, edge);
+            for (int y = 0; y + footprint.y <= surface.Cells.y; y++)
+            {
+                for (int x = 0; x + footprint.x <= surface.Cells.x; x++)
+                {
+                    var candidate = new Vector2Int(x, y);
+                    if (surface.Grid.IsFree(candidate, footprint))
+                    {
+                        origin = candidate;
+                        return true;
+                    }
+                }
+            }
+
+            origin = default;
+            return false;
         }
 
         private Customer HeadOfQueue(int windowIndex)
@@ -1109,7 +1260,7 @@ namespace BoxCo.Gameplay
             return null;
         }
 
-        /// <summary>Removes a customer and closes the gap behind them, so the queue never has a hole in it.</summary>
+        /// <summary>Removes a client and closes the gap behind them, so the queue never has a hole in it.</summary>
         private void Dismiss(Customer customer)
         {
             int index = _queue.IndexOf(customer);
@@ -1143,102 +1294,174 @@ namespace BoxCo.Gameplay
             }
         }
 
-        private void ClearQueue()
+        /// <summary>
+        /// A player's refusal - the one deliberate way to turn a client away, and it costs standing
+        /// rather than money (GDD v2 §05). The parcel they came for goes back to the aggregator on the
+        /// evening vehicle (placeholder B5), so a refusal also frees the shelf space.
+        /// </summary>
+        public void ServerRefuseCustomer(Customer customer, int clientId)
         {
-            for (int i = _queue.Count - 1; i >= 0; i--)
+            if (!IsServerStarted || customer == null || customer.QueueSlot != 0 || !_queue.Contains(customer))
             {
-                if (_queue[i] != null)
-                {
-                    InstanceFinder.ServerManager.Despawn(_queue[i].gameObject);
-                }
+                return;
             }
 
-            _queue.Clear();
-        }
-
-        private void Dispatch()
-        {
-            // Before the bed is counted, so a defect that was loaded goes off here rather than being paid for
-            // as freight. It never leaves; the day ends with it.
-            SettleDefects();
-
-            _scratch.Clear();
-            foreach (Parcel occupant in _bed.Grid.Occupants)
+            // Sending a bringer away is not a refusal in the scored sense - nothing was asked of us.
+            if (customer.Errand == CustomerErrand.Bring)
             {
-                occupant.CollectStack(_scratch);
+                Dismiss(customer);
+                return;
             }
 
             BalanceConfig balance = _registry.Balance;
-            foreach (Parcel parcel in _scratch)
-            {
-                DestinationDefinition destination = parcel.Definition != null ? parcel.Definition.Destination : null;
-                int index = parcel.Definition != null ? _registry.IndexOfParcel(parcel.Definition) : -1;
+            int step = balance.reputationRefuseStep;
 
-                if (IsOnRoute(destination))
-                {
-                    int pay = balance.GetPayout(parcel.Definition.Size);
-                    Log(ShiftEventKind.Shipped, parcel.LastHandledBy, pay, index);
-                    Earn(pay);
-
-                    ShiftReport shipped = _report.Value;
-                    shipped.ShippedCount++;
-                    shipped.ShippedPay += pay;
-                    _report.Value = shipped;
-                }
-                else
-                {
-                    Log(ShiftEventKind.Misrouted, parcel.LastHandledBy, -balance.penaltyWrongDestination, index);
-                    Charge(balance.penaltyWrongDestination);
-
-                    ShiftReport wrong = _report.Value;
-                    wrong.MisroutedCount++;
-                    wrong.MisroutePenalty += balance.penaltyWrongDestination;
-                    _report.Value = wrong;
-
-                    // Charged once and gone from the depot, but not gone from the game: a later truck brings
-                    // it back, still addressed where it always was.
-                    if (index >= 0)
-                    {
-                        _returns.Add(index);
-                    }
-                }
-            }
-
-            foreach (Parcel parcel in _scratch)
-            {
-                Remove(parcel);
-            }
-
-            _scratch.Clear();
-            ClearQueue();
+            _reputation.Value -= step;
+            _refusalsToday++;
 
             ShiftReport report = _report.Value;
-            report.MoneyAfter = _money.Value;
+            report.RefusedCount++;
+            report.ReputationDelta -= step;
             _report.Value = report;
 
-            // Counted already, but the door has to come down and the lorry has to pull away before the
-            // day is over. Nothing can be reached through a closing door, so nothing is lost by the wait.
-            SetPhase(ShiftPhase.TruckLeaving);
-            Debug.Log($"[BOXCO] Truck left. Shipped {report.ShippedCount}, misrouted {report.MisroutedCount}.");
+            Log(ShiftEventKind.Refused, clientId, 0, -step);
+
+            Parcel wanted = customer.Wanted;
+            if (wanted != null)
+            {
+                wanted.ServerSetOutbound();
+            }
+
+            Dismiss(customer);
+        }
+
+        // -------------------------------------------------------------------------------------------------
+        // Damage. The one place in the game money goes backwards, and every route into it is something a
+        // player did rather than something that happened to them.
+        // -------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Host side: charge the buyout for a parcel we have broken, and put it in the day's log.
+        ///
+        /// It is a buyout and not a fine, and that difference is the whole reason the utiliser exists: the
+        /// aggregator will not take back what we damaged, so we pay for the item and it becomes ours - to
+        /// throw away, or one day to sell.
+        /// </summary>
+        internal void ServerReportDamage(Parcel parcel, DamageCause cause, int clientId)
+        {
+            if (!IsServerStarted || parcel == null || !parcel.IsIntact)
+            {
+                return;
+            }
+
+            int penalty = _registry.Balance.penaltySpoiled;
+            _money.Value -= penalty;
+
+            ShiftReport report = _report.Value;
+            report.SpoiledCount++;
+            report.SpoiledPenalty += penalty;
+            _report.Value = report;
+
+            Log(ShiftEventKind.Spoiled, clientId, -penalty, 0);
+            Debug.Log($"[BOXCO] {parcel.Code} spoiled: {cause}.");
+        }
+
+        /// <summary>Host side: one kit off the bench, and a box that is whole again.</summary>
+        internal void ServerRestoreOnBench(Parcel parcel)
+        {
+            if (!IsServerStarted || parcel == null || !parcel.IsSpoiled || _kitsLeft.Value <= 0)
+            {
+                return;
+            }
+
+            _kitsLeft.Value -= 1;
+            parcel.ServerRestore();
+
+            ShiftReport report = _report.Value;
+            report.RestoredCount++;
+            _report.Value = report;
+
+            Log(ShiftEventKind.Restored, parcel.LastHandledBy, 0, 0);
+        }
+
+        /// <summary>Asks the host to write a broken parcel off. Anyone may - it is in their own hands.</summary>
+        public void RequestUtilise(Parcel parcel)
+        {
+            if (parcel != null)
+            {
+                ServerRequestUtilise(parcel);
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestUtilise(Parcel parcel, NetworkConnection sender = null)
+        {
+            // Only what is already broken, and only what nothing is standing on: the chute must never be
+            // a way to lose good stock, by accident or otherwise.
+            if (parcel == null || !parcel.IsSpoiled || parcel.StackedCount > 0)
+            {
+                return;
+            }
+
+            int pay = _registry.Balance.utiliserPay;
+            _money.Value += pay;
+
+            ShiftReport report = _report.Value;
+            report.UtilisedCount++;
+            report.UtilisedPay += pay;
+            _report.Value = report;
+
+            Log(ShiftEventKind.Utilised, sender != null ? sender.ClientId : -1, pay, 0);
+
+            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
+            if (player != null && player.Carrier != null && player.Carrier.Carried == parcel)
+            {
+                player.Carrier.SetCarried(null);
+            }
+
+            Remove(parcel);
+        }
+
+        /// <summary>Asks the host to take a puddle away. The mopping itself has already happened.</summary>
+        public void RequestCleanPuddle(ushort number) => ServerRequestCleanPuddle(number);
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestCleanPuddle(ushort number, NetworkConnection sender = null)
+        {
+            for (int i = 0; i < _puddles.Count; i++)
+            {
+                if (_puddles[i].Number == number)
+                {
+                    _puddles.RemoveAt(i);
+                    return;
+                }
+            }
         }
 
         /// <summary>
-        /// What the end of the day does to everything that was still broken.
+        /// What the night does to cargo left in the wrong place.
         ///
-        /// A defect only counts as handled while the parcel is standing in the pen for its own kind. Anything
-        /// else - on a shelf, in the truck, in somebody's hands, in the wrong isolator - goes off when the
-        /// shift ends and takes itself with it.
-        ///
-        /// Anything that did spend the night in the right pen wakes up as ordinary cargo. That is what keeps
-        /// an isolator a place rather than a bin: contained is a state a parcel passes through on the way
-        /// back to being deliverable, not the end of its life.
+        /// Run as the night ends, so the svodka can name who left what where - and the morning is the
+        /// first time anybody sees the damp boxes and the puddles under them. Splitting the accusation
+        /// from the sight of it is deliberate, and is the co-op loop the GDD is built around.
         /// </summary>
-        private void SettleDefects()
+        private void ServerRunTheNight()
         {
+            BalanceConfig balance = _registry.Balance;
+
+            // Read before anything is spoiled: a puddle that appears tonight has not had a night to soak
+            // anything yet. It will be there in the morning, in the way, and the crew get their chance to
+            // mop it before it costs them - which makes a puddle a warning rather than a trap.
+            var standing = new List<Puddle>();
+            if (PuddleKeeper.Instance != null)
+            {
+                standing.AddRange(PuddleKeeper.Instance.All);
+            }
+
             _scratch.Clear();
             foreach (Parcel parcel in SurfaceRegistry.AllParcels)
             {
-                if (parcel != null && parcel.IsDefective)
+                if (parcel != null && parcel.IsIntact)
                 {
                     _scratch.Add(parcel);
                 }
@@ -1246,112 +1469,78 @@ namespace BoxCo.Gameplay
 
             foreach (Parcel parcel in _scratch)
             {
-                int typeIndex = parcel.Definition != null ? _registry.IndexOfParcel(parcel.Definition) : -1;
-
-                if (parcel.IsContained)
+                if (parcel == null || !parcel.IsIntact)
                 {
-                    // No money either way. Not losing a hundred and fifty is the reward.
-                    Log(ShiftEventKind.Neutralised, parcel.LastHandledBy, 0, typeIndex);
-                    parcel.ServerClearDefect();
                     continue;
                 }
 
-                DefectDefinition defect = parcel.ActiveDefect;
-                int penalty = defect != null ? defect.MissedPenalty : 0;
+                // Cold cargo keeps only in the fridge. Stacked on a box that is in the fridge counts:
+                // what matters is the surface the whole tower stands on.
+                if (parcel.Storage == StorageKind.Cold)
+                {
+                    StorageSurface support = parcel.StackRoot.Surface;
+                    if (support == null || !support.KeepsCold)
+                    {
+                        ServerReportDamage(parcel, DamageCause.WentWarm, parcel.LastHandledBy);
+                        parcel.ServerSpoil(ParcelCondition.Damp);
+                        SpawnPuddle(parcel.transform.position, balance.puddleRadius);
+                        continue;
+                    }
+                }
 
-                Log(ShiftEventKind.MissedDefect, parcel.LastHandledBy, -penalty, typeIndex);
-                Charge(penalty);
+                // Standing in yesterday's puddle. Only the box actually in the water - anything stacked
+                // on it is above the wet, which is a reason to stack rather than scatter.
+                Parcel root = parcel.StackRoot;
+                if (root != parcel || root.State != ParcelState.Loose)
+                {
+                    continue;
+                }
 
-                parcel.BreakStack();
-                Remove(parcel);
+                foreach (Puddle puddle in standing)
+                {
+                    if (puddle != null && puddle.Covers(root.transform.position))
+                    {
+                        ServerReportDamage(parcel, DamageCause.Soaked, parcel.LastHandledBy);
+                        parcel.ServerSpoil(ParcelCondition.Damp);
+                        break;
+                    }
+                }
             }
 
             _scratch.Clear();
         }
 
-        /// <summary>
-        /// Sends the customer at the window home empty handed.
-        ///
-        /// The way out of a queue that cannot move: a parcel really can be gone, and without this the person
-        /// standing in front of the window blocks everyone behind them for their full ninety seconds while
-        /// the crew can do nothing about it.
-        /// </summary>
-        public void ServerTurnAwayCustomer(Customer customer, int clientId)
+        private void SpawnPuddle(Vector3 at, float radius)
         {
-            if (!IsServerStarted || customer == null || customer.QueueSlot != 0 || !_queue.Contains(customer))
+            _puddleCounter++;
+            _puddles.Add(new PuddleRecord
             {
-                return;
-            }
-
-            int penalty = _registry.Balance.penaltyTurnedAway;
-            Log(ShiftEventKind.TurnedAway, clientId, -penalty, -1);
-            Charge(penalty);
-            Dismiss(customer);
+                Number = _puddleCounter,
+                X = at.x,
+                Z = at.z,
+                Radius = Mathf.Max(0.2f, radius)
+            });
         }
 
         // -------------------------------------------------------------------------------------------------
         // Small host side helpers. Money and the log move together on purpose: a change to the wallet that
-        // nobody is named for is exactly the thing the report exists to prevent.
+        // nobody is named for is exactly the thing the svodka exists to prevent.
         // -------------------------------------------------------------------------------------------------
-
-        private uint Seconds(float seconds) => (uint)Mathf.Max(1f, seconds / (float)TimeManager.TickDelta);
 
         private void Earn(int amount)
         {
             _money.Value += amount;
         }
 
-        private void Charge(int amount)
-        {
-            _money.Value -= amount;
-        }
-
-        private void Log(ShiftEventKind kind, int clientId, int amount, int definitionIndex)
+        private void Log(ShiftEventKind kind, int clientId, int amount, int reputation)
         {
             _events.Add(new ShiftEvent
             {
                 Kind = (byte)kind,
                 ClientId = clientId,
                 Amount = amount,
-                DefinitionIndex = definitionIndex
+                Reputation = reputation
             });
-
-            ShiftReport report = _report.Value;
-            switch (kind)
-            {
-                case ShiftEventKind.Delivered:
-                    report.DeliveredCount++;
-                    report.DeliveredPay += amount;
-                    break;
-
-                case ShiftEventKind.CustomerLeft:
-                    report.CustomersLeftCount++;
-                    report.CustomersLeftPenalty += -amount;
-                    break;
-
-                case ShiftEventKind.MissedDefect:
-                    report.MissedDefectCount++;
-                    report.MissedDefectPenalty += -amount;
-                    break;
-
-                case ShiftEventKind.Neutralised:
-                    report.NeutralisedCount++;
-                    break;
-
-                case ShiftEventKind.TurnedAway:
-                    report.TurnedAwayCount++;
-                    report.TurnedAwayPenalty += -amount;
-                    break;
-
-                case ShiftEventKind.DeliveredDefective:
-                    report.DeliveredDefectiveCount++;
-                    break;
-
-                default:
-                    return;
-            }
-
-            _report.Value = report;
         }
 
         private void Notify(int clientId, string message)
@@ -1377,62 +1566,6 @@ namespace BoxCo.Gameplay
             }
 
             InstanceFinder.ServerManager.Despawn(parcel.gameObject);
-        }
-
-        private List<ParcelDefinition> CollectTypes(bool local)
-        {
-            var pool = new List<ParcelDefinition>();
-            IReadOnlyList<ParcelDefinition> parcels = _registry.Parcels;
-            for (int i = 0; i < parcels.Count; i++)
-            {
-                ParcelDefinition definition = parcels[i];
-                if (definition == null || definition.Destination == null)
-                {
-                    continue;
-                }
-
-                // Defects are authored and audible already, but the isolator arrives with M4 and a parcel
-                // that has nowhere to go is a punishment rather than a mechanic.
-                if (definition.HasDefect || definition.Destination.IsLocal != local)
-                {
-                    continue;
-                }
-
-                pool.Add(definition);
-            }
-
-            return pool;
-        }
-
-        private static ParcelDefinition PickWeighted(List<ParcelDefinition> pool)
-        {
-            if (pool.Count == 0)
-            {
-                return null;
-            }
-
-            float total = 0f;
-            foreach (ParcelDefinition definition in pool)
-            {
-                total += definition.SpawnWeight;
-            }
-
-            if (total <= 0f)
-            {
-                return pool[Random.Range(0, pool.Count)];
-            }
-
-            float roll = Random.value * total;
-            foreach (ParcelDefinition definition in pool)
-            {
-                roll -= definition.SpawnWeight;
-                if (roll <= 0f)
-                {
-                    return definition;
-                }
-            }
-
-            return pool[pool.Count - 1];
         }
     }
 }

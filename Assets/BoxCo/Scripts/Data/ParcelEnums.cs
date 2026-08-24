@@ -1,37 +1,59 @@
-namespace BoxCo.Data
+﻿namespace BoxCo.Data
 {
     /// <summary>
-    /// Physical size class of a parcel. Drives mesh dimensions, which slots accept it and the payout.
+    /// Size class of a parcel. Every box is a cube; the class decides its edge in cells, which shelf
+    /// space it takes and its commission. Values are the cube edge minus one, and that is load-bearing:
+    /// footprint = (int)size + 1 cells.
     /// </summary>
-    public enum ParcelSize
+    public enum ParcelSize : byte
     {
         Small = 0,
         Medium = 1,
-        Large = 2,
-        ExtraLarge = 3
+        Large = 2
     }
 
     /// <summary>
-    /// Special handling a parcel needs on its way through the depot. Only Normal and Cold ship in the
-    /// demo; Pen and Wide exist in data from day one so post-demo cargo needs no schema change.
+    /// The storage condition printed as the colour stripe on the lid. Only Normal spawns in M5 - Cold
+    /// arrives with the fridge and the overnight damage cycle in M6, Dry is post-demo (GDD v2 §02).
     /// </summary>
-    public enum ParcelRoute
+    public enum StorageKind : byte
     {
         Normal = 0,
         Cold = 1,
-        Pen = 2,
-        Wide = 3
+        Dry = 2
     }
 
     /// <summary>
-    /// What the host has to simulate for a defect and what the client has to present. Adding a defect
-    /// asset needs no code; adding a new entry here does, which is why the list stays short.
+    /// What shape the box is in.
+    ///
+    /// Damp and Crushed are mechanically one state - spoiled - with two looks. The look is not
+    /// decoration: it is how the player learns *what they did wrong*. Wet means a cold parcel was left
+    /// out; dented means it was thrown or crushed. Same rules, different lesson (GDD v2 §02).
+    ///
+    /// Opened is not damage at all. It is what comes back out of a fitting room (M7), and it cannot be
+    /// handed over again or repaired - it simply has to leave.
     /// </summary>
-    public enum DefectBehaviour
+    public enum ParcelCondition : byte
     {
-        Ticking = 0,
-        Leaking = 1,
-        Alive = 2,
-        Stinking = 3
+        Intact = 0,
+        Damp = 1,
+        Crushed = 2,
+        Opened = 3
+    }
+
+    /// <summary>
+    /// Why a box ended up spoiled. Carried into the svodka so the day can say what happened rather
+    /// than only how much it cost.
+    /// </summary>
+    public enum DamageCause : byte
+    {
+        /// <summary>Fragile, and thrown.</summary>
+        Thrown = 0,
+
+        /// <summary>Needed cold and spent the night out of the fridge.</summary>
+        WentWarm = 1,
+
+        /// <summary>Stood in a puddle overnight.</summary>
+        Soaked = 2
     }
 }

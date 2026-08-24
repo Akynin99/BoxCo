@@ -1,17 +1,17 @@
 using System.Collections.Generic;
+using BoxCo.Core;
+using BoxCo.Data;
+using BoxCo.Visual;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// Builds a placeholder body for a player avatar: a capsule and a snout that shows which way it faces.
+    /// The body of a player avatar: a low-poly crew member in a cap, jacket coloured by owner id -
+    /// because the first thing anyone does in a two player test is ask which one they are.
     ///
-    /// Generated rather than authored so the player prefab stays something a person can assemble by hand in
-    /// under a minute. Real characters come from a Synty pack during the polish milestone and this goes away
-    /// with the rest of the greybox.
-    ///
-    /// Colour comes from the owner id, because the first thing anyone does in a two player test is ask which
-    /// one they are.
+    /// Returns the renderers so NetworkPlayer can hide the local player's own body from their own
+    /// camera, which is the only piece of gameplay this file touches.
     /// </summary>
     public static class PlayerBodyBuilder
     {
@@ -27,45 +27,23 @@ namespace BoxCo.Gameplay
 
         public static Renderer[] Build(Transform parent, int ownerId, float height, float radius)
         {
-            Color color = OwnerColors[Mathf.Abs(ownerId) % OwnerColors.Length];
-            var renderers = new List<Renderer>(2);
+            Color jacket = OwnerColors[Mathf.Abs(ownerId) % OwnerColors.Length];
 
-            // Unity's capsule primitive is two units tall with a half unit radius, so the scale is the size
-            // divided by that rather than the size itself.
-            GameObject body = GameObject.CreatePrimitive(PrimitiveType.Capsule);
-            body.name = "Body";
-            StripCollider(body);
-            body.transform.SetParent(parent, false);
-            body.transform.localPosition = new Vector3(0f, height * 0.5f, 0f);
-            body.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
-            renderers.Add(Paint(body, color));
+            VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Theme
+                : null;
 
-            // Without something asymmetric a capsule gives no hint of facing, and "which way is he looking"
-            // is most of what you read off another player in this game.
-            GameObject snout = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            snout.name = "Facing";
-            StripCollider(snout);
-            snout.transform.SetParent(parent, false);
-            snout.transform.localPosition = new Vector3(0f, height * 0.82f, radius * 0.9f);
-            snout.transform.localScale = new Vector3(0.18f, 0.12f, 0.22f);
-            renderers.Add(Paint(snout, color * 0.6f));
+            if (theme == null)
+            {
+                return new Renderer[0];
+            }
 
+            // Seeded by owner id: player one's face is player one's face all session, on every screen.
+            Transform visual = CharacterKit.Build(parent, theme, height, jacket, ownerId * 17 + 3, cap: true);
+
+            var renderers = new List<Renderer>();
+            visual.GetComponentsInChildren(renderers);
             return renderers.ToArray();
-        }
-
-        private static void StripCollider(GameObject go)
-        {
-            // The character controller is the avatar's only collider. A second one would fight it.
-            Collider collider = go.GetComponent<Collider>();
-            collider.enabled = false;
-            Object.Destroy(collider);
-        }
-
-        private static Renderer Paint(GameObject go, Color color)
-        {
-            var renderer = go.GetComponent<MeshRenderer>();
-            renderer.sharedMaterial = GreyboxMaterials.Shared(color);
-            return renderer;
         }
     }
 }

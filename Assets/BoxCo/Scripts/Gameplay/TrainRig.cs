@@ -1,9 +1,36 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
+using BoxCo.Core;
 using BoxCo.Data;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
+    /// <summary>
+    /// One band of scenery sliding past the windows. Layers at different fractions of the train's speed
+    /// are the whole parallax: the fence sprints, the forest walks, the mountains barely turn their
+    /// heads - which is what sells distance without a single extra polygon.
+    /// </summary>
+    public sealed class ScrollLayer
+    {
+        public readonly List<Transform> Segments = new List<Transform>();
+        public readonly List<float> Homes = new List<float>();
+        public float WrapLength = 1f;
+        public float SpeedFactor = 1f;
+        public float Scroll;
+
+        public ScrollLayer(List<Transform> segments, float wrapLength, float speedFactor)
+        {
+            Segments.AddRange(segments);
+            foreach (Transform segment in segments)
+            {
+                Homes.Add(segment.localPosition.z);
+            }
+
+            WrapLength = Mathf.Max(1f, wrapLength);
+            SpeedFactor = speedFactor;
+        }
+    }
+
     /// <summary>
     /// Runs the mail car's theatre: scenery sliding past its windows while the crew is still choosing, the
     /// slow-down when the shift is started, the door into the depot, and the departure once everyone has
@@ -32,25 +59,31 @@ namespace BoxCo.Gameplay
         private Vector3 _doorClosedPosition;
         private float _doorSlide;
         private Vector3 _dockPosition;
-        private readonly List<Transform> _segments = new List<Transform>();
-        private readonly List<float> _segmentHomes = new List<float>();
-        private float _wrapLength = 1f;
-        private float _scroll;
+        private readonly List<ScrollLayer> _layers = new List<ScrollLayer>();
 
-        public void Configure(Transform door, float doorSlide, List<Transform> segments, float wrapLength)
+        private AudioSource _wheels;
+        private AudioConfig _audio;
+
+        public void Configure(Transform door, float doorSlide, List<ScrollLayer> layers)
         {
             _door = door;
             _doorClosedPosition = door != null ? door.localPosition : Vector3.zero;
             _doorSlide = doorSlide;
             _dockPosition = transform.localPosition;
-            _wrapLength = Mathf.Max(1f, wrapLength);
 
-            _segments.Clear();
-            _segmentHomes.Clear();
-            foreach (Transform segment in segments)
+            _layers.Clear();
+            _layers.AddRange(layers);
+
+            _audio = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Audio
+                : null;
+
+            if (_audio != null)
             {
-                _segments.Add(segment);
-                _segmentHomes.Add(segment.localPosition.z);
+                // Parented to the car, so it rides along when the car finally pulls out and recedes on
+                // its own instead of needing a fade written for it.
+                _wheels = Sfx.CreateLoop(transform, "Wheels", _audio.trainWheelLoop,
+                    _audio.trainMinDistance, _audio.trainMaxDistance);
             }
         }
 
@@ -60,30 +93,100 @@ namespace BoxCo.Gameplay
             ScrollScenery(session);
             MoveDoor(session);
             MoveCar(session);
+            UpdateWheels(session);
         }
 
         /// <summary>
-        /// The journey. Posts and buildings stream past the windows at cruise while the session waits, ease
-        /// to a stop over the arrival phase, and never move again.
+        /// The wheels, driven by exactly the number that drives the scenery.
+        ///
+        /// So the slowing down is not a fade written to a length - it is the same speed curve the eye is
+        /// watching, and if the arrival is ever retimed the sound follows without being told. Volume and
+        /// pitch both come off it: a train winding down drops in level and in note together.
         /// </summary>
-        private void ScrollScenery(GameSession session)
+        private void UpdateWheels(GameSession session)
         {
-            float speed = CruiseSpeed(session);
-            if (speed <= 0f || _segments.Count == 0)
+            if (_wheels == null)
             {
                 return;
             }
 
-            _scroll = Mathf.Repeat(_scroll + speed * Time.deltaTime, _wrapLength);
+            float cruise = session != null && session.Balance != null
+                ? Mathf.Max(0.01f, session.Balance.trainCruiseSpeed)
+                : 14f;
 
-            for (int i = 0; i < _segments.Count; i++)
+            float speed = Mathf.Clamp01(CurrentSpeed(session) / cruise);
+
+            _wheels.volume = speed * _audio.trainVolume * GameSettings.VolumeOf(AudioBus.Effects);
+            _wheels.pitch = Mathf.Lerp(_audio.trainPitchSlow, _audio.trainPitchCruise, speed);
+
+            // Silenced rather than left running at zero: an inaudible loop is still a voice in the mix,
+            // and this one is alive for the whole session.
+            bool audible = speed > 0.01f;
+            if (_wheels.isPlaying != audible)
             {
-                float z = Mathf.Repeat(_segmentHomes[i] - _scroll + _wrapLength * 0.5f, _wrapLength)
-                          - _wrapLength * 0.5f;
+                if (audible)
+                {
+                    _wheels.Play();
+                }
+                else
+                {
+                    _wheels.Pause();
+                }
+            }
+        }
 
-                Vector3 position = _segments[i].localPosition;
-                position.z = z;
-                _segments[i].localPosition = position;
+        /// <summary>
+        /// How fast the car is going, whichever kind of moving it is doing: the imaginary journey while
+        /// the crew waits, or the real one once it has been let go.
+        /// </summary>
+        private static float CurrentSpeed(GameSession session)
+        {
+            float cruising = CruiseSpeed(session);
+            if (cruising > 0f || session == null || !session.TrainDeparted)
+            {
+                return cruising;
+            }
+
+            float t = Mathf.Max(0f, session.SecondsSinceTrainLeft - DepartDelaySeconds);
+            float acceleration = session.Balance != null ? session.Balance.trainDepartAcceleration : 3.5f;
+
+            // Out of earshot once it has run out of track, so the loop stops rather than idling forever
+            // on a car nobody will ever see again.
+            return 0.5f * acceleration * t * t >= DepartTravel ? 0f : acceleration * t;
+        }
+
+        /// <summary>
+        /// The journey. Every layer streams past at its own fraction of the train's speed and wraps its
+        /// pieces back ahead of the ride, easing to a stop together over the arrival phase.
+        /// </summary>
+        private void ScrollScenery(GameSession session)
+        {
+            float speed = CruiseSpeed(session);
+            if (speed <= 0f)
+            {
+                return;
+            }
+
+            foreach (ScrollLayer layer in _layers)
+            {
+                layer.Scroll = Mathf.Repeat(
+                    layer.Scroll + speed * layer.SpeedFactor * Time.deltaTime, layer.WrapLength);
+
+                for (int i = 0; i < layer.Segments.Count; i++)
+                {
+                    Transform segment = layer.Segments[i];
+                    if (segment == null)
+                    {
+                        continue;
+                    }
+
+                    float z = Mathf.Repeat(layer.Homes[i] - layer.Scroll + layer.WrapLength * 0.5f,
+                                  layer.WrapLength) - layer.WrapLength * 0.5f;
+
+                    Vector3 position = segment.localPosition;
+                    position.z = z;
+                    segment.localPosition = position;
+                }
             }
         }
 

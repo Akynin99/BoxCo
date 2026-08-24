@@ -1,4 +1,6 @@
+using BoxCo.Core;
 using BoxCo.Data;
+using BoxCo.Visual;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -61,6 +63,17 @@ namespace BoxCo.Gameplay
             // Both buttons on the north end wall, a stride apart, facing down the car.
             BuildButton<InviteButton>(root, config, "InviteButton", -0.7f, config.inviteButtonColor);
             BuildButton<StartShiftButton>(root, config, "StartShiftButton", 0.7f, config.startButtonColor);
+
+            // The outside dressing - underframe, bogies, roof, frames - under its own VisualRoot on the
+            // same transform, so the departure carries the whole car and not just its walls.
+            VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Theme
+                : null;
+
+            if (theme != null)
+            {
+                VehicleKit.TrainDressing(PartKit.VisualRoot(root), theme, config);
+            }
 
             return root;
         }

@@ -25,13 +25,13 @@ namespace BoxCo.Gameplay
     /// <summary>
     /// Runtime state of one parcel, and the only place its physics mode is changed.
     ///
-    /// There is one parcel prefab for every parcel type in the game. What a parcel *is* travels as a single
-    /// integer - its index in the definition registry - and each client builds the box from that. This is the
-    /// content engine meeting the network: adding a hundred parcel types adds no prefabs and no bytes.
+    /// Under GDD v2 a parcel has no type: it *is* its instance data - a size, a storage condition, a
+    /// fragile flag, a code and a condition - and all of it rides along with the spawn as sync vars.
+    /// There is one parcel prefab in the game and every box is built from these few bytes.
     ///
-    /// The object is built as an unscaled root with a scaled mesh child. Scaling the root would be simpler by
-    /// one line and would then quietly resize the top surface, the collider and everything stacked on it,
-    /// because children inherit scale.
+    /// The object is built as an unscaled root with a scaled mesh child. Scaling the root would be
+    /// simpler by one line and would then quietly resize the top surface, the collider and everything
+    /// stacked on it, because children inherit scale.
     ///
     /// Stacking rides on the hierarchy locally, but that parenting is never what replicates: a parcel
     /// replicates the surface it stands on and the cell it starts at, and every client rebuilds the tower.
@@ -39,17 +39,21 @@ namespace BoxCo.Gameplay
     [DisallowMultipleComponent]
     public sealed class Parcel : NetworkBehaviour, IInteractable
     {
-        private readonly SyncVar<int> _definitionIndex = new SyncVar<int>(-1);
-        private readonly SyncVar<int> _pickupCode = new SyncVar<int>(0);
+        private readonly SyncVar<byte> _size = new SyncVar<byte>(0);
+        private readonly SyncVar<byte> _storage = new SyncVar<byte>(0);
+        private readonly SyncVar<byte> _condition = new SyncVar<byte>((byte)ParcelCondition.Intact);
+        private readonly SyncVar<bool> _fragile = new SyncVar<bool>(false);
 
         /// <summary>
-        /// Which defect this particular box has, or -1 for a sound one.
-        ///
-        /// State on the instance rather than on the type, because the whole mechanic is that a defect cannot
-        /// be seen coming. A parcel type that is always broken is a label the player learns to read, and once
-        /// they can read it there is nothing left to listen for.
+        /// Flagged for the evening vehicle: returns brought over the counter, and parcels whose client
+        /// was refused (placeholder B5 - they go back to the aggregator rather than silting the depot).
+        /// The truck bed only accepts flagged cargo, and the flag is what the check reads on every
+        /// machine, prediction included.
         /// </summary>
-        private readonly SyncVar<int> _defectIndex = new SyncVar<int>(-1);
+        private readonly SyncVar<bool> _outbound = new SyncVar<bool>(false);
+
+        private readonly SyncVar<short> _zone = new SyncVar<short>(0);
+        private readonly SyncVar<short> _number = new SyncVar<short>(0);
         private readonly SyncVar<ParcelPlacement> _placement = new SyncVar<ParcelPlacement>(ParcelPlacement.Loose);
         private readonly List<Parcel> _stackBuffer = new List<Parcel>();
 
@@ -58,15 +62,34 @@ namespace BoxCo.Gameplay
         private FishNet.Component.Transforming.NetworkTransform _networkTransform;
         private StorageSurface _top;
         private ParcelPlacement _appliedPlacement = ParcelPlacement.Loose;
+        private Vector3 _topCorner;
         private bool _built;
-        private ParcelAudio _audio;
-        private DefectVisual _visual;
         private float _tiltBreakDegrees = 25f;
         private float _impactBreakImpulse = 2.5f;
         private int _floorStackMaxCells = 6;
 
-        public ParcelDefinition Definition { get; private set; }
+        // A placement that named a surface this machine has not built yet - a pallet record and the
+        // parcels on it can arrive in either order. Retried every frame until the surface exists.
+        private bool _placementPending;
+
         public ParcelState State { get; private set; } = ParcelState.Loose;
+
+        public ParcelSize Size => (ParcelSize)_size.Value;
+        public StorageKind Storage => (StorageKind)_storage.Value;
+        public ParcelCondition Condition => (ParcelCondition)_condition.Value;
+        public bool Fragile => _fragile.Value;
+
+        /// <summary>
+        /// Broken by us, whichever way. Damp and crushed are one state wearing two faces: the face is
+        /// there to tell the player which mistake they made, never to change what the box can do.
+        /// </summary>
+        public bool IsSpoiled =>
+            Condition == ParcelCondition.Damp || Condition == ParcelCondition.Crushed;
+
+        /// <summary>Fit to sit on a shelf. Anything else lives on the floor until it is dealt with.</summary>
+        public bool IsIntact => Condition == ParcelCondition.Intact;
+        public bool IsOutbound => _outbound.Value;
+        public int Zone => _zone.Value;
 
         /// <summary>Size in cells: x wide, y tall, z deep. Always whole cells, by design.</summary>
         public Vector3Int Footprint { get; private set; }
@@ -107,8 +130,8 @@ namespace BoxCo.Gameplay
             State == ParcelState.Loose && _body != null && _body.linearVelocity.sqrMagnitude > 0.04f;
 
         /// <summary>
-        /// Standing square enough to be built on. A box that came to rest on its side or against a wall has a
-        /// top face pointing sideways, and anything placed on it would hang in the air.
+        /// Standing square enough to be built on. A box that came to rest on its side or against a wall
+        /// has a top face pointing sideways, and anything placed on it would hang in the air.
         /// </summary>
         public bool IsUpright => Vector3.Angle(transform.up, Vector3.up) <= _tiltBreakDegrees;
 
@@ -151,69 +174,43 @@ namespace BoxCo.Gameplay
             }
         }
 
-        public string DisplayName => Definition != null ? Definition.Id : name;
-
         /// <summary>
-        /// What a customer reads out at the window: the sector letter and a number, so a code says both which
-        /// rack to walk to and which of the parcels on it is the right one.
+        /// The code on the label: zone letters and a number, e.g. БХ-4471. What a client reads out, what
+        /// the card shows, and the only name a box has.
         /// </summary>
-        public string PickupCode
+        public string Code
         {
             get
             {
-                string letter = Definition != null && Definition.Destination != null
-                    ? Definition.Destination.Letter
-                    : "?";
+                DepotGreyboxConfig greybox =
+                    GameContext.Instance != null && GameContext.Instance.Registry != null
+                        ? GameContext.Instance.Registry.Greybox
+                        : null;
 
-                return $"{letter}-{_pickupCode.Value:00}";
+                string zone = greybox != null ? greybox.ZoneLabel(_zone.Value) : "??";
+                return $"{zone}-{_number.Value:0000}";
             }
         }
 
-        /// <summary>The number half of the code, for anything that has to quote it without holding the box.</summary>
-        public int PickupCodeNumber => _pickupCode.Value;
+        public string DisplayName => Code;
 
-        /// <summary>What is wrong with this box, or null. Never shown anywhere the player can read it.</summary>
-        public DefectDefinition ActiveDefect
+        /// <summary>The number half of the code, for a client's slip to be written from.</summary>
+        public short CodeNumber => _number.Value;
+
+        /// <summary>The pallet layer this tower stands on, or null when it is off the pallet.</summary>
+        public PalletLayer PalletLayer
         {
             get
             {
-                if (_defectIndex.Value < 0)
-                {
-                    return null;
-                }
-
-                DefinitionRegistry registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
-                return registry != null ? registry.GetDefect(_defectIndex.Value) : null;
-            }
-        }
-
-        public bool IsDefective => _defectIndex.Value >= 0;
-
-        /// <summary>
-        /// Standing in the room meant for its own defect, itself or as part of a tower that is.
-        ///
-        /// Derived rather than stored: where a parcel is already replicates, and a second value saying the
-        /// same thing is a second value that can disagree with the first.
-        /// </summary>
-        public bool IsContained
-        {
-            get
-            {
-                if (!IsDefective)
-                {
-                    return true;
-                }
-
-                StorageSurface surface = StackRoot.Surface;
-                Isolator isolator = surface != null ? surface.GetComponent<Isolator>() : null;
-                return isolator != null && isolator.DefectIndex == _defectIndex.Value;
+                StorageSurface root = StackRoot.Surface;
+                return root != null ? root.GetComponent<PalletLayer>() : null;
             }
         }
 
         /// <summary>
-        /// Host only: the last player to pick this parcel up or put it down. This is the whole attribution
-        /// mechanism - a mistake at the window or in the truck belongs to whoever put the box there, and
-        /// nothing else about a parcel remembers a person.
+        /// Host only: the last player to pick this parcel up or put it down. This is the whole
+        /// attribution mechanism - a mistake belongs to whoever touched the box last, and nothing else
+        /// about a parcel remembers a person.
         /// </summary>
         internal int LastHandledBy { get; private set; } = -1;
 
@@ -228,18 +225,17 @@ namespace BoxCo.Gameplay
             _body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
             _body.maxDepenetrationVelocity = 1f;
             _networkTransform = GetComponent<FishNet.Component.Transforming.NetworkTransform>();
-            _definitionIndex.OnChange += OnDefinitionIndexChanged;
-            _defectIndex.OnChange += OnDefectIndexChanged;
             _placement.OnChange += OnPlacementChanged;
+            _condition.OnChange += OnConditionChanged;
         }
 
         public override void OnStartClient()
         {
             base.OnStartClient();
             SurfaceRegistry.RegisterParcel(ObjectId, this);
-            Build(_definitionIndex.Value);
+            Build();
 
-            // A late joiner sees a depot mid-shift, with parcels already in hands and on shelves.
+            // A late joiner sees a depot mid-day, with parcels already in hands and on shelves.
             if (!IsServerStarted)
             {
                 ApplyPlacement(_placement.Value);
@@ -304,6 +300,7 @@ namespace BoxCo.Gameplay
             // that is now on a shelf - hands full forever, unable to pick anything up again.
             ReleaseFormerCarrier(placement);
             _appliedPlacement = placement;
+            _placementPending = false;
 
             // A parcel's transform is only worth syncing while it is falling. Held, it hangs off a hand that
             // is already replicated; parked, it is derived from a surface and a cell that are already
@@ -331,167 +328,154 @@ namespace BoxCo.Gameplay
                     StorageSurface surface = SurfaceRegistry.Resolve(placement.SurfaceKind, placement.SurfaceId);
                     if (surface == null)
                     {
-                        Debug.LogWarning(
-                            $"[BOXCO] Parcel {DisplayName} is parked on a surface this machine cannot find " +
-                            $"({placement.SurfaceKind} {placement.SurfaceId}).", this);
+                        // Usually a pallet whose record has not arrived yet. Kept and retried rather than
+                        // dropped: the surface is on its way, and a warning per box would only say the
+                        // network delivered two streams in the order networks deliver things.
+                        _placementPending = true;
                         return;
                     }
 
-                    surface.Place(this, new Vector2Int(placement.CellX, placement.CellY));
+                    surface.Place(
+                        this, new Vector2Int(placement.CellX, placement.CellY), placement.Orientation);
                     break;
 
                 default:
                     SetLoose(Vector3.zero);
                     break;
             }
-
-            // Wherever it ended up, that may have been in or out of an isolator.
-            bool contained = IsContained;
-            if (_audio != null)
-            {
-                _audio.SetMuted(contained);
-            }
-
-            if (_visual != null)
-            {
-                _visual.SetHidden(contained);
-            }
         }
 
         /// <summary>
-        /// Called on the server only, before the object is spawned. Takes the registry index rather than the
-        /// definition because that index is what travels: the caller has to have resolved it anyway, and a
-        /// parcel that spawned without one would be a box nobody can name.
+        /// Called on the server only, before the object is spawned, with everything this box is. The
+        /// values ride the spawn message, so a client never sees a parcel it cannot describe.
         /// </summary>
-        public void ServerInitialize(int definitionIndex, int pickupCode, int defectIndex, DefinitionRegistry registry)
+        public void ServerInitialize(ParcelSpec spec, short number)
         {
-            _definitionIndex.Value = definitionIndex;
-            _pickupCode.Value = pickupCode;
-            _defectIndex.Value = defectIndex;
-            Build(definitionIndex);
+            _size.Value = (byte)spec.Size;
+            _storage.Value = (byte)spec.Storage;
+            _fragile.Value = spec.Fragile;
+            _outbound.Value = spec.Outbound;
+            _zone.Value = spec.Zone;
+            _number.Value = number;
+            Build();
         }
 
-        /// <summary>
-        /// Host only: a night in the right pen and it is ordinary cargo again.
-        ///
-        /// This is what stops an isolator being a place things go to stay forever. Without it a contained
-        /// parcel can never be delivered, never be shipped and never be thrown out, and the pens silently
-        /// fill up over a long session until there is nowhere left to put the next one.
-        /// </summary>
-        internal void ServerClearDefect()
+        /// <summary>Host only: flags this box for the evening vehicle. There is no way back off the list.</summary>
+        internal void ServerSetOutbound()
         {
             if (IsServerStarted)
             {
-                _defectIndex.Value = -1;
-                StopDefectPresentation();
-            }
-        }
-
-        private void OnDefectIndexChanged(int previous, int next, bool asServer)
-        {
-            if (!asServer && next < 0)
-            {
-                StopDefectPresentation();
+                _outbound.Value = true;
             }
         }
 
         /// <summary>
-        /// Takes the noise and the haze off a parcel that is no longer broken. Destroying the components
-        /// rather than switching them off, because there is no way back: a cured parcel cannot break again.
+        /// Host only: this box is broken now.
+        ///
+        /// A shelf holds nothing but whole cargo, so a box that spoils while standing on one comes off it
+        /// the moment it happens - it does not quietly stay where it no longer belongs. Whatever was
+        /// stacked on it comes down too, which is the cost of having built on it.
         /// </summary>
-        private void StopDefectPresentation()
+        internal void ServerSpoil(ParcelCondition condition)
         {
-            if (_audio != null)
+            if (!IsServerStarted || !IsIntact || condition == ParcelCondition.Intact)
             {
-                Destroy(_audio);
-                _audio = null;
+                return;
             }
 
-            if (_visual != null)
+            _condition.Value = (byte)condition;
+            Repaint();
+
+            if (State == ParcelState.Parked && Surface != null && Surface.IntactOnly)
             {
-                Destroy(_visual);
-                _visual = null;
+                BreakStack();
+                ServerRelease(Vector3.zero);
             }
         }
 
-        private void OnDefinitionIndexChanged(int previous, int next, bool asServer)
+        /// <summary>Host only: a packing kit has put this box back together. There are no half measures.</summary>
+        internal void ServerRestore()
+        {
+            if (IsServerStarted && IsSpoiled)
+            {
+                _condition.Value = (byte)ParcelCondition.Intact;
+                Repaint();
+            }
+        }
+
+        private void OnConditionChanged(byte previous, byte next, bool asServer)
         {
             if (!asServer)
             {
-                Build(next);
+                Repaint();
+            }
+        }
+
+        private void Repaint()
+        {
+            var view = GetComponent<ParcelView>();
+            if (view != null)
+            {
+                view.ApplyCondition(Condition);
             }
         }
 
         /// <summary>
-        /// Turns an index into an actual box. Runs once per client; the guard matters because the host is
-        /// both, and because the value can arrive either with the spawn or as a change afterwards.
+        /// Turns the sync vars into an actual box. Runs once per machine; the guard matters because the
+        /// host is both server and client, and because values can arrive with the spawn or just after.
         /// </summary>
-        private void Build(int definitionIndex)
+        private void Build()
         {
-            if (_built || definitionIndex < 0)
+            if (_built)
             {
                 return;
             }
 
             DefinitionRegistry registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
-            ParcelDefinition definition = registry != null ? registry.GetParcel(definitionIndex) : null;
-            if (definition == null)
+            if (registry == null || registry.Balance == null || registry.Greybox == null)
             {
-                Debug.LogError($"[BOXCO] Parcel spawned with unknown definition index {definitionIndex}.", this);
+                Debug.LogError("[BOXCO] Parcel cannot build itself without the configs loaded.", this);
                 return;
             }
 
             _built = true;
-            Definition = definition;
 
             BalanceConfig balance = registry.Balance;
-            Footprint = balance.GetParcelFootprint(definition.Size);
-            Dimensions = balance.GetParcelDimensions(definition.Size);
+            Footprint = balance.GetParcelFootprint(Size);
+            Dimensions = balance.GetParcelDimensions(Size);
             _tiltBreakDegrees = balance.stackTiltBreakDegrees;
             _impactBreakImpulse = balance.stackImpactBreakImpulse;
             _floorStackMaxCells = balance.floorStackMaxCells;
 
-            gameObject.name = $"Parcel_{definition.Id}";
+            gameObject.name = $"Parcel_{Code}";
 
             if (_collider is BoxCollider box)
             {
                 box.size = Dimensions;
             }
 
-            GameObject mesh = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            mesh.name = "Mesh";
-            Destroy(mesh.GetComponent<Collider>());
-            mesh.transform.SetParent(transform, false);
-            mesh.transform.localScale = Dimensions;
-
+            // The look is entirely the view's business, under its own VisualRoot: this class owns the
+            // collider, the surfaces and the physics, and never a mesh.
             var view = GetComponent<ParcelView>();
             if (view != null)
             {
-                view.Apply(definition, mesh.GetComponent<MeshRenderer>());
+                view.Build(this, registry);
             }
 
             // The top face becomes a grid of its own, anchored at the corner where cell (0,0) starts.
+            _topCorner = new Vector3(-Dimensions.x * 0.5f, Dimensions.y * 0.5f, -Dimensions.z * 0.5f);
+
             var anchor = new GameObject("Top").transform;
             anchor.SetParent(transform, false);
-            anchor.localPosition = new Vector3(-Dimensions.x * 0.5f, Dimensions.y * 0.5f, -Dimensions.z * 0.5f);
+            anchor.localPosition = _topCorner;
             anchor.localRotation = Quaternion.identity;
 
             _top = anchor.gameObject.AddComponent<StorageSurface>();
             _top.Configure(FootprintXZ, 0, balance.cellSize, DisplayName, this);
 
-            // A parcel starts life on the floor, where the limit is how high a stack may get rather than what
-            // fits under a shelf.
+            // A parcel starts life on the floor, where the limit is how high a stack may get rather than
+            // what fits under a shelf.
             RefreshHeadroom(_floorStackMaxCells);
-
-            DefectDefinition defect = _defectIndex.Value >= 0 ? registry.GetDefect(_defectIndex.Value) : null;
-            if (defect != null)
-            {
-                _audio = gameObject.AddComponent<ParcelAudio>();
-                _audio.Play(defect, registry.Audio);
-
-                _visual = gameObject.AddComponent<DefectVisual>();
-                _visual.Play(defect, Dimensions, mesh.transform);
-            }
         }
 
         // ---------------------------------------------------------------------------------------------
@@ -501,6 +485,32 @@ namespace BoxCo.Gameplay
         // client used to draw its prompt, so the two can never drift into disagreeing about the rules - the
         // client is simply predicting an answer it does not get to give.
         // ---------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Whether this box may be taken right now, and if not, why not - the same words on the prompt,
+        /// in the prediction and in the host's refusal.
+        ///
+        /// The pallet rule lives here: a layer is only reachable once every layer above it is empty, and
+        /// nothing enforces it but this check, on every machine alike.
+        /// </summary>
+        public bool CanBeTaken(out string reason)
+        {
+            if (State == ParcelState.Held)
+            {
+                reason = "Уже у кого-то в руках";
+                return false;
+            }
+
+            PalletLayer layer = PalletLayer;
+            if (layer != null && layer.IsCovered)
+            {
+                reason = "Сначала верхний слой";
+                return false;
+            }
+
+            reason = null;
+            return true;
+        }
 
         /// <summary>
         /// Shows the answer the client expects before the host has given it. Nothing tactile may wait for a
@@ -545,13 +555,21 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            if (!CanBeTaken(out string reason))
+            {
+                Refuse(sender, reason);
+                return;
+            }
+
             player.Carrier.SetCarried(this);
             LastHandledBy = sender.ClientId;
             ServerApply(ParcelPlacement.HeldBy(sender.ClientId));
         }
 
         [ServerRpc(RequireOwnership = false)]
-        public void ServerRequestPlace(SurfaceKind kind, int surfaceId, int cellX, int cellY, NetworkConnection sender = null)
+        public void ServerRequestPlace(
+            SurfaceKind kind, int surfaceId, int cellX, int cellY, byte orientation,
+            NetworkConnection sender = null)
         {
             NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
             StorageSurface surface = SurfaceRegistry.Resolve(kind, surfaceId);
@@ -588,7 +606,11 @@ namespace BoxCo.Gameplay
                 SurfaceKind = kind,
                 SurfaceId = surfaceId,
                 CellX = cell.x,
-                CellY = cell.y
+                CellY = cell.y,
+
+                // Taken on trust, but bounded: which way round a cube sits cannot make a placement legal
+                // or illegal, so there is nothing here to cheat at - only a number to keep in range.
+                Orientation = orientation < ParcelOrientation.Count ? orientation : (byte)0
             });
         }
 
@@ -603,11 +625,21 @@ namespace BoxCo.Gameplay
             }
 
             player.Carrier.SetCarried(null);
+            LastHandledBy = sender.ClientId;
 
             // A thrown tower comes apart in the air; a tower set down deliberately stays standing.
             if (breakStack)
             {
                 BreakStack();
+            }
+
+            // Fragile means one thing and one thing only: do not throw this. The prompt says so while it
+            // is in the hands, the sticker says so on the box, and there is no dice roll here - a player
+            // who reads either of them never breaks anything (GDD v2: no randomness that penalises).
+            if (impulse != Vector3.zero && Fragile && IsIntact)
+            {
+                GameSession.Instance?.ServerReportDamage(this, DamageCause.Thrown, sender.ClientId);
+                ServerSpoil(ParcelCondition.Crushed);
             }
 
             ServerRelease(impulse);
@@ -626,7 +658,7 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// Puts a parcel on a surface with no player behind it - a truck manifest, or cargo the depot is
+        /// Puts a parcel on a surface with no player behind it - a pallet manifest, or cargo the depot is
         /// seeded with. It skips the checks the request path runs because there is nobody to refuse: this is
         /// the host arranging its own world, not answering a client.
         /// </summary>
@@ -682,6 +714,19 @@ namespace BoxCo.Gameplay
             transform.SetParent(hand, false);
             transform.localPosition = Vector3.zero;
             transform.localRotation = Quaternion.identity;
+            AlignTopWith(Quaternion.identity);
+        }
+
+        /// <summary>
+        /// Turns the box in whoever's hands it is in. Only the machine of the player holding it calls
+        /// this - the turning is a local gesture, and what the depot agrees on is where it lands.
+        /// </summary>
+        internal void SetHandRotation(Quaternion rotation)
+        {
+            if (State == ParcelState.Held)
+            {
+                transform.localRotation = rotation;
+            }
         }
 
         internal void SetLoose(Vector3 impulse)
@@ -698,13 +743,16 @@ namespace BoxCo.Gameplay
             // A stack set down keeps standing, so everything riding on it becomes solid again too.
             SetStackCollidersEnabled(true);
 
+            // Back on the floor, where a box's top face is its own again: nothing is holding it square
+            // to anything, and how upright it is becomes a question for the physics to answer.
+            AlignTopWith(Quaternion.identity);
+
             // Back on the floor, so the tower is measured against the free standing limit again rather than
             // against whichever shelf it used to sit under.
             RefreshHeadroom(_floorStackMaxCells);
-
         }
 
-        internal void SetParked(StorageSurface surface, Vector2Int origin)
+        internal void SetParked(StorageSurface surface, Vector2Int origin, byte orientation)
         {
             LeaveSurface();
             State = ParcelState.Parked;
@@ -716,7 +764,13 @@ namespace BoxCo.Gameplay
 
             transform.SetParent(surface.transform, false);
             transform.position = surface.GetPlacementPosition(this, origin);
-            transform.rotation = surface.transform.rotation;
+
+            // Lid up and square to the shelf, turned to the quarter the player left it at. Every box is
+            // a cube, so which way round it stands never changes which cells it fills - the grid and the
+            // rules below are untouched by this, and only the side the player reads is different.
+            Quaternion turn = ParcelOrientation.Get(orientation);
+            transform.localRotation = turn;
+            AlignTopWith(turn);
 
             // A tower can move to a shelf with different clearance, so the whole thing is re-measured.
             RefreshHeadroom(surface.HeadroomCells);
@@ -748,6 +802,17 @@ namespace BoxCo.Gameplay
 
         private void Update()
         {
+            // A parked placement that named a surface this machine had not built yet. Cheap to retry: the
+            // flag is only ever set on clients, and only while a pallet is racing its own cargo.
+            if (_placementPending && !IsServerStarted)
+            {
+                ApplyPlacement(_placement.Value);
+                if (_placementPending)
+                {
+                    return;
+                }
+            }
+
             // Only a free standing tower can topple. Parked towers are held by a shelf, carried ones by a
             // player, and a parcel with nothing on top has nothing to lose. And only the host judges it,
             // since toppling is a decision about the world rather than a picture of it.
@@ -787,6 +852,30 @@ namespace BoxCo.Gameplay
             {
                 root.BreakStack();
             }
+        }
+
+        /// <summary>
+        /// Keeps this box's own top face square with whatever it is standing on, whichever quarter turn
+        /// the box itself was put down at.
+        ///
+        /// A parked box is always lid up, so the face other boxes stack on is always the right one. What
+        /// still has to be undone is the turn: without this, cell (0,0) of the grid on top would start
+        /// from a different corner on every box, and a tower would step sideways as it went up.
+        /// </summary>
+        private void AlignTopWith(Quaternion turn)
+        {
+            if (_top == null)
+            {
+                return;
+            }
+
+            Quaternion back = Quaternion.Inverse(turn);
+            Transform anchor = _top.transform;
+            anchor.localRotation = back;
+
+            // The corner cell (0,0) has to stay the same corner in the surface's terms, so the offset is
+            // the one it always was, expressed back in the box's own turned frame.
+            anchor.localPosition = back * _topCorner;
         }
 
         /// <summary>Pushes the remaining free height down the tower after it has been put somewhere new.</summary>
@@ -872,6 +961,12 @@ namespace BoxCo.Gameplay
             {
                 prompt = null;
                 return false;
+            }
+
+            if (!CanBeTaken(out string reason))
+            {
+                prompt = reason;
+                return true;
             }
 
             int stacked = StackedCount;

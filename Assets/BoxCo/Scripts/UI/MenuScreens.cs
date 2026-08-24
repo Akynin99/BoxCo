@@ -20,6 +20,10 @@ namespace BoxCo.UI
             clone.style.right = 0;
             clone.style.bottom = 0;
             root.Add(clone);
+
+            // Every screen in the game comes through here, which is the whole reason interface sound is
+            // wired here and nowhere else: no screen can be added later and forget to be audible.
+            UiSounds.Bind(clone);
             return clone;
         }
 

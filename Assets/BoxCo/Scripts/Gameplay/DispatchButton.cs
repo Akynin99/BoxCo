@@ -1,13 +1,14 @@
-﻿using UnityEngine;
+﻿using BoxCo.Core;
+using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// The button on the bay wall that sends the truck away, and afterwards starts the next day.
+    /// The red button on the bay wall: sends the loaded vehicle away.
     ///
-    /// One control with two verbs rather than two controls: what it does is decided by the phase, and the
-    /// phase is decided by the host, so there is nothing here for two players to press into a contradiction.
-    /// It also keeps the report where the day ends - on the wall next to the truck, not in a menu.
+    /// One verb now - the day no longer restarts here, it flows through the night and the svodka. The
+    /// phase decides whether the press means anything, and the phase is decided by the host, so there is
+    /// nothing for two players to press into a contradiction.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class DispatchButton : MonoBehaviour, IInteractable
@@ -24,23 +25,15 @@ namespace BoxCo.Gameplay
             switch (session.Phase)
             {
                 case ShiftPhase.TruckArriving:
-                    prompt = "Грузовик заезжает";
+                    prompt = "Машина подъезжает";
                     return true;
 
-                case ShiftPhase.Unloading:
-                    prompt = "Грузовик ещё не разгружен";
+                case ShiftPhase.Evening:
+                    prompt = "[ЛКМ] Отправить машину";
                     return true;
 
                 case ShiftPhase.TruckLeaving:
-                    prompt = "Грузовик уезжает";
-                    return true;
-
-                case ShiftPhase.Loading:
-                    prompt = $"[ЛКМ] Отправить в {session.RouteLabel()}";
-                    return true;
-
-                case ShiftPhase.Report:
-                    prompt = $"[ЛКМ] Начать смену {session.ShiftNumber + 1}";
+                    prompt = "Машина уезжает";
                     return true;
 
                 default:
@@ -51,20 +44,12 @@ namespace BoxCo.Gameplay
         public void Interact(PlayerInteractor interactor)
         {
             GameSession session = GameSession.Instance;
-            if (session == null)
+            if (session != null && session.Phase == ShiftPhase.Evening)
             {
-                return;
-            }
-
-            switch (session.Phase)
-            {
-                case ShiftPhase.Loading:
-                    session.ServerRequestDispatch();
-                    break;
-
-                case ShiftPhase.Report:
-                    session.ServerRequestNextShift();
-                    break;
+                // Only when the press does something. A click on a button that refuses is the interface
+                // telling the player it worked, which is worse than saying nothing.
+                Sfx.PlayButton(transform.position);
+                session.ServerRequestDispatch();
             }
         }
     }

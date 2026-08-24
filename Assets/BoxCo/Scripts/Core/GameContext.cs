@@ -50,10 +50,7 @@ namespace BoxCo.Core
             }
 
             Registry.Build();
-            Debug.Log(
-                $"[BOXCO] Content loaded: {Registry.Parcels.Count} parcel types, " +
-                $"{Registry.Destinations.Count} destinations, {Registry.Defects.Count} defects. " +
-                $"Catalog {Registry.CatalogHash}.");
+            Debug.Log("[BOXCO] Configs and prefabs loaded.");
         }
 
         private void OnDestroy()

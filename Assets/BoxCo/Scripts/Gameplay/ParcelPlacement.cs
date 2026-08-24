@@ -22,6 +22,17 @@ namespace BoxCo.Gameplay
         public int CellX;
         public int CellY;
 
+        /// <summary>
+        /// Which way round the box sits on the surface, as one of four quarter turns about the shelf's
+        /// upright. Zero is square to the shelf, which is what everything the host places itself gets,
+        /// so an untouched placement means exactly what it used to.
+        ///
+        /// It rides in this struct rather than in the parcel's transform because it is placement: it only
+        /// means anything relative to the surface, it must survive a late join, and it must arrive in the
+        /// same message as the cell it belongs to.
+        /// </summary>
+        public byte Orientation;
+
         public static ParcelPlacement Loose => new ParcelPlacement
         {
             State = ParcelState.Loose,

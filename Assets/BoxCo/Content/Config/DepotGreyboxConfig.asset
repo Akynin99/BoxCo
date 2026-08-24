@@ -16,9 +16,16 @@ MonoBehaviour:
   wallHeight: 4
   wallThickness: 0.3
   doorWidth: 3
+  ceilingColor: {r: 0.42, g: 0.44, b: 0.48, a: 1}
+  skylightSize: {x: 7, y: 4.5}
+  skylightOffset: {x: 0, y: 0}
   truckBaySize: {x: 12, y: 12}
-  truckBedCells: {x: 12, y: 8}
-  truckBedHeadroomCells: 8
+  palletSpotSpacing: 3.8
+  palletBaseHeight: 0.12
+  palletBaseColor: {r: 0.5, g: 0.4, b: 0.24, a: 1}
+  palletFilmColor: {r: 0.75, g: 0.8, b: 0.85, a: 0.35}
+  truckBedCells: {x: 12, y: 10}
+  truckBedHeadroomCells: 10
   truckBedHeight: 0.25
   truckPanelThickness: 0.12
   truckColor: {r: 0.3, g: 0.36, b: 0.44, a: 1}
@@ -35,18 +42,21 @@ MonoBehaviour:
   serviceWindowWidth: 3
   windowSillHeight: 1.1
   windowOpeningHeight: 1.4
-  serviceCounterDepthCells: 3
-  serviceCounterHeadroomCells: 4
+  serviceCounterDepthCells: 4
+  serviceCounterHeadroomCells: 5
   customerStandOffset: 1.1
   customerQueueSpacing: 1.3
   customerApproachDistance: 6
+  openButtonHeight: 1.3
+  openButtonSize: {x: 0.5, y: 0.5, z: 0.12}
+  openButtonColor: {r: 0.35, g: 0.6, b: 0.38, a: 1}
   trainCarLength: 12
   trainCarWidth: 3
   trainInteriorHeight: 2.5
   trainPanelThickness: 0.12
   trainFloorHeight: 0.15
   trainDoorWidth: 2
-  trainDoorHeight: 2.1
+  trainDoorHeight: 2.4
   trainWindowCount: 3
   trainWindowWidth: 1.6
   trainWindowSillHeight: 1.05
@@ -60,14 +70,31 @@ MonoBehaviour:
   inviteButtonColor: {r: 0.36, g: 0.52, b: 0.72, a: 1}
   startButtonColor: {r: 0.35, g: 0.6, b: 0.38, a: 1}
   crewSpacing: 1.6
-  isolatorRoomSize: {x: 5, y: 5}
-  isolatorRoomGap: 1
-  isolatorPenCells: {x: 8, y: 8}
-  isolatorPenHeadroomCells: 6
-  isolatorPenHeight: 0.2
-  isolatorPenColor: {r: 0.55, g: 0.5, b: 0.2, a: 1}
-  inboundRackRowZ: -3.4
-  outboundRackRowZ: 3.4
+  rackZones:
+  - "АД"
+  - "БХ"
+  - "ВК"
+  - "ГМ"
+  zoneColors:
+  - {r: 0.85, g: 0.6, b: 0.25, a: 1}
+  - {r: 0.35, g: 0.55, b: 0.8, a: 1}
+  - {r: 0.45, g: 0.7, b: 0.4, a: 1}
+  - {r: 0.7, g: 0.45, b: 0.7, a: 1}
+  fridgeOffsetX: -7.5
+  fridgeCells: {x: 8, y: 3}
+  fridgeShelfCount: 2
+  fridgeColor: {r: 0.42, g: 0.62, b: 0.78, a: 1}
+  benchOffsetX: 4.5
+  benchCells: {x: 6, y: 4}
+  benchHeadroomCells: 6
+  benchHeight: 0.75
+  benchColor: {r: 0.52, g: 0.44, b: 0.3, a: 1}
+  kitColor: {r: 0.8, g: 0.72, b: 0.45, a: 1}
+  utiliserSize: {x: 1.6, y: 1.1, z: 1.6}
+  utiliserColor: {r: 0.3, g: 0.32, b: 0.3, a: 1}
+  puddleColor: {r: 0.35, g: 0.5, b: 0.62, a: 0.6}
+  rackRowSouthZ: -3.4
+  rackRowNorthZ: 3.4
   rackSpacing: 5.4
   rackShelfCount: 2
   shelfCellsWide: 8
@@ -77,8 +104,61 @@ MonoBehaviour:
   rackShelfThickness: 0.08
   rackSignHeight: 0.16
   rackColor: {r: 0.44, g: 0.43, b: 0.4, a: 1}
+  parcelColor: {r: 0.62, g: 0.5, b: 0.36, a: 1}
+  conditionColors:
+  - {r: 0.62, g: 0.5, b: 0.36, a: 1}
+  - {r: 0.34, g: 0.33, b: 0.3, a: 1}
+  - {r: 0.46, g: 0.38, b: 0.29, a: 1}
+  - {r: 0.58, g: 0.52, b: 0.44, a: 1}
+  storageStripeColors:
+  - {r: 0.55, g: 0.55, b: 0.55, a: 1}
+  - {r: 0.3, g: 0.55, b: 0.85, a: 1}
+  - {r: 0.85, g: 0.75, b: 0.3, a: 1}
+  skybox: {fileID: 2100000, guid: b0c10025000000000000000000000000, type: 2}
+  skyMorning:
+    sunColor: {r: 1, g: 0.89, b: 0.76, a: 1}
+    sunIntensity: 1.15
+    sunAngles: {x: 16, y: -70, z: 0}
+    ambient: {r: 0.26, g: 0.26, b: 0.3, a: 1}
+    lamps: 0.35
+    skyZenith: {r: 0.3, g: 0.45, b: 0.68, a: 1}
+    skyHorizon: {r: 0.86, g: 0.72, b: 0.58, a: 1}
+    stars: 0
+  skyDay:
+    sunColor: {r: 1, g: 0.97, b: 0.89, a: 1}
+    sunIntensity: 1.7
+    sunAngles: {x: 62, y: -25, z: 0}
+    ambient: {r: 0.31, g: 0.32, b: 0.34, a: 1}
+    lamps: 0
+    skyZenith: {r: 0.26, g: 0.45, b: 0.78, a: 1}
+    skyHorizon: {r: 0.7, g: 0.82, b: 0.94, a: 1}
+    stars: 0
+  skyEvening:
+    sunColor: {r: 1, g: 0.62, b: 0.34, a: 1}
+    sunIntensity: 1
+    sunAngles: {x: 9, y: 105, z: 0}
+    ambient: {r: 0.27, g: 0.2, b: 0.18, a: 1}
+    lamps: 0.65
+    skyZenith: {r: 0.2, g: 0.24, b: 0.45, a: 1}
+    skyHorizon: {r: 0.92, g: 0.46, b: 0.24, a: 1}
+    stars: 0.15
+  skyNight:
+    sunColor: {r: 0.48, g: 0.58, b: 0.88, a: 1}
+    sunIntensity: 0.14
+    sunAngles: {x: 46, y: 150, z: 0}
+    ambient: {r: 0.09, g: 0.1, b: 0.15, a: 1}
+    lamps: 1
+    skyZenith: {r: 0.02, g: 0.03, b: 0.07, a: 1}
+    skyHorizon: {r: 0.06, g: 0.08, b: 0.14, a: 1}
+    stars: 1.15
+  skyMiddayAt: 0.35
+  skyDuskAt: 0.72
+  skyEaseSpeed: 0.8
+  lampHeight: 3.6
+  lampIntensity: 4.5
+  lampRange: 11
+  lampColor: {r: 1, g: 0.93, b: 0.78, a: 1}
   floorColor: {r: 0.32, g: 0.32, b: 0.34, a: 1}
   wallColor: {r: 0.55, g: 0.53, b: 0.48, a: 1}
   dockFloorColor: {r: 0.42, g: 0.36, b: 0.24, a: 1}
-  isolatorFloorColor: {r: 0.4, g: 0.24, b: 0.22, a: 1}
   customerFloorColor: {r: 0.26, g: 0.33, b: 0.4, a: 1}

@@ -440,17 +440,8 @@
     color: var(--boxco-text-dim);
 }
 
-.defect-line {
-    margin-top: 8px;
-    padding: 4px 8px;
-    font-size: 14px;
-    border-radius: 4px;
-    color: var(--boxco-text);
-    background-color: var(--boxco-bad-solid);
-}
-
-.defect-line--contained {
-    background-color: var(--boxco-good-solid);
+.report-row--bad .report-name {
+    color: var(--boxco-bad);
 }
 
 /* ----------------------------------------------------------------- report
@@ -501,4 +492,25 @@
     padding-top: 8px;
     border-top-width: 1px;
     border-top-color: var(--boxco-panel-border);
+}
+
+/* ---------------------------------------------------------------- showcase */
+
+.showcase-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    align-items: flex-start;
+    justify-content: flex-end;
+    flex-direction: row;
+    padding: 20px;
+}
+
+.showcase-panel {
+    width: 300px;
+    background-color: var(--boxco-hud-card);
+    border-radius: 8px;
+    padding: 14px 16px;
 }

@@ -5,5 +5,6 @@ namespace BoxCo.Core
     {
         public const string Boot = "Boot";
         public const string Depot = "Depot";
+        public const string Showcase = "Showcase";
     }
 }

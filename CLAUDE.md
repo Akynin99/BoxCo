@@ -1,7 +1,12 @@
 # BOXCO — working agreements
 
-Co-op depot simulator. Unity 6000.3.19f1, URP. Design source: `GDD_BOXCO_sorting_depot.md` (living draft,
-owned by the game designer). Engineering plan: `Docs/TECH_PLAN.md`. Current milestone: **M4.5 — the front end** (main menu, waiting room, UI Toolkit, the arriving truck).
+Co-op parcel-pickup-point (ПВЗ) simulator. Unity 6000.3.19f1, URP. Design source: the GDD v2 chapter
+set in `Docs/GDD/` (owned by the game designer; the old single-file draft is retired). Engineering
+plan: `Docs/TECH_PLAN.md`. Current milestone: **M5 — the ПВЗ core** (new parcel model, the timerless
+day, the pallet, owner-born clients).
+
+Two design laws worth repeating because code keeps wanting to violate them: **no timers anywhere**
+(phases end by event or button, never by countdown) and **no randomness that leads to a penalty**.
 
 ## Ground rules
 
@@ -25,15 +30,16 @@ project has no reviewer to catch a commit that quietly bundles two fixes.
 
 | Scope | Covers |
 |---|---|
-| `data` | definitions, registry, configs, balance |
-| `parcel` | parcel runtime state, factory, view |
+| `data` | registry, configs, balance |
+| `parcel` | parcel runtime state, factory, view, the label |
+| `pallet` | the pallet, its layers, unwrapping |
 | `carry` | interaction, carrying, throwing |
 | `slots` | storage surfaces, cell grids, racks, snapping, stacking |
 | `depot` | greybox, layout, scene assembly |
-| `shift` | shift phases, the truck, arrival and departure |
-| `customers` | queue, pickup window |
-| `defects` | ticking, leaking, isolator |
-| `economy` | money, penalties, end of shift report |
+| `shift` | day phases, the vehicle, arrival and departure |
+| `customers` | the day's client plan, queue, pickup window, fitting rooms |
+| `damage` | box conditions, puddles, restoration (was `defects`) |
+| `economy` | money, progress and reputation, the svodka |
 | `shop` | purchases, equipment |
 | `layout` | between-shift warehouse rebuilding (not CI builds) |
 | `save` | persistence |
@@ -71,12 +77,15 @@ Assets/BoxCo/
   Scripts/Data/       ScriptableObject definitions and the registry
   Scripts/Gameplay/   world behaviour
   Scripts/Net/        session control and ownership
+  Scripts/Visual/     the VisualPrototypeKit: procedural meshes, materials, characters, vehicles,
+                      environment - pure look, never colliders or game state
   Scripts/UI/         menus and hud, all UI Toolkit
   Prefabs/            networked prefabs (player, session, customer, parcel); everything else is data
-  Content/            authored content assets (parcels, destinations, defects, configs)
+  Content/            authored content assets (configs)
+  Art/                authored art — the sky shader and its material, referenced from configs
   UI/                 UXML screens, one USS, the theme — text files, edited like code
   Resources/          DefinitionRegistry, UiCatalog and GreyboxBase.mat — loaded by name at startup
-  Scenes/             Boot (services and the main menu) and Depot (the waiting room and the depot floor)
+  Scenes/             Boot (services and the main menu) and Depot (the mail car and the depot floor)
 ```
 
 No assembly definitions on purpose: the project is small and a solo build, and `Editor/` folders already

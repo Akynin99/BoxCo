@@ -29,8 +29,7 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            Transform greybox = DepotGreyboxBuilder.Build(
-                registry.Greybox, registry.Balance, registry.Destinations, registry.Defects, transform);
+            Transform greybox = DepotGreyboxBuilder.Build(registry.Greybox, registry.Balance, transform);
 
             _greybox = greybox;
 
@@ -82,18 +81,10 @@ namespace BoxCo.Gameplay
 
         private void SpawnWorld(DefinitionRegistry registry)
         {
-            // With a shift running, the cargo in the depot is the truck's manifest and what customers hand
-            // in. Sample parcels would be neither, and they would be scored as if they were.
+            // With a session running, the cargo in the depot is the pallet's manifest and what clients
+            // hand in. Sample parcels would be neither, and they would be scored as if they were.
             if (SpawnSession(registry))
             {
-                return;
-            }
-
-            // The audio spike lays out its own parcels, so the ordinary sample row would only clutter it.
-            var spike = GetComponent<DepotAudioSpike>();
-            if (spike != null && spike.enabled)
-            {
-                spike.SpawnParcels(registry, _greybox);
                 return;
             }
 
@@ -115,34 +106,28 @@ namespace BoxCo.Gameplay
 
         private void SpawnSampleParcels(DefinitionRegistry registry, Transform parent)
         {
-            if (registry.Balance == null || registry.Parcels == null || registry.Parcels.Count == 0)
+            if (registry.Balance == null)
             {
-                Debug.LogWarning("[BOXCO] No parcel types authored yet, so nothing was spawned.", this);
+                Debug.LogWarning("[BOXCO] No balance config, so no sample parcels were spawned.", this);
                 return;
             }
 
-            // Clean types only: a defective parcel is for the audio spike, not for a row of test boxes that
-            // would then tick at whoever is iterating on carrying.
-            var clean = new List<ParcelDefinition>();
-            foreach (ParcelDefinition definition in registry.Parcels)
-            {
-                if (definition != null && !definition.HasDefect)
-                {
-                    clean.Add(definition);
-                }
-            }
+            // Cycle through the sizes and zones so the row exercises the whole generator, not one box.
+            int zones = registry.Greybox != null && registry.Greybox.rackZones != null
+                ? Mathf.Max(1, registry.Greybox.rackZones.Length)
+                : 1;
 
-            if (clean.Count == 0)
-            {
-                return;
-            }
-
-            // Cycle through the authored types so the count is about how many boxes are handy to test
-            // carrying and sorting with, not about how many parcel types happen to exist.
             for (int i = 0; i < sampleParcelCount; i++)
             {
                 Vector3 position = sampleSpawnOrigin + new Vector3(i * sampleSpawnSpacing, 0f, 0f);
-                ParcelFactory.Create(clean[i % clean.Count], registry, position, parent);
+                ParcelFactory.Create(registry, position, new ParcelSpec
+                {
+                    Size = (ParcelSize)(i % 3),
+                    Storage = StorageKind.Normal,
+                    Fragile = i % 4 == 1,
+                    Zone = (short)(i % zones),
+                    Outbound = false
+                }, parent);
             }
         }
     }
