@@ -59,19 +59,25 @@ patience; hidden defects (ticking/leaking/alive/stinking), isolator rooms, overn
 
 ## 4. Milestones
 
+Re-cut 2026-09-15 for **GDD v2.1** (the September chapter set; what changed is in §8). M6.5 goes
+before M8 because it is small, it corrects rules the game now gets wrong, and M8 — the biggest chunk
+left — builds on its night rules.
+
 | Milestone | Contents | Status |
 |---|---|---|
 | M0–M4.5 | greybox, carrying, storage, net, front end, train | ✅ under GDD v1 |
 | M5 — ПВЗ core | new parcel model, phase machine (morning→svodka), pallet, owner-born clients, commission, progress/reputation, zone racks, svodka | ✅ |
 | M6 — damage | damp/crushed states, fragile-throw, cold chain + fridge, puddles + mop, packing kits, shelf refusal, buyout, утилизатор | ✅ |
-| M7 — the window, full | fitting room + sounds, client refusal outcome, странные клиенты (document checks), replies | |
-| **M8 — intake & marking** | приёмка table, scanner, dial scales, stamp + editor, stickers, ПКМ precision mode, hand states | **next** |
-| M9 — night | shop, furniture rearrangement (grid, night-only), progress unlocks | |
-| M10 — world | morning news, event catalog (data assets), full svodka spec, garage-sale poster beat | → демка |
+| **M6.5 — night rules v2 & pallet v2** | damp cascade down contact layers (one layer per night, no depth limit); puddle rules v2 (1 m, appears the night the cascade reaches a surface, soaks everything in it that night, on shelves and tables too); spoiled boxes stay where they are (no slide-off); `сухо` retired; pallet film cut by one interaction, unpacking in any order, boxes cannot go back on the pallet | **next** |
+| M8 — intake & marking | bare boxes show nothing but size, state and stamps; X-ray scanner station; dial scales + the `heavy` property with its night crush cascade; one shared stamp with a drum (ПКМ selects the slot); stamp editor on the base desk (draw to texture); solvent rag; hand states (tools occupy the hands — the mop becomes one); player metrics from §10; carried item bottom-right with a hand; crosshair feedback; Q-hold power throw with a bar on the box, mass-dependent range; ЛКМ places on the floor; stack throw scatter; L slows the player and does not fit the top shelf | after M6.5 |
+| M7 — the window | fitting room (cabin, sounds, opened-box model, client refusal → outbound), a second cabin as a purchase; странные клиенты (document checks, reputation up for a correct refusal); replies; how the code is spoken; the pre-handover state check | |
+| M9 — night | shop (kits always purchasable at a fixed price, shelves, cabins, stations); the base desk; furniture rearrangement (grid, night-only); progress unlocks; content gates (cold only once there is a fridge, heavy only once there are scales) | |
+| M10 — world | morning news, event catalog (mostly post-demo), full svodka spec, garage-sale poster | → демка |
 | M4 (floating) | Steam, four players, audio re-test | waits for people |
 
-Post-demo backlog (designer's own list): heavy, сухо, garage sale event, тетрис-погрузка, плёнка as
-consumable, competitors/diversions as mechanics, отправления beyond the simple form.
+Post-demo backlog (designer's own list, §99): garage sale event, тетрис-погрузка, bubble wrap as a
+consumable, extra storage conditions and odd shapes, competitors/diversions/meta-events, easter eggs,
+thieves, full outbound logistics.
 
 ## 5. M5 in detail — what is being built right now
 
@@ -256,8 +262,72 @@ The old A1–A33 list tracked GDD v1 and is retired with it (git history keeps i
 - **B10. Svodka close.** One player's continue press moves everyone to morning. §08 leaves "who
   presses" open.
 
+- **C1. Spoiled boxes and shelves.** §06 (a stub) says a spoiled box cannot be shelved and one that
+  spoils on a shelf slides off; §03 and §99 (newer) say spoiled boxes stay where they are and a shelf
+  does not push them off; §04 says брак cannot be shelved at all. Read together: a spoiled box is
+  refused by a shelf when *placed* (keep `IntactOnly`), but one that spoils *on* a shelf stays there.
+  M6's slide-off goes.
+- **C2. The next day and an unpacked pallet.** §99 says a new day cannot start until the pallet is
+  cut and unpacked; §04 says an unpacked pallet stays and a second one arrives beside it, and §99
+  itself marks the link between delivery and the day cycle as needing its own discussion. Placeholder:
+  no gate — pallets pile up as today, because that is the visible pressure §04 wants. Blocks the day
+  cycle; the designer decides.
+- **C3. Money for outbound.** §07's table leaves the money cell blank for «исходящее отгружено» while
+  progress is earned «за каждую выданную и отправленную». Today shipping pays `shippingPay`.
+  Placeholder: unchanged until the cell is filled in.
+- **C4. Heavy before the scales.** §03's content gate says special cargo does not arrive before its
+  station, and the scales are a station. M8 has no shop, so the scales stand in the depot from the
+  start and the gate becomes real in M9 with everything else that is bought.
+- **C5. A puddle on a shelf.** §03 has puddles appearing on shelves and tables. Placeholder: the same
+  puddle object, parented to the surface, covering the cells within its 1 m; mopped the same way.
+- **C6. Stamp editor numbers.** Resolution, line width and the starting slot count are prototype
+  decisions in §02.1. Placeholder: 32×32 monochrome, four slots to start, one pencil width.
+- **C7. Sprint.** §10's input scheme has no sprint. It stays as an accessibility extra and is not on
+  the GDD's list; if the designer objects it is one setting to remove.
+- **C8. The code.** §02 now doubts the code is needed at all. Codes and zones stay until decided.
+- **C9. Scanner result.** §02.1 asks when the screen clears. Placeholder: when the box is lifted off.
+- **C10. Cancelling a throw.** §10.1 asks how. Placeholder: ЛКМ while charging puts the box down
+  instead; Esc also cancels.
+- **C11. Day opens by button** — B1 stands; §01 v2.1 still says both things.
+
 ## 7. Editor-side steps for the user
 
 M5 needs no editor work: content assets are deleted, not added, and the registry asset is edited in
 place. If the console complains about the UI catalog after pulling, run **BOXCO > Rebuild UI
 Catalog** once.
+
+## 8. GDD v2.1 (September 2026) — what changed against the code
+
+The designer reissued every chapter and added three: §02.1 (properties and marking), §03 (consequences)
+and §10.1 (handling). Rules the game currently gets wrong or lacks, chapter by chapter:
+
+- **§02.** Storage is `обычное | холод` only — `сухо` is post-demo (enum value retired). `heavy` is in
+  scope: size and weight are unrelated, and weight cannot be seen. L slows the player and does not fit
+  the top shelf. Stacks are carried whole (done) and a thrown stack scatters its top boxes.
+- **§02.1.** Nothing about a bare box reveals its properties: no storage stripe, no fragile icon.
+  Cold and fragile are read on the **X-ray scanner's own screen**, heavy on **mechanical scales**
+  (white/red dial, click vs bell). Marking is one **shared stamp** with a drum of player-drawn prints,
+  ПКМ-scroll to pick a slot, ЛКМ to print on the aimed face; a **stamp editor** on the base desk
+  (film strip of slots, pencil, ПКМ eraser, «Готово» tab); a **solvent rag** erases a print and leaves
+  a smudge. Stickers are gone. The game never checks what a print means.
+- **§03.** Two classes of consequence, instant and nightly. Heavy crushes the contact layer under it
+  at night, one more layer the second night, two layers max, reset when moved. Cold outside the
+  fridge goes damp at night and the layer under it the same night; damp travels one contact layer
+  down per night without limit; when it reaches a surface a **1 m puddle** appears that night and
+  soaks everything it touches at once; equipment in a puddle takes a consequence (candidates only).
+  Spoiled boxes stay put. M6's "puddle soaks the next night" and "slide off the shelf" are both
+  overruled.
+- **§04 / §99.** The film is cut by one interaction and vanishes; unpacking is in any order; a lifted
+  box cannot go back on the pallet. The layer-by-layer rule (`PalletLayer.IsCovered`) goes.
+- **§05.** Unchanged in substance: the fitting room, странные клиенты and replies are still M7; the
+  pre-handover check tool is now marked as blocking the returns system.
+- **§07.** Table gains «Брак выброшен в утилизатор → small sum» (done) and leaves outbound money blank
+  (C3). Kits are always purchasable at a fixed price (M9).
+- **§10 / §10.1.** Player metrics: height 1.7, camera 1.55, walk 2.5, walk-with-L 2.0, reach 1.8 —
+  the current 4.0 / 6.5 / 1.65 / 3.0 are placeholders from M1. The carried item shows bottom-right
+  with a hand; the crosshair dot reacts to a target. Five exclusive hand states. **Q is hold-to-charge
+  with a power bar drawn on the box; release throws; ЛКМ places** — today Q tap drops at the feet and
+  Q hold throws at a fixed speed. ЛКМ on the floor places the box there. A thrown stack's top boxes
+  detach with a smaller random-scattered impulse; mass sets range.
+- **§01 / §99.** Unchanged frame. Open questions that block: the level metric and start layout (§06),
+  the delivery-to-day-cycle link (C2), the check-before-handover tool (§05).
