@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using UnityEngine;
 
 namespace BoxCo.Visual
@@ -76,6 +76,69 @@ namespace BoxCo.Visual
 
             List<Material> list = Revisions[slot];
             return list[Mathf.Clamp(revision, 0, list.Count - 1)];
+        }
+
+        /// <summary>How many bytes one drawing takes on the wire: one bit per pixel.</summary>
+        public const int MaskBytes = Resolution * Resolution / 8;
+
+        /// <summary>
+        /// Adds a drawing sent as a bit mask - the form it travels in, because a stamp is one colour
+        /// and a thousand booleans is a hundred and twenty-eight bytes.
+        /// </summary>
+        public static byte LoadMask(int slot, byte[] mask)
+        {
+            if (mask == null || mask.Length != MaskBytes)
+            {
+                return LatestRevision(slot);
+            }
+
+            var pixels = new Color32[Resolution * Resolution];
+            for (int i = 0; i < pixels.Length; i++)
+            {
+                bool on = (mask[i >> 3] & (1 << (i & 7))) != 0;
+                pixels[i] = on ? Premultiplied(_ink, 1f) : new Color32(0, 0, 0, 0);
+            }
+
+            return Add(slot, pixels);
+        }
+
+        /// <summary>The bits of a drawing that is being sent, packed the same way.</summary>
+        public static byte[] PackMask(bool[] on)
+        {
+            var mask = new byte[MaskBytes];
+            if (on == null || on.Length != Resolution * Resolution)
+            {
+                return mask;
+            }
+
+            for (int i = 0; i < on.Length; i++)
+            {
+                if (on[i])
+                {
+                    mask[i >> 3] |= (byte)(1 << (i & 7));
+                }
+            }
+
+            return mask;
+        }
+
+        /// <summary>The newest drawing of a slot as bits, for the editor to open with.</summary>
+        public static bool[] UnpackLatest(int slot)
+        {
+            var on = new bool[Resolution * Resolution];
+            Texture2D texture = TextureOf(slot, LatestRevision(slot));
+            if (texture == null)
+            {
+                return on;
+            }
+
+            Color32[] pixels = texture.GetPixels32();
+            for (int i = 0; i < on.Length && i < pixels.Length; i++)
+            {
+                on[i] = pixels[i].a > 8;
+            }
+
+            return on;
         }
 
         /// <summary>Adds the player's own drawing as a new revision, leaving old prints as they were.</summary>

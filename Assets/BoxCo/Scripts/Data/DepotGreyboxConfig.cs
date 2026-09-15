@@ -201,10 +201,19 @@ namespace BoxCo.Data
         [Tooltip("The ink the stamp prints in, and the colour a rubbed-off mark leaves behind.")]
         public Color stampInkColor = new Color(0.16f, 0.17f, 0.2f);
 
-        [Tooltip("Where the little bench with the stamp and the rag stands, from the hall's west wall.")]
-        public Vector2 markingOffset = new Vector2(2.2f, 1.4f);
+        [Tooltip("Where the base desk stands, from the hall's west wall and along it. §02.1 says this " +
+                 "desk will later carry the money, the purchases and the upgrades as well.")]
+        public Vector2 baseDeskOffset = new Vector2(2.4f, 1.8f);
 
-        public float markingBenchHeight = 0.8f;
+        public float baseDeskHeight = 0.8f;
+
+        [Tooltip("Side of the square the chosen drawing is worked on, in metres.")]
+        public float editorFieldSize = 0.26f;
+
+        [Tooltip("How high and how far back the camera sits while the strip is being read.")]
+        public float editorViewHeight = 0.42f;
+
+        public float editorViewBack = 0.3f;
 
         [Tooltip("Where a small tool sits in the hand, and how it is turned there.")]
         public Vector3 stampHandOffset = new Vector3(0.14f, -0.32f, 0.06f);

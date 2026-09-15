@@ -248,39 +248,153 @@ namespace BoxCo.Gameplay
     /// <summary>Builds the tools and the brackets they live in. Scenery, like the bench.</summary>
     public static class ToolRackBuilder
     {
-        /// <summary>The stamp and the rag, on their own little bench where cargo is read.</summary>
-        public static void BuildMarking(
+        /// <summary>
+        /// The base desk: the stamp in its holder, the rag beside it, the tablet that opens the
+        /// editor, and the unrolled drum lying ready but switched off.
+        ///
+        /// One piece of furniture rather than two, because §02.1's holder and the stamp's home are the
+        /// same thing - "put the stamp back" and "put the stamp in the machine" are one gesture.
+        /// </summary>
+        public static void BuildBaseDesk(
             Transform root, DepotGreyboxConfig config, BalanceConfig balance, VisualTheme theme, Vector3 at)
         {
             Visual.StampSlots.Ensure(balance.stampSlots, config.stampInkColor);
 
-            var bench = new GameObject("MarkingBench").transform;
-            bench.SetParent(root, false);
-            bench.localPosition = at;
+            var desk = new GameObject("BaseDesk").transform;
+            desk.SetParent(root, false);
+            desk.localPosition = at;
 
+            float top = config.baseDeskHeight;
             Material metal = MaterialKit.Matte(theme.metalDark);
-            PartKit.Box(bench, "Top", new Vector3(0f, config.markingBenchHeight, 0f),
-                new Vector3(0.7f, 0.06f, 0.4f), MaterialKit.Matte(theme.wood));
+            Material wood = MaterialKit.Matte(theme.wood);
 
+            PartKit.Box(desk, "Top", new Vector3(0f, top, 0f), new Vector3(1.4f, 0.06f, 0.6f), wood, 0.012f);
             foreach (int s in new[] { -1, 1 })
             {
-                PartKit.Box(bench, "Leg", new Vector3(s * 0.3f, config.markingBenchHeight * 0.5f, 0f),
-                    new Vector3(0.06f, config.markingBenchHeight, 0.3f), metal);
+                PartKit.Box(desk, "Leg", new Vector3(s * 0.62f, top * 0.5f, 0f),
+                    new Vector3(0.07f, top, 0.5f), metal);
             }
 
-            BuildTool(bench, ToolKind.Stamp, new Vector3(-0.18f, config.markingBenchHeight + 0.03f, 0f),
-                config, theme, balance);
+            // The tablet: a slate of card on a little easel, pressed to start drawing.
+            var tablet = new GameObject("Tablet").transform;
+            tablet.SetParent(desk, false);
+            tablet.localPosition = new Vector3(0.42f, top + 0.05f, 0.05f);
+            tablet.localRotation = Quaternion.Euler(-62f, 0f, 0f);
 
-            BuildTool(bench, ToolKind.Rag, new Vector3(0.2f, config.markingBenchHeight + 0.03f, 0f),
-                config, theme, balance);
+            PartKit.Box(tablet, "Slate", Vector3.zero, new Vector3(0.3f, 0.38f, 0.02f),
+                MaterialKit.Matte(theme.label), 0.008f);
+            PartKit.Box(tablet, "Clip", new Vector3(0f, 0.17f, 0.016f),
+                new Vector3(0.12f, 0.035f, 0.015f), metal);
+
+            var probe = tablet.gameObject.AddComponent<BoxCollider>();
+            probe.size = new Vector3(0.34f, 0.42f, 0.08f);
+
+            Transform[] panels = BuildEditorRig(desk, config, balance, theme, top,
+                out Renderer field, out Transform pencil, out Transform doneTab, out Transform viewPose,
+                out Transform rig);
+
+            BuildTool(desk, ToolKind.Stamp, new Vector3(-0.45f, top + 0.03f, 0f), config, theme, balance);
+            BuildTool(desk, ToolKind.Rag, new Vector3(-0.15f, top + 0.03f, 0.02f), config, theme, balance);
+
+            // Added last, when everything it is handed already exists.
+            tablet.gameObject.AddComponent<BaseDesk>()
+                .Configure(rig, panels, field, pencil, doneTab, viewPose);
         }
 
+        /// <summary>
+        /// The drum unrolled: a strip of paper with one frame per slot, the big square the chosen one
+        /// is worked on, a pencil, and the tab that finishes. Built once and left switched off.
+        /// </summary>
+        private static Transform[] BuildEditorRig(
+            Transform desk, DepotGreyboxConfig config, BalanceConfig balance, VisualTheme theme, float top,
+            out Renderer field, out Transform pencil, out Transform doneTab, out Transform viewPose,
+            out Transform rig)
+        {
+            rig = new GameObject("EditorRig").transform;
+            rig.SetParent(desk, false);
+            rig.localPosition = new Vector3(0f, top + 0.035f, 0f);
+
+            Material paper = MaterialKit.Matte(theme.label);
+            Material board = MaterialKit.Matte(theme.cardboardDark);
+
+            // The strip itself, lying flat and running across the desk.
+            int slots = Mathf.Max(1, balance.stampSlots);
+            float frame = 0.08f;
+            float stripWidth = slots * frame + 0.04f;
+            PartKit.Box(rig, "Strip", new Vector3(0f, 0f, -0.17f),
+                new Vector3(stripWidth, 0.004f, frame + 0.03f), paper);
+
+            var panels = new Transform[slots];
+            for (int i = 0; i < slots; i++)
+            {
+                float x = (i - (slots - 1) * 0.5f) * frame;
+
+                var panel = new GameObject($"Panel_{i}").transform;
+                panel.SetParent(rig, false);
+                panel.localPosition = new Vector3(x, 0f, -0.17f);
+
+                GameObject plate = PartKit.Place(panel, "Drawing", new Vector3(0f, 0.004f, 0f),
+                    MeshKit.Decal(), Visual.StampSlots.MaterialOf(i, Visual.StampSlots.LatestRevision(i)));
+                plate.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                plate.transform.localScale = new Vector3(frame * 0.8f, frame * 0.8f, 1f);
+
+                var hit = panel.gameObject.AddComponent<BoxCollider>();
+                hit.size = new Vector3(frame, 0.02f, frame);
+                panels[i] = panel;
+            }
+
+            // The working square, bigger and nearer the reader than the strip.
+            var fieldRoot = new GameObject("Field").transform;
+            fieldRoot.SetParent(rig, false);
+            fieldRoot.localPosition = new Vector3(-0.06f, 0.002f, 0.06f);
+            fieldRoot.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            fieldRoot.localScale = Vector3.one * config.editorFieldSize;
+
+            PartKit.Box(rig, "FieldBacking", new Vector3(-0.06f, 0f, 0.06f),
+                new Vector3(config.editorFieldSize * 1.12f, 0.004f, config.editorFieldSize * 1.12f), board);
+
+            GameObject sheet = PartKit.Place(fieldRoot, "Sheet", Vector3.zero, MeshKit.Decal(), paper);
+            sheet.AddComponent<BoxCollider>().size = new Vector3(1f, 1f, 0.02f);
+            field = sheet.GetComponent<Renderer>();
+
+            // The pencil, standing point down wherever the hand is.
+            pencil = new GameObject("Pencil").transform;
+            pencil.SetParent(rig, false);
+            PartKit.Cylinder(pencil, "Body", new Vector3(0f, 0.055f, 0f), 0.006f, 0.1f,
+                MaterialKit.Matte(theme.paintYellow), 6);
+            PartKit.Frustum(pencil, "Tip", new Vector3(0f, 0.004f, 0f), 0.006f, 0f, 0.016f,
+                MaterialKit.Matte(config.stampInkColor), 6);
+            PartKit.Cylinder(pencil, "Rubber", new Vector3(0f, 0.112f, 0f), 0.0065f, 0.018f,
+                MaterialKit.Matte(theme.paintRed), 6);
+
+            // The tab at the near edge, which slides out a little when the mouse is over it.
+            doneTab = new GameObject("DoneTab").transform;
+            doneTab.SetParent(rig, false);
+            doneTab.localPosition = new Vector3(0.24f, 0f, 0.05f);
+            PartKit.Box(doneTab, "Tab", Vector3.zero, new Vector3(0.1f, 0.006f, 0.05f),
+                MaterialKit.Emissive(theme.hazard));
+            doneTab.gameObject.AddComponent<BoxCollider>().size = new Vector3(0.11f, 0.03f, 0.06f);
+
+            // Where the camera stands: over the desk, looking down the way somebody leaning on it does.
+            viewPose = new GameObject("ViewPose").transform;
+            viewPose.SetParent(rig, false);
+            viewPose.localPosition = new Vector3(0f, config.editorViewHeight, -config.editorViewBack);
+            // Aimed between the strip and the working square rather than at the rig's origin, so
+            // both are well inside the frame - the strip sat on the very edge of it otherwise.
+            viewPose.localRotation = Quaternion.LookRotation(
+                new Vector3(0f, -config.editorViewHeight, config.editorViewBack - 0.055f).normalized,
+                Vector3.up);
+
+            return panels;
+        }
+
+        /// <summary>One tool, its home, and the little extras a tool with a face needs.</summary>
         private static void BuildTool(
-            Transform bench, ToolKind kind, Vector3 at, DepotGreyboxConfig config, VisualTheme theme,
+            Transform desk, ToolKind kind, Vector3 at, DepotGreyboxConfig config, VisualTheme theme,
             BalanceConfig balance)
         {
             var home = new GameObject($"{kind}Home").transform;
-            home.SetParent(bench, false);
+            home.SetParent(desk, false);
             home.localPosition = at;
 
             Transform tool;

@@ -89,6 +89,16 @@ namespace BoxCo.Gameplay
         /// </summary>
         private readonly SyncVar<byte> _stampSlot = new SyncVar<byte>(0);
 
+        /// <summary>
+        /// Every drawing anybody has made, in the order they were made, so a slot's revisions can be
+        /// rebuilt from scratch by a machine that was not there.
+        ///
+        /// A plain list and two RPCs rather than a SyncList: the payload is a byte array per entry,
+        /// which a SyncList of structs cannot carry, and the traffic is a hundred and twenty-eight
+        /// bytes on the rare occasion somebody finishes a drawing.
+        /// </summary>
+        private readonly List<(byte slot, byte[] mask)> _drawings = new List<(byte, byte[])>();
+
         /// <summary>Every puddle on the floor. Same idea as the pallets: a record, not a GameObject.</summary>
         private readonly SyncList<PuddleRecord> _puddles = new SyncList<PuddleRecord>();
 
@@ -136,6 +146,51 @@ namespace BoxCo.Gameplay
         public bool CanPauseWorld => IsServerStarted && ServerManager.Clients.Count <= 1;
 
         public bool WorldPaused => _worldPaused;
+
+        /// <summary>
+        /// Hands a joiner every drawing made before they arrived, in order, so their slots end up with
+        /// the same revisions as everybody else's - which is what makes an old print on a box look the
+        /// same on their screen as on the screen of whoever stamped it.
+        /// </summary>
+        public override void OnSpawnServer(NetworkConnection connection)
+        {
+            base.OnSpawnServer(connection);
+
+            foreach ((byte slot, byte[] mask) in _drawings)
+            {
+                TargetStampDrawing(connection, slot, mask);
+            }
+        }
+
+        /// <summary>Publishes a finished drawing. Only whoever is holding the stamp may.</summary>
+        public void RequestStampDrawing(byte slot, byte[] mask) => ServerRequestStampDrawing(slot, mask);
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestStampDrawing(byte slot, byte[] mask, NetworkConnection sender = null)
+        {
+            if (sender == null || _registry == null || _registry.Balance == null
+                || slot >= _registry.Balance.stampSlots
+                || mask == null || mask.Length != Visual.StampSlots.MaskBytes
+                || HolderOf(ToolKind.Stamp) != sender.ClientId)
+            {
+                return;
+            }
+
+            _drawings.Add((slot, mask));
+            ObserversStampDrawing(slot, mask);
+        }
+
+        [ObserversRpc(BufferLast = false)]
+        private void ObserversStampDrawing(byte slot, byte[] mask)
+        {
+            Visual.StampSlots.LoadMask(slot, mask);
+        }
+
+        [TargetRpc]
+        private void TargetStampDrawing(NetworkConnection connection, byte slot, byte[] mask)
+        {
+            Visual.StampSlots.LoadMask(slot, mask);
+        }
 
         /// <summary>The drum's chosen drawing.</summary>
         public byte StampSlot => _stampSlot.Value;
