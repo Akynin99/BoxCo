@@ -162,6 +162,16 @@ namespace BoxCo.Data
         [Tooltip("How fast a player has to be moving to knock a stack over by walking into it.")]
         public float stackBumpSpeed = 2.5f;
 
+        [Header("The fitting room (GDD v2.1 §05)")]
+        [Tooltip("How long a client spends behind the closed door. Theatre of a fixed length like the " +
+                 "vehicles, not a deadline: nothing can be lost while it runs and nobody is waiting on it.")]
+        public float fittingSeconds = 6f;
+
+        [Tooltip("How often a client keeps what they came for. The rest change their mind, which costs " +
+                 "nobody anything - §04 allows randomness exactly where it cannot become a penalty.")]
+        [Range(0f, 1f)]
+        public float clientKeepChance = 0.72f;
+
         [Header("Marking (GDD v2.1 §02.1)")]
         [Tooltip("Drawings on the stamp's drum. §02.1 wants always enough for the properties of the " +
                  "current stage plus a few of the player's own (tech plan C6).")]

@@ -120,6 +120,15 @@ namespace BoxCo.Gameplay
         private readonly List<PlannedClient> _tomorrowPlan = new List<PlannedClient>();
         private readonly List<Parcel> _scratch = new List<Parcel>();
         private readonly List<Customer> _queue = new List<Customer>();
+
+        /// <summary>
+        /// Clients who have their box and are trying it on. Off the queue, so the window keeps
+        /// working while they do (§05), and the day is not over until they are done.
+        /// </summary>
+        private readonly List<Customer> _fitting = new List<Customer>();
+
+        // When each of them shut the door behind themselves.
+        private readonly Dictionary<Customer, float> _fittingSince = new Dictionary<Customer, float>();
         private readonly List<StorageSurface> _counters = new List<StorageSurface>();
 
         // What was standing on each counter last frame. A client only speaks up about a parcel that has
@@ -519,8 +528,8 @@ namespace BoxCo.Gameplay
 
                 case ShiftPhase.Day:
                     UpdateCustomers();
-                    _clientsLeft.Value = _todayPlan.Count + _queue.Count;
-                    if (_todayPlan.Count == 0 && _queue.Count == 0)
+                    _clientsLeft.Value = _todayPlan.Count + _queue.Count + _fitting.Count;
+                    if (_todayPlan.Count == 0 && _queue.Count == 0 && _fitting.Count == 0)
                     {
                         StartEvening();
                     }
@@ -1171,6 +1180,7 @@ namespace BoxCo.Gameplay
             }
 
             WatchCounters(balance);
+            UpdateFittings(balance);
 
             // Nobody is waited for. The moment there is room in the queue the next person sets off, and
             // what spaces them out is the walk itself: one steps into place, the next appears on the
@@ -1319,24 +1329,20 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
+                // Every cabin is busy. The box stays on the counter and so does the queue, which is
+                // exactly the pressure a second cabin is meant to relieve (§05).
+                int cabin = FittingRooms.FirstFree();
+                if (cabin < 0)
+                {
+                    continue;
+                }
+
                 // Anything standing on it belongs to somebody else, so it comes off before the parcel goes.
                 matched.BreakStack();
 
-                int pay = balance.GetCommission(matched.Size);
-                Earn(pay);
-                _progress.Value += balance.progressPerParcel;
-
-                ShiftReport report = _report.Value;
-                report.DeliveredCount++;
-                report.DeliveredPay += pay;
-                report.ProgressGained += balance.progressPerParcel;
-                _report.Value = report;
-
-                Log(ShiftEventKind.Delivered, matched.LastHandledBy, pay, 0);
-
-                // Paid in full either way: the client got the thing they came for. But a dented box is a
-                // dented box, and it costs standing - which is the third of the GDD's three outcomes,
-                // the one where the player decides to wear it rather than fix it or refuse.
+                // Handing over a dented box costs standing right here, at the moment the player chooses
+                // to do it - not later, and not depending on what the client then decides. That is the
+                // third of §05's three outcomes: fix it, refuse them, or wear it.
                 if (matched.IsSpoiled)
                 {
                     int step = balance.reputationSpoiledHandover;
@@ -1351,8 +1357,7 @@ namespace BoxCo.Gameplay
                 }
 
                 seen.Remove(matched.ObjectId);
-                Remove(matched);
-                Dismiss(customer);
+                ServerBeginFitting(customer, matched, cabin);
             }
         }
 
@@ -1432,6 +1437,155 @@ namespace BoxCo.Gameplay
 
             origin = default;
             return false;
+        }
+
+        /// <summary>
+        /// Off to a cabin with it. They leave the queue at once, which is what lets the next person be
+        /// served while this one is behind a door - §05 is explicit that the window does not stop.
+        /// </summary>
+        private void ServerBeginFitting(Customer customer, Parcel parcel, int cabin)
+        {
+            FittingCabin booth = FittingRooms.At(cabin);
+            if (booth == null || booth.Shelf == null)
+            {
+                return;
+            }
+
+            int index = _queue.IndexOf(customer);
+            if (index >= 0)
+            {
+                _queue.RemoveAt(index);
+                for (int i = index; i < _queue.Count; i++)
+                {
+                    _queue[i]?.ServerSetQueueSlot(i);
+                }
+            }
+
+            _fitting.Add(customer);
+
+            // Rolled now rather than when the door opens, so the sounds from inside can be honest
+            // about what is coming. It is a roll nobody can be punished by, which is the only kind
+            // §04 allows.
+            customer.ServerBeginFitting(cabin, Random.value < _registry.Balance.clientKeepChance);
+
+            // Parked on the cabin's shelf like on any other surface, so it is simply somewhere else in
+            // the depot rather than a parcel in a state nothing else knows about.
+            parcel.ServerPark(booth.Shelf, Vector2Int.zero);
+        }
+
+        /// <summary>
+        /// Moves every fitting along: in, behind the door for a while, then out and away.
+        ///
+        /// The time behind the door is a fixed beat, like a vehicle arriving. Nothing can be lost while
+        /// it runs and nobody is waiting on it to act, so it paces rather than presses.
+        /// </summary>
+        private void UpdateFittings(BalanceConfig balance)
+        {
+            for (int i = _fitting.Count - 1; i >= 0; i--)
+            {
+                Customer customer = _fitting[i];
+                if (customer == null)
+                {
+                    _fitting.RemoveAt(i);
+                    continue;
+                }
+
+                switch (customer.Fitting)
+                {
+                    case FitStep.ToCabin:
+                        if (customer.AtStandPoint)
+                        {
+                            customer.ServerSetFitStep(FitStep.Inside);
+                            _fittingSince[customer] = Time.time;
+                        }
+
+                        break;
+
+                    case FitStep.Inside:
+                        if (_fittingSince.TryGetValue(customer, out float since)
+                            && Time.time - since >= balance.fittingSeconds)
+                        {
+                            _fittingSince.Remove(customer);
+                            ServerFinishFitting(customer, balance);
+                        }
+
+                        break;
+
+                    default:
+                        if (customer.AtStandPoint)
+                        {
+                            _fitting.RemoveAt(i);
+                            _fittingSince.Remove(customer);
+                            InstanceFinder.ServerManager.Despawn(customer.gameObject);
+                        }
+
+                        break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The door opens. They either walk off with it, or leave it on the counter for the evening
+        /// vehicle - and either way the box is open now, which is not damage (§02).
+        /// </summary>
+        private void ServerFinishFitting(Customer customer, BalanceConfig balance)
+        {
+            FittingCabin booth = FittingRooms.At(customer.Cabin);
+            Parcel parcel = null;
+            if (booth != null && booth.Shelf != null)
+            {
+                foreach (Parcel candidate in booth.Shelf.Grid.Occupants)
+                {
+                    parcel = candidate;
+                    break;
+                }
+            }
+
+            customer.ServerSetFitStep(FitStep.Leaving);
+
+            if (parcel == null)
+            {
+                return;
+            }
+
+            parcel.ServerOpen();
+
+            if (customer.KeepsIt)
+            {
+                int pay = balance.GetCommission(parcel.Size);
+                Earn(pay);
+                _progress.Value += balance.progressPerParcel;
+
+                ShiftReport report = _report.Value;
+                report.DeliveredCount++;
+                report.DeliveredPay += pay;
+                report.ProgressGained += balance.progressPerParcel;
+                _report.Value = report;
+
+                Log(ShiftEventKind.Delivered, parcel.LastHandledBy, pay, 0);
+                Remove(parcel);
+                return;
+            }
+
+            // Changed their mind. The box goes back on the counter flagged for the vehicle, which is
+            // the outbound flow §04 wants to exist whatever the crew do.
+            StorageSurface counter = customer.WindowIndex < _counters.Count
+                ? _counters[customer.WindowIndex]
+                : null;
+
+            parcel.ServerSetOutbound();
+            if (counter != null && TryFindSlot(counter, parcel.Size, out Vector2Int origin))
+            {
+                parcel.ServerPark(counter, origin);
+            }
+            else
+            {
+                parcel.ServerRelease(Vector3.zero);
+            }
+
+            ShiftReport declined = _report.Value;
+            declined.TakenInCount++;
+            _report.Value = declined;
         }
 
         private Customer HeadOfQueue(int windowIndex)

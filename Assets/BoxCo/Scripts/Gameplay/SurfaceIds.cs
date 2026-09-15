@@ -26,5 +26,8 @@ namespace BoxCo.Gameplay
         public const int Scanner = 1500;
 
         public const int Scales = 1510;
+
+        /// <summary>The shelf inside each fitting cabin, 1520 up.</summary>
+        public const int FittingCabin = 1520;
     }
 }

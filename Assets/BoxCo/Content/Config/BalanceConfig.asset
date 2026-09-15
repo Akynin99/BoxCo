@@ -57,6 +57,8 @@ MonoBehaviour:
   stackTiltBreakDegrees: 25
   stackImpactBreakImpulse: 2.5
   stackBumpSpeed: 2.5
+  fittingSeconds: 6
+  clientKeepChance: 0.72
   stampSlots: 4
   stampPrintsPerParcel: 12
   stampPrintSize: 0.33

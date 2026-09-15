@@ -1,0 +1,267 @@
+﻿using System.Collections.Generic;
+using BoxCo.Core;
+using BoxCo.Data;
+using BoxCo.Visual;
+using UnityEngine;
+
+namespace BoxCo.Gameplay
+{
+    /// <summary>
+    /// One fitting cabin on the customer side of the window: a booth with a door that shuts.
+    ///
+    /// Scenery, like every other fixture - the door is driven from the replicated state of whoever is
+    /// inside, so every machine shuts it at the same moment without the door itself being on the wire.
+    /// What makes it worth building at all is that there are not enough of them: §05 wants the second
+    /// cabin to be an obvious thing to want, and a queue backed up behind one closed door is what
+    /// makes somebody want it.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class FittingCabin : MonoBehaviour
+    {
+        private Transform _door;
+        private float _closedX;
+        private float _openX;
+        private float _shut;
+        private AudioSource _rustle;
+        private Customer _heard;
+
+        /// <summary>Which cabin this is, so the replicated occupant can name it.</summary>
+        public int Index { get; private set; }
+
+        /// <summary>Where the client stands while trying the thing on.</summary>
+        public Transform Inside { get; private set; }
+
+        /// <summary>The shelf the parcel sits on in there. An ordinary surface, so nothing is special-cased.</summary>
+        public StorageSurface Shelf { get; private set; }
+
+        public void Configure(int index, Transform door, Transform inside, StorageSurface shelf, float slide)
+        {
+            Index = index;
+            _door = door;
+            Inside = inside;
+            Shelf = shelf;
+            _closedX = door != null ? door.localPosition.x : 0f;
+            _openX = _closedX + slide;
+        }
+
+        private void Update()
+        {
+            if (_door == null)
+            {
+                return;
+            }
+
+            Customer inside = FittingRooms.OccupantOf(Index);
+            bool occupied = inside != null;
+            UpdateSound(inside);
+            _shut = Mathf.MoveTowards(_shut, occupied ? 1f : 0f, 2.2f * Time.deltaTime);
+
+            Vector3 at = _door.localPosition;
+            _door.localPosition = new Vector3(Mathf.Lerp(_openX, _closedX, _shut), at.y, at.z);
+        }
+
+        /// <summary>
+        /// What can be heard through the door. The rustle runs the whole time somebody is in there;
+        /// the pleased noise plays once, and only for a client who is keeping it - which is exactly
+        /// the tell §05 wants the crew to learn to listen for.
+        /// </summary>
+        private void UpdateSound(Customer inside)
+        {
+            AudioConfig audio = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Audio
+                : null;
+            if (audio == null)
+            {
+                return;
+            }
+
+            if (inside != null && inside.Fitting == FitStep.Inside)
+            {
+                if (_rustle == null)
+                {
+                    _rustle = Sfx.CreateLoop(transform, "Rustle", audio.fittingRustle,
+                        audio.fittingMinDistance, audio.fittingMaxDistance);
+                }
+
+                if (_rustle != null)
+                {
+                    _rustle.volume = audio.fittingVolume * GameSettings.VolumeOf(AudioBus.Effects);
+                }
+
+                if (_heard != inside)
+                {
+                    _heard = inside;
+                    if (inside.KeepsIt)
+                    {
+                        Sfx.PlayAt(audio.fittingPleased, transform.position, audio.fittingVolume,
+                            audio.fittingMinDistance, audio.fittingMaxDistance);
+                    }
+                }
+
+                return;
+            }
+
+            _heard = null;
+            if (_rustle != null)
+            {
+                Destroy(_rustle.gameObject);
+                _rustle = null;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every cabin in the depot, and who is in which.
+    ///
+    /// The register is local and derived: a customer already replicates the cabin they went into, so
+    /// asking "who is in cabin 1" is a question about customers, not a second thing to keep in step.
+    /// </summary>
+    public static class FittingRooms
+    {
+        private static readonly List<FittingCabin> Cabins = new List<FittingCabin>();
+
+        public static int Count => Cabins.Count;
+
+        public static void Register(FittingCabin cabin)
+        {
+            if (!Cabins.Contains(cabin))
+            {
+                Cabins.Add(cabin);
+            }
+        }
+
+        public static void Clear() => Cabins.Clear();
+
+        public static FittingCabin At(int index) =>
+            index >= 0 && index < Cabins.Count ? Cabins[index] : null;
+
+        /// <summary>Who is in this cabin, or null. Read off the customers, who are the truth.</summary>
+        public static Customer OccupantOf(int index)
+        {
+            foreach (Customer customer in Customer.All)
+            {
+                if (customer != null && customer.Cabin == index && customer.IsFitting)
+                {
+                    return customer;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>The first cabin nobody is in, or -1 when they are all busy.</summary>
+        public static int FirstFree()
+        {
+            for (int i = 0; i < Cabins.Count; i++)
+            {
+                if (OccupantOf(i) == null)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+    }
+
+    /// <summary>Builds the row of cabins out on the customer side, beside the queue.</summary>
+    public static class FittingRoomBuilder
+    {
+        public static void Build(Transform root, DepotGreyboxConfig config, BalanceConfig balance)
+        {
+            FittingRooms.Clear();
+
+            int count = Mathf.Max(1, config.fittingCabinCount);
+            Vector3 size = config.fittingCabinSize;
+            float cell = balance.cellSize;
+
+            VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Theme
+                : null;
+
+            Material shell = GreyboxMaterials.Shared(config.fittingCabinColor);
+            Material doorM = GreyboxMaterials.Shared(config.fittingDoorColor);
+
+            for (int i = 0; i < count; i++)
+            {
+                Vector3 at = CabinSpot(config, i);
+
+                var cabin = new GameObject($"FittingCabin_{i}").transform;
+                cabin.SetParent(root, false);
+                cabin.localPosition = at;
+
+                float halfX = size.x * 0.5f;
+                float halfZ = size.z * 0.5f;
+                float wall = 0.08f;
+
+                CreateBox(cabin, "Back", new Vector3(0f, size.y * 0.5f, halfZ - wall * 0.5f),
+                    new Vector3(size.x, size.y, wall), shell);
+
+                foreach (int s in new[] { -1, 1 })
+                {
+                    CreateBox(cabin, "Side", new Vector3(s * (halfX - wall * 0.5f), size.y * 0.5f, 0f),
+                        new Vector3(wall, size.y, size.z), shell);
+                }
+
+                CreateBox(cabin, "Roof", new Vector3(0f, size.y, 0f),
+                    new Vector3(size.x + 0.06f, wall, size.z + 0.06f), shell);
+
+                // The door slides sideways out of the opening rather than swinging, so a client
+                // standing in the doorway is never hit by it.
+                var door = new GameObject("Door").transform;
+                door.SetParent(cabin, false);
+                door.localPosition = new Vector3(0f, size.y * 0.5f, -halfZ + wall * 0.5f);
+
+                GameObject leaf = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                leaf.name = "Leaf";
+                leaf.transform.SetParent(door, false);
+                leaf.transform.localScale = new Vector3(size.x - wall * 2f, size.y - 0.1f, wall);
+                leaf.GetComponent<MeshRenderer>().sharedMaterial = doorM;
+
+                var inside = new GameObject("Inside").transform;
+                inside.SetParent(cabin, false);
+                inside.localPosition = new Vector3(0f, 0f, 0.1f);
+
+                // A shelf in the corner for the box, which is an ordinary storage surface: the parcel
+                // parks on it exactly as it would on a rack, so nothing about it is special-cased.
+                var anchor = new GameObject("Shelf").transform;
+                anchor.SetParent(cabin, false);
+                anchor.localPosition = new Vector3(-cell * 1.5f, config.fittingShelfHeight, -cell * 1.5f);
+
+                var shelf = anchor.gameObject.AddComponent<StorageSurface>();
+                shelf.Configure(new Vector2Int(3, 3), 4, cell, "примерочная");
+                shelf.AssignShelfId(SurfaceIds.FittingCabin + i);
+                shelf.SetPlacementLocked("Это кабинка клиента");
+
+                if (theme != null)
+                {
+                    // A lamp over the door so a shut cabin reads as occupied from down the queue.
+                    PartKit.Box(cabin, "Lamp", new Vector3(0f, size.y - 0.12f, -halfZ - 0.04f),
+                        new Vector3(0.12f, 0.05f, 0.04f), MaterialKit.Emissive(theme.hazard));
+                }
+
+                var component = cabin.gameObject.AddComponent<FittingCabin>();
+                component.Configure(i, door, inside, shelf, size.x);
+                FittingRooms.Register(component);
+            }
+        }
+
+        /// <summary>Where one cabin stands: in a row on the customer side, clear of the queue.</summary>
+        public static Vector3 CabinSpot(DepotGreyboxConfig config, int index)
+        {
+            float wallZ = config.hallSize.y * 0.5f + config.customerRoomSize.y;
+            float x = config.fittingRowOffset.x + index * config.fittingCabinSpacing;
+            return new Vector3(x, 0f, wallZ + config.fittingRowOffset.y);
+        }
+
+        private static void CreateBox(Transform parent, string name, Vector3 centre, Vector3 size, Material material)
+        {
+            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            box.name = name;
+            box.transform.SetParent(parent, false);
+            box.transform.localPosition = centre;
+            box.transform.localScale = size;
+            box.GetComponent<MeshRenderer>().sharedMaterial = material;
+        }
+    }
+}

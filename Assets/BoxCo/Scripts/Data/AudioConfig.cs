@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace BoxCo.Data
 {
@@ -84,6 +84,18 @@ namespace BoxCo.Data
         public AudioClip palletCut;
 
         public float palletCutVolume = 0.8f;
+
+        [Header("The fitting room")]
+        [Tooltip("Looping rummage from behind a shut door: film, tape, a shifting box.")]
+        public AudioClip fittingRustle;
+
+        [Tooltip("The pleased noise a client makes when they are going to keep it. Silence means " +
+                 "they are not, which is the whole hint (GDD v2.1 §05).")]
+        public AudioClip fittingPleased;
+
+        public float fittingVolume = 0.6f;
+        public float fittingMinDistance = 1.5f;
+        public float fittingMaxDistance = 9f;
 
         [Header("The scales")]
         [Tooltip("An ordinary box: one soft click of the spring.")]

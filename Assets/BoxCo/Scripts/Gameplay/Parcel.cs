@@ -405,6 +405,19 @@ namespace BoxCo.Gameplay
             Build();
         }
 
+        /// <summary>
+        /// Host only: the client has had it open. Not damage (§02) - it is the ordinary outcome of a
+        /// fitting, and the only thing it forbids is handing the same box to somebody else.
+        /// </summary>
+        internal void ServerOpen()
+        {
+            if (IsServerStarted && Condition != ParcelCondition.Opened)
+            {
+                _condition.Value = (byte)ParcelCondition.Opened;
+                Repaint();
+            }
+        }
+
         /// <summary>Host only: flags this box for the evening vehicle. There is no way back off the list.</summary>
         internal void ServerSetOutbound()
         {

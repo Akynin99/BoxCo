@@ -9,6 +9,24 @@ using UnityEngine;
 namespace BoxCo.Gameplay
 {
     /// <summary>Which way the cargo is meant to move at the window.</summary>
+    /// <summary>
+    /// Where a client is in the fitting, if they are in one at all. Replicated, because it is what
+    /// every machine derives their position and the cabin door from.
+    /// </summary>
+    public enum FitStep : byte
+    {
+        None = 0,
+
+        /// <summary>Walking to the cabin with the box.</summary>
+        ToCabin = 1,
+
+        /// <summary>Behind the closed door.</summary>
+        Inside = 2,
+
+        /// <summary>Done with it and walking off the way they came.</summary>
+        Leaving = 3
+    }
+
     public enum CustomerErrand : byte
     {
         /// <summary>Here to collect the parcel that was born theirs.</summary>
@@ -40,6 +58,20 @@ namespace BoxCo.Gameplay
         /// <summary>Collect: the parcel they are owed. Bring: nothing, theirs do not exist yet.</summary>
         private readonly SyncVar<int> _parcelObjectId = new SyncVar<int>(-1);
 
+        /// <summary>Which cabin they went into, or -1. Drives the door on every machine.</summary>
+        private readonly SyncVar<sbyte> _cabin = new SyncVar<sbyte>(-1);
+
+        private readonly SyncVar<byte> _fitStep = new SyncVar<byte>((byte)FitStep.None);
+
+        /// <summary>
+        /// Whether they will keep it, decided as they go in rather than as they come out.
+        ///
+        /// Replicated because the sounds through the door give it away on purpose (§05): a pleased
+        /// "mmm" means they are keeping it, silence means they are not, and every machine has to play
+        /// the same hint or the hint is a lie on one of them.
+        /// </summary>
+        private readonly SyncVar<bool> _keeps = new SyncVar<bool>(true);
+
         /// <summary>
         /// Collect: the code off their slip, carried by the client themself. Read from here rather than
         /// from the parcel, because the prompt must work on a machine the parcel has not reached yet.
@@ -65,6 +97,77 @@ namespace BoxCo.Gameplay
         private readonly List<int> _dropped = new List<int>();
 
         public CustomerErrand Errand => (CustomerErrand)_errand.Value;
+
+        public int Cabin => _cabin.Value;
+        public FitStep Fitting => (FitStep)_fitStep.Value;
+        public bool IsFitting => Fitting != FitStep.None;
+
+        /// <summary>Every client in the depot right now, for the cabins to ask who is in them.</summary>
+        public static IEnumerable<Customer> All => Everyone;
+
+        private static readonly List<Customer> Everyone = new List<Customer>();
+
+        /// <summary>Host only: sends them off to a cabin with what they came for.</summary>
+        internal void ServerBeginFitting(int cabin, bool keeps)
+        {
+            _cabin.Value = (sbyte)cabin;
+            _keeps.Value = keeps;
+            _fitStep.Value = (byte)FitStep.ToCabin;
+        }
+
+        /// <summary>Whether this one walks off with it. Known from the moment the door shuts.</summary>
+        public bool KeepsIt => _keeps.Value;
+
+        /// <summary>Host only: moves them along the fitting.</summary>
+        internal void ServerSetFitStep(FitStep step)
+        {
+            _fitStep.Value = (byte)step;
+        }
+
+        /// <summary>Where this client is trying to be right now, on every machine alike.</summary>
+        public Vector3 StandPoint
+        {
+            get
+            {
+                DepotGreyboxConfig greybox =
+                    GameContext.Instance != null && GameContext.Instance.Registry != null
+                        ? GameContext.Instance.Registry.Greybox
+                        : null;
+                if (greybox == null)
+                {
+                    return transform.position;
+                }
+
+                switch (Fitting)
+                {
+                    case FitStep.ToCabin:
+                    case FitStep.Inside:
+                        FittingCabin cabin = FittingRooms.At(_cabin.Value);
+                        return cabin != null && cabin.Inside != null
+                            ? cabin.Inside.position
+                            : FittingRoomBuilder.CabinSpot(greybox, _cabin.Value);
+
+                    case FitStep.Leaving:
+                        return DepotGreyboxBuilder.CustomerStand(greybox, _windowIndex.Value, _queueSlot.Value)
+                               + Vector3.forward * greybox.customerApproachDistance;
+
+                    default:
+                        return DepotGreyboxBuilder.CustomerStand(
+                            greybox, _windowIndex.Value, _queueSlot.Value);
+                }
+            }
+        }
+
+        /// <summary>Whether they have got where they are going, whatever that is at the moment.</summary>
+        public bool AtStandPoint
+        {
+            get
+            {
+                Vector3 gap = transform.position - StandPoint;
+                gap.y = 0f;
+                return gap.sqrMagnitude < 0.09f;
+            }
+        }
         public int WindowIndex => _windowIndex.Value;
         public int QueueSlot => _queueSlot.Value;
 
@@ -91,8 +194,7 @@ namespace BoxCo.Gameplay
                     return false;
                 }
 
-                Vector3 stand = DepotGreyboxBuilder.CustomerStand(
-                    registry.Greybox, _windowIndex.Value, _queueSlot.Value);
+                Vector3 stand = StandPoint;
 
                 // Flat distance: the stand is on the floor and the customer's own origin is too, but a
                 // height difference would otherwise keep somebody "walking" forever.
@@ -139,7 +241,21 @@ namespace BoxCo.Gameplay
         public override void OnStartClient()
         {
             base.OnStartClient();
+
+            // The register the cabins read to find out who is behind their door. On every machine,
+            // because every machine shuts its own doors.
+            if (!Everyone.Contains(this))
+            {
+                Everyone.Add(this);
+            }
+
             PlaceAtWindow();
+        }
+
+        public override void OnStopClient()
+        {
+            base.OnStopClient();
+            Everyone.Remove(this);
         }
 
         public override void OnStartServer()
@@ -174,8 +290,14 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            Vector3 stand = DepotGreyboxBuilder.CustomerStand(registry.Greybox, _windowIndex.Value, _queueSlot.Value);
-            transform.rotation = Quaternion.Euler(0f, 180f, 0f);
+            Vector3 stand = StandPoint;
+
+            // Facing the window, except on the way to a cabin, where they face where they are going.
+            Vector3 heading = stand - transform.position;
+            heading.y = 0f;
+            transform.rotation = IsFitting && heading.sqrMagnitude > 0.05f
+                ? Quaternion.LookRotation(heading)
+                : Quaternion.Euler(0f, 180f, 0f);
 
             if (!_placed)
             {

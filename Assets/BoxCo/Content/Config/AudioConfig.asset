@@ -42,6 +42,11 @@ MonoBehaviour:
   buttonMaxDistance: 18
   palletCut: {fileID: 0}
   palletCutVolume: 0.8
+  fittingRustle: {fileID: 0}
+  fittingPleased: {fileID: 0}
+  fittingVolume: 0.6
+  fittingMinDistance: 1.5
+  fittingMaxDistance: 9
   scalesLight: {fileID: 0}
   scalesHeavy: {fileID: 0}
   scalesVolume: 0.75

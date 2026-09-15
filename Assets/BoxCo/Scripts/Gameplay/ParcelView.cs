@@ -29,6 +29,7 @@ namespace BoxCo.Gameplay
         private BalanceConfig _balance;
         private Parcel _parcel;
         private Transform _prints;
+        private Transform _flaps;
         private Color _baseColor = Color.grey;
         private bool _highlighted;
 
@@ -84,12 +85,69 @@ namespace BoxCo.Gameplay
                 {
                     ParcelCondition.Damp => Vector3.Scale(_rootScale, new Vector3(1.02f, 0.90f, 1.02f)),
                     ParcelCondition.Crushed => Vector3.Scale(_rootScale, new Vector3(0.94f, 0.88f, 1.03f)),
-                    ParcelCondition.Opened => Vector3.Scale(_rootScale, new Vector3(1f, 1.06f, 1f)),
                     _ => _rootScale
                 };
             }
 
+            ApplyOpenFlaps(condition == ParcelCondition.Opened);
+
             Repaint();
+        }
+
+        /// <summary>
+        /// The four flaps standing up off the lid of a box that has been opened.
+        ///
+        /// §05 asks for a separate model with a recognisable silhouette, and this is it: a scale
+        /// change reads as damage, four flaps in the air read as "somebody has been in this". Built
+        /// and thrown away rather than hidden, because a box is opened once in its life.
+        /// </summary>
+        private void ApplyOpenFlaps(bool opened)
+        {
+            if (_flaps != null)
+            {
+                Destroy(_flaps.gameObject);
+                _flaps = null;
+            }
+
+            if (!opened || _parcel == null || _greybox == null)
+            {
+                return;
+            }
+
+            Vector3 size = _parcel.Dimensions;
+            float thickness = Mathf.Min(size.x, size.z) * 0.02f;
+            Material card = MaterialKit.Matte(_greybox.parcelColor);
+
+            _flaps = PartKit.VisualRoot(transform, "Flaps");
+
+            // Two along X and two along Z, hinged at the rim and leaning outwards.
+            for (int i = 0; i < 4; i++)
+            {
+                bool alongX = i < 2;
+                int sign = i % 2 == 0 ? 1 : -1;
+                float half = (alongX ? size.z : size.x) * 0.5f;
+                float span = (alongX ? size.x : size.z) * 0.96f;
+                float length = half * 0.9f;
+
+                Vector3 hinge = alongX
+                    ? new Vector3(0f, size.y * 0.5f, sign * half)
+                    : new Vector3(sign * half, size.y * 0.5f, 0f);
+
+                var flap = new GameObject($"Flap_{i}").transform;
+                flap.SetParent(_flaps, false);
+                flap.localPosition = hinge;
+                // Leaning out over the edge they are hinged on: a rotation about X tips a flap along
+                // Z and one about Z tips it along X, which is why the two cases use opposite signs.
+                flap.localRotation = alongX
+                    ? Quaternion.Euler(sign * 62f, 0f, 0f)
+                    : Quaternion.Euler(0f, 0f, sign * -62f);
+
+                PartKit.Box(flap, "Card", new Vector3(0f, length * 0.5f, 0f),
+                    alongX
+                        ? new Vector3(span, length, thickness)
+                        : new Vector3(thickness, length, span),
+                    card);
+            }
         }
 
         /// <summary>

@@ -90,6 +90,14 @@ MonoBehaviour:
   benchHeight: 0.75
   benchColor: {r: 0.52, g: 0.44, b: 0.3, a: 1}
   kitColor: {r: 0.8, g: 0.72, b: 0.45, a: 1}
+  fittingCabinCount: 1
+  fittingCabinSize: {x: 1.4, y: 2.2, z: 1.4}
+  fittingCabinSpacing: 1.7
+  fittingRowOffset: {x: -4.5, y: 1.2}
+  fittingShelfHeight: 0.9
+  fittingCabinColor: {r: 0.46, g: 0.42, b: 0.45, a: 1}
+  fittingDoorColor: {r: 0.34, g: 0.31, b: 0.34, a: 1}
+  fittingReturnOffset: {x: 1.6, y: 0.9}
   stampInkColor: {r: 0.16, g: 0.17, b: 0.2, a: 1}
   baseDeskOffset: {x: 2.4, y: 1.8}
   baseDeskHeight: 0.8

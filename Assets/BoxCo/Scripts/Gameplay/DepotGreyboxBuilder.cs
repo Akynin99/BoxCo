@@ -54,6 +54,7 @@ namespace BoxCo.Gameplay
 
             BuildTruckBay(root, config, balance, hallHalfX);
             BuildCustomerRoom(root, config, balance, hallHalfZ);
+            FittingRoomBuilder.Build(root, config, balance);
             BuildRacks(root, config, balance);
             BuildFridge(root, config, balance, hallHalfZ);
             BuildPackingBench(root, config, balance, hallHalfZ);

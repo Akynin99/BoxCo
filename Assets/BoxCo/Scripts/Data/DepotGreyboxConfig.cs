@@ -223,6 +223,24 @@ namespace BoxCo.Data
         [Tooltip("Where the stamp comes up to when its drum is being rolled - close, and square on.")]
         public Vector3 stampFocusOffset = new Vector3(0.04f, -0.08f, 0.3f);
 
+        [Header("Fitting cabins (GDD v2.1 §05)")]
+        [Tooltip("How many cabins the depot starts with. The second one is a purchase in M9, and the " +
+                 "whole point of the first being alone is that the crew want the second.")]
+        public int fittingCabinCount = 1;
+
+        public Vector3 fittingCabinSize = new Vector3(1.4f, 2.2f, 1.4f);
+        public float fittingCabinSpacing = 1.7f;
+
+        [Tooltip("Where the row starts, along the street wall and out from it.")]
+        public Vector2 fittingRowOffset = new Vector2(-4.5f, 1.2f);
+
+        public float fittingShelfHeight = 0.9f;
+        public Color fittingCabinColor = new Color(0.46f, 0.42f, 0.45f);
+        public Color fittingDoorColor = new Color(0.34f, 0.31f, 0.34f);
+
+        [Tooltip("Where a client stands to hand the box back, beside the window and out of the queue.")]
+        public Vector2 fittingReturnOffset = new Vector2(1.6f, 0.9f);
+
         [Header("Tools")]
         [Tooltip("Where the mop's bracket is, from the hall's south wall and along it.")]
         public Vector2 mopBracketOffset = new Vector2(-2.6f, 0.45f);

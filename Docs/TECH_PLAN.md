@@ -74,7 +74,8 @@ left — builds on its night rules.
 | M8.3 — hand states ✅ | the five hand states of §10 enforced as one rule: a box, a tool, or nothing; the mop becomes a hand tool with a bracket on the wall; one mop for the whole crew, replicated as a holder id on the session (no prefab, because a tool has a home to go back to); the arm shows whatever is being held; a player who drops out hangs the mop back up | ✅ |
 | M8.4 — the stamp and the rag ✅ | one shared stamp with a drum of player drawings, rolled on ПКМ and read off the tool itself; ЛКМ prints on the aimed face at the aimed spot; prints are replicated per parcel (slot, revision, face, u, v) and survive carrying, stacking and late join; redrawing a slot leaves old prints alone, because a print remembers its revision; the solvent rag turns a print into a smudge; a repack takes prints and smudges with the old cardboard | ✅ |
 | M8.5 — the stamp editor ✅ | the base desk, with the stamp's holder, the rag and the tablet; pressing it unrolls the drum onto the desk as a strip of paper and moves the camera onto it — the fifth hand state, "режим станции"; ЛКМ picks a frame, the pencil draws and ПКМ turns it over to rub out, the «Готово» tab finishes and Esc does the same; a finished drawing goes to the host as 128 bytes and comes back to everybody as a new revision, so prints already made keep the symbol they were stamped with; a joiner is handed every drawing ever made, in order | ✅ |
-| **M7 — the window** | fitting room (cabin, sounds, opened-box model, client refusal → outbound), a second cabin as a purchase; странные клиенты (document checks, reputation up for a correct refusal); replies; how the code is spoken; the pre-handover state check | **next** |
+| M7.1 — the fitting room ✅ | cabins on the customer side, each with a door that shuts and a shelf the box waits on; a served client leaves the queue and goes in, so the window keeps working (§05); a shut door is the pressure that makes a second cabin worth buying; the rustle from inside and the pleased "mmm" that says they will keep it; the box comes out with its flaps up; kept → commission and progress, returned → on the counter, opened and outbound | ✅ |
+| **M7 — the window** | странные клиенты (document checks, reputation up for a correct refusal); replies; how the code is spoken; the pre-handover state check | **next** |
 | M9 — night | shop (kits always purchasable at a fixed price, shelves, cabins, stations); the rest of the base desk — money, purchases, upgrades; furniture rearrangement (grid, night-only); progress unlocks; content gates (cold only once there is a fridge, heavy only once there are scales) | |
 | M10 — world | morning news, event catalog (mostly post-demo), full svodka spec, garage-sale poster | → демка |
 | M4 (floating) | Steam, four players, audio re-test | waits for people |
@@ -303,6 +304,15 @@ The old A1–A33 list tracked GDD v1 and is retired with it (git history keeps i
   sets the box down. Not Esc - the pause menu owns that key, and two owners of Escape is how one press
   does two things.
 - **C11. Day opens by button** — B1 stands; §01 v2.1 still says both things.
+- **C12. When the commission is paid.** §05's flow pays on «забрал», which is after the fitting, not
+  at the counter. So the money now arrives when the cabin door opens. A client who changes their mind
+  pays nothing and the box ships that evening — which means a day's takings are no longer knowable
+  from the counter alone, and that is the design.
+- **C13. How long a fitting takes.** §05 says "некоторое количество его собственных действий" and
+  gives no number. `fittingSeconds` (6) — a fixed beat like a vehicle arriving, which the plan already
+  treats as pacing rather than a timer: nothing can be lost while it runs and nobody is waiting on it.
+- **C14. A full cabin rank.** §05 does not say what happens when every cabin is busy. The box stays on
+  the counter and the queue stays put, which is the shortage the second cabin is sold against.
 
 ## 7. Editor-side steps for the user
 
