@@ -18,6 +18,9 @@ MonoBehaviour:
   cardboardDark: {r: 0.62, g: 0.47, b: 0.32, a: 1}
   tape: {r: 0.87, g: 0.82, b: 0.7, a: 1}
   label: {r: 0.93, g: 0.91, b: 0.85, a: 1}
+  giftPaper: {r: 0.86, g: 0.18, b: 0.27, a: 1}
+  giftRibbon: {r: 1, g: 0.83, b: 0.32, a: 1}
+  giftDot: {r: 0.99, g: 0.96, b: 0.9, a: 1}
   metal: {r: 0.63, g: 0.66, b: 0.7, a: 1}
   metalDark: {r: 0.36, g: 0.39, b: 0.44, a: 1}
   wood: {r: 0.55, g: 0.42, b: 0.28, a: 1}

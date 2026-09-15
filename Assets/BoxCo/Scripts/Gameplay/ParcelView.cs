@@ -25,8 +25,12 @@ namespace BoxCo.Gameplay
         private Transform _visualRoot;
         private Vector3 _rootScale = Vector3.one;
         private DepotGreyboxConfig _greybox;
+        private VisualTheme _theme;
+        private Vector3 _dimensions;
         private Color _baseColor = Color.grey;
         private bool _highlighted;
+        private bool _wrapped;
+        private bool _opened;
 
         /// <summary>Builds the whole look from what the parcel is. Called once, from the parcel's build.</summary>
         public void Build(Parcel parcel, DefinitionRegistry registry)
@@ -38,14 +42,63 @@ namespace BoxCo.Gameplay
             }
 
             _greybox = registry.Greybox;
+            _theme = registry.Theme;
+            _dimensions = parcel.Dimensions;
+            _wrapped = parcel.IsSpecial;
 
-            _body = ParcelVisualKit.Build(
-                transform, registry.Theme, _greybox, parcel.Dimensions,
-                _greybox.StorageStripeColor(parcel.Storage), _greybox.ZoneColor(parcel.Zone),
-                out _visualRoot);
+            _body = _wrapped
+                ? GiftWrapKit.Build(
+                    transform, registry.Theme, parcel.Dimensions,
+                    registry.Theme.giftPaper, registry.Theme.giftRibbon, out _visualRoot)
+                : ParcelVisualKit.Build(
+                    transform, registry.Theme, _greybox, parcel.Dimensions,
+                    _greybox.StorageStripeColor(parcel.Storage), _greybox.ZoneColor(parcel.Zone),
+                    out _visualRoot);
 
             _rootScale = _visualRoot.localScale;
             ApplyCondition(parcel.Condition);
+
+            // Somebody joining late walks into a box that was opened before they arrived, so the swap is
+            // part of building the view and not only something that happens while they watch.
+            if (parcel.IsOpened)
+            {
+                ApplyOpened();
+            }
+        }
+
+        /// <summary>
+        /// Takes the wrapping off where the box stands: the sealed parcel becomes a hollow one with a
+        /// lid, and the lid is thrown clear of it.
+        ///
+        /// The swap happens inside the same object, at the same size, on the same spot, because the box
+        /// that was in the player's hands a second ago has to be the box now sitting on the floor. No
+        /// camera moves and nothing else in the depot is touched.
+        /// </summary>
+        public void ApplyOpened()
+        {
+            if (_opened || !_wrapped || _theme == null)
+            {
+                return;
+            }
+
+            _opened = true;
+
+            if (_visualRoot != null)
+            {
+                Destroy(_visualRoot.gameObject);
+            }
+
+            // Dropped by half its height: the openable box is built standing on its base, while a parcel
+            // is measured from its middle.
+            _visualRoot = GiftWrapKit.BuildOpenable(transform, _theme, _dimensions.x, out Transform lid);
+            _visualRoot.localPosition = new Vector3(0f, -_dimensions.y * 0.5f, 0f);
+            _rootScale = _visualRoot.localScale;
+
+            // Nothing left for a tint to touch - the paper is the point, and Repaint knows to sit this
+            // one out.
+            _body = null;
+
+            lid.gameObject.AddComponent<GiftLid>().Throw(_dimensions.x);
         }
 
         /// <summary>
@@ -58,6 +111,15 @@ namespace BoxCo.Gameplay
         /// </summary>
         public void ApplyCondition(ParcelCondition condition)
         {
+            // A wrapped parcel keeps its paper whatever happens to it. Nothing in the game can spoil one,
+            // so the damaged tints would only ever be reachable by a bug - and washing the wrapping grey
+            // is exactly the kind of bug that would go unnoticed.
+            if (_wrapped)
+            {
+                Repaint();
+                return;
+            }
+
             if (_greybox != null)
             {
                 int index = (int)condition;

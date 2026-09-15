@@ -24,7 +24,11 @@ namespace BoxCo.Core
         private const string FrameRateKey = "boxco.graphics.framerate";
         private const string BindingsKey = "boxco.input.bindings";
 
-        private static readonly float[] Volumes = { 1f, 1f, 1f };
+        // Effects start at half: the depot's sounds are mixed to be heard over each other at full
+        // slider, and at full slider on first launch that is simply loud.
+        private static readonly float[] Volumes = { 1f, DefaultEffectsVolume, 1f };
+
+        private const float DefaultEffectsVolume = 0.5f;
 
         private static float _mouseSensitivity = 1f;
         private static bool _sprintIsToggle;
@@ -100,7 +104,8 @@ namespace BoxCo.Core
         {
             foreach (AudioBus bus in Enum.GetValues(typeof(AudioBus)))
             {
-                Volumes[(int)bus] = PlayerPrefs.GetFloat(VolumeKey + bus, 1f);
+                float fallback = bus == AudioBus.Effects ? DefaultEffectsVolume : 1f;
+                Volumes[(int)bus] = PlayerPrefs.GetFloat(VolumeKey + bus, fallback);
             }
 
             _mouseSensitivity = PlayerPrefs.GetFloat(SensitivityKey, 1f);

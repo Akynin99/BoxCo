@@ -53,6 +53,15 @@ namespace BoxCo.Gameplay
         /// <summary>Where the aim ray met the world this frame; the far end when it hit nothing.</summary>
         public Vector3 AimPoint { get; private set; }
 
+        /// <summary>
+        /// A wrapped parcel this player is looking at and could open right now.
+        ///
+        /// Only what they are aiming at, because a wrapped parcel can never be in anybody's hands: it is
+        /// not freight, it cannot be picked up, and it is opened standing where it was left.
+        /// </summary>
+        public Parcel SpecialInReach =>
+            Focus != null && Focus.IsSpecial && !Focus.IsOpened ? Focus : null;
+
         /// <summary>What the on-screen prompt should say, or null when there is nothing to offer.</summary>
         public string Prompt { get; private set; }
 
@@ -122,6 +131,11 @@ namespace BoxCo.Gameplay
 
             UpdateMopping();
 
+            if (Keyboard.current != null && Keyboard.current.fKey.wasPressedThisFrame)
+            {
+                OpenSpecial();
+            }
+
             // Its own key rather than the context action. Refusing somebody costs reputation and cannot be
             // taken back, and the interact button gets pressed several hundred times a day a metre from
             // the queue.
@@ -131,6 +145,21 @@ namespace BoxCo.Gameplay
             }
 
             UpdateRelease();
+        }
+
+        /// <summary>
+        /// Takes the wrapping off the parcel being aimed at. The host decides; this only asks - and then
+        /// tells the local scene to get ready, because what follows the opening is for the person who
+        /// opened it, on their own screen.
+        /// </summary>
+        private void OpenSpecial()
+        {
+            Parcel parcel = SpecialInReach;
+            if (parcel != null)
+            {
+                parcel.ServerRequestOpen();
+                GiftScene.Instance?.BeginAfterOpening(parcel);
+            }
         }
 
         /// <summary>

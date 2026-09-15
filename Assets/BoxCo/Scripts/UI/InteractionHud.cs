@@ -41,6 +41,8 @@ namespace BoxCo.UI
         private Label _banner;
         private Label _fps;
         private Label _prompt;
+        private Label _specialPrompt;
+        private Label _hint;
         private Label _notice;
         private VisualElement _addressCard;
         private VisualElement _sectorChip;
@@ -56,6 +58,7 @@ namespace BoxCo.UI
         private Button _reportContinue;
 
         private string _noticeText;
+        private string _hintText;
         private float _noticeUntil;
         private int _framesThisSample;
         private float _secondsThisSample;
@@ -70,6 +73,14 @@ namespace BoxCo.UI
         {
             _noticeText = message;
             _noticeUntil = Time.unscaledTime + NoticeSeconds;
+        }
+
+        /// <summary>
+        /// A quiet line that stays up until it is taken down - a nudge rather than news. Null clears it.
+        /// </summary>
+        public void SetHint(string text)
+        {
+            _hintText = text;
         }
 
         private void Awake()
@@ -135,6 +146,8 @@ namespace BoxCo.UI
             _banner = _root.Q<Label>("shift-banner");
             _fps = _root.Q<Label>("fps");
             _prompt = _root.Q<Label>("prompt");
+            _specialPrompt = _root.Q<Label>("special-prompt");
+            _hint = _root.Q<Label>("gift-hint");
             _notice = _root.Q<Label>("notice");
             _addressCard = _root.Q<VisualElement>("address-card");
             _sectorChip = _root.Q<VisualElement>("sector-chip");
@@ -245,6 +258,21 @@ namespace BoxCo.UI
                 _prompt.text = prompt;
             }
 
+            // In the hands or simply under the crosshair - the interactor decides which, and both count.
+            bool wrapped = _interactor.SpecialInReach != null;
+            MenuScreens.SetVisible(_specialPrompt, wrapped);
+            if (wrapped)
+            {
+                _specialPrompt.text = "[F]  Открыть";
+            }
+
+            bool showHint = !string.IsNullOrEmpty(_hintText);
+            MenuScreens.SetVisible(_hint, showHint);
+            if (showHint)
+            {
+                _hint.text = _hintText;
+            }
+
             bool showNotice = !string.IsNullOrEmpty(_noticeText) && Time.unscaledTime < _noticeUntil;
             MenuScreens.SetVisible(_notice, showNotice);
             if (showNotice)
@@ -295,6 +323,13 @@ namespace BoxCo.UI
         /// </summary>
         private static string Status(Parcel parcel)
         {
+            if (parcel.IsSpecial)
+            {
+                return parcel.IsOpened
+                    ? "открыта"
+                    : "подарочная упаковка — не наш груз";
+            }
+
             switch (parcel.Condition)
             {
                 case ParcelCondition.Damp:

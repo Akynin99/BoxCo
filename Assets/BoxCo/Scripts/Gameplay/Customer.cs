@@ -51,6 +51,14 @@ namespace BoxCo.Gameplay
         private readonly SyncVar<byte> _bringCount = new SyncVar<byte>(0);
 
         /// <summary>
+        /// Here to hand over the wrapped parcel, and not to be turned away.
+        ///
+        /// Replicated because the prompt has to know: a client who cannot be refused must not be offered
+        /// the key that refuses them, and the prompt is drawn on the machine that is looking at them.
+        /// </summary>
+        private readonly SyncVar<bool> _special = new SyncVar<bool>(false);
+
+        /// <summary>
         /// Their parcel no longer exists - binned, most likely. Replicated rather than worked out on
         /// each machine, because a client that has not been told about the despawn yet would otherwise
         /// show a person waiting patiently for a box the host knows is gone.
@@ -110,8 +118,9 @@ namespace BoxCo.Gameplay
         /// <summary>Called on the server before spawning, so the errand arrives with the person.</summary>
         public void ServerInitialize(
             CustomerErrand errand, int windowIndex, int queueSlot,
-            int parcelObjectId, short zone, short number, int bringCount)
+            int parcelObjectId, short zone, short number, int bringCount, bool special = false)
         {
+            _special.Value = special;
             _errand.Value = (byte)errand;
             _windowIndex.Value = windowIndex;
             _queueSlot.Value = queueSlot;
@@ -205,6 +214,15 @@ namespace BoxCo.Gameplay
                 return true;
             }
 
+            if (_special.Value)
+            {
+                // No [E] offered, because there is none to press. Sending this one away would take the
+                // parcel with them - a dismissed client leaves with whatever of theirs is still on the
+                // counter - and that is a thing the crew must not be able to do by reflex.
+                prompt = "Оставляет что-то на стойке";
+                return true;
+            }
+
             if (Errand == CustomerErrand.Bring)
             {
                 prompt = $"Сдаёт возвраты: {_bringCount.Value} шт.     [E] Выпроводить";
@@ -246,9 +264,11 @@ namespace BoxCo.Gameplay
         /// The player's refusal. Costs reputation for a collector; a bringer is simply seen out. Cannot
         /// be taken back, which is why it is its own key and not the interact button.
         /// </summary>
+        public bool CanBeRefused => !_special.Value;
+
         public void RequestRefuse()
         {
-            if (_queueSlot.Value == 0)
+            if (_queueSlot.Value == 0 && CanBeRefused)
             {
                 ServerRequestRefuse();
             }

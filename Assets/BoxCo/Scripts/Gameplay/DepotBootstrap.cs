@@ -33,6 +33,10 @@ namespace BoxCo.Gameplay
 
             _greybox = greybox;
 
+            // Local presentation, like the shell: each machine keeps its own, and one that has the letter
+            // already finds the cats waiting.
+            GiftScene.Ensure(registry);
+
             // Scenery every machine builds for itself: the shell above, and the room tone here.
             var ambience = GetComponent<DepotAudioSpike>();
             if (ambience != null && ambience.enabled)

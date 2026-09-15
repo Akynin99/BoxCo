@@ -1,4 +1,4 @@
-<ui:UXML xmlns:ui="UnityEngine.UIElements">
+﻿<ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:VisualElement name="hud-root" class="hud-root">
         <ui:VisualElement name="crosshair" class="crosshair" />
         <ui:Label name="shift-banner" class="shift-banner" />
@@ -6,6 +6,8 @@
             <ui:Label name="fps" class="hud-chip" />
             <ui:Label class="hud-chip" text="F1 — обучение" />
         </ui:VisualElement>
+        <ui:Label name="special-prompt" class="special-prompt" />
+        <ui:Label name="gift-hint" class="hud-hint" />
         <ui:Label name="prompt" class="hud-prompt" />
         <ui:Label name="notice" class="hud-notice" />
         <ui:VisualElement name="address-card" class="address-card">

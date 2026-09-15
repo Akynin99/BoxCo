@@ -20,22 +20,33 @@ namespace BoxCo.Gameplay
     public sealed class AmbienceGate : MonoBehaviour
     {
         private const float FadeSpeed = 1.2f;
+        private const float DuckSpeed = 0.8f;
+
+        /// <summary>
+        /// How much of the room tone is allowed through, 0 to 1. Something that wants the room quieter
+        /// for a while - a song - sets it and sets it back; every gate follows it at the same slow pace.
+        /// Global because there is one room, and one thing at a time gets to hush it.
+        /// </summary>
+        public static float Duck = 1f;
 
         private AudioSource _source;
         private float _baseVolume;
         private float _gate;
+        private float _duck = 1f;
 
         public void Configure(AudioSource source, float baseVolume)
         {
             _source = source;
             _baseVolume = baseVolume;
             _gate = TargetGate();
+            _duck = Duck;
             Apply();
         }
 
         private void Update()
         {
             _gate = Mathf.MoveTowards(_gate, TargetGate(), FadeSpeed * Time.deltaTime);
+            _duck = Mathf.MoveTowards(_duck, Mathf.Clamp01(Duck), DuckSpeed * Time.deltaTime);
             Apply();
         }
 
@@ -68,7 +79,7 @@ namespace BoxCo.Gameplay
         {
             if (_source != null)
             {
-                _source.volume = _baseVolume * GameSettings.VolumeOf(AudioBus.Effects) * _gate;
+                _source.volume = _baseVolume * GameSettings.VolumeOf(AudioBus.Effects) * _gate * _duck;
             }
         }
     }

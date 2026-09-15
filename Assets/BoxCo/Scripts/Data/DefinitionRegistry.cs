@@ -19,6 +19,9 @@ namespace BoxCo.Data
         [SerializeField] private AudioConfig audio;
         [SerializeField] private VisualTheme theme;
 
+        [Tooltip("The choir scene behind the wrapped parcel. Optional: without it, opening the parcel is the whole event.")]
+        [SerializeField] private GiftSceneConfig giftScene;
+
         [Tooltip("The one prefab every parcel in the game is spawned from. What a parcel is, is data.")]
         [SerializeField] private GameObject parcelPrefab;
 
@@ -33,6 +36,7 @@ namespace BoxCo.Data
         public DepotGreyboxConfig Greybox => greybox;
         public AudioConfig Audio => audio;
         public VisualTheme Theme => theme;
+        public GiftSceneConfig GiftScene => giftScene;
         public GameObject ParcelPrefab => parcelPrefab;
         public GameObject SessionPrefab => sessionPrefab;
         public GameObject CustomerPrefab => customerPrefab;

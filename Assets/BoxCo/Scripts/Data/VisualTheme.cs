@@ -28,6 +28,13 @@ namespace BoxCo.Data
         public Color tape = new Color(0.87f, 0.82f, 0.70f);
         public Color label = new Color(0.93f, 0.91f, 0.85f);
 
+        [Tooltip("Wrapping paper, ribbon and the print on the paper. The one loud thing in a depot of " +
+                 "brown cardboard, so these are allowed to be far more saturated than anything else here.")]
+        public Color giftPaper = new Color(0.86f, 0.18f, 0.27f);
+
+        public Color giftRibbon = new Color(1f, 0.83f, 0.32f);
+        public Color giftDot = new Color(0.99f, 0.96f, 0.90f);
+
         [Header("Structures and machines")]
         public Color metal = new Color(0.63f, 0.66f, 0.70f);
         public Color metalDark = new Color(0.36f, 0.39f, 0.44f);

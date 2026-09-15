@@ -1,0 +1,31 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="letter-overlay" class="menu-overlay letter-overlay">
+        <ui:VisualElement name="letter-sheet" class="letter-sheet">
+            <ui:VisualElement class="letter-stamp">
+                <ui:VisualElement class="letter-paw">
+                    <ui:VisualElement class="letter-paw-toe letter-paw-toe--1" />
+                    <ui:VisualElement class="letter-paw-toe letter-paw-toe--2" />
+                    <ui:VisualElement class="letter-paw-toe letter-paw-toe--3" />
+                    <ui:VisualElement class="letter-paw-toe letter-paw-toe--4" />
+                    <ui:VisualElement class="letter-paw-pad" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+            <ui:ScrollView mode="Vertical" class="letter-scroll">
+                <ui:Label name="letter-title" class="letter-title" />
+                <ui:Label name="letter-body" class="letter-body" />
+                <ui:Label class="letter-caption" text="Подарочный код Steam" />
+                <ui:VisualElement class="letter-code-row">
+                    <ui:Label name="letter-code" class="letter-code" />
+                    <ui:Button name="letter-copy" class="letter-button" text="Скопировать" />
+                </ui:VisualElement>
+                <ui:Label name="letter-signature" class="letter-signature" />
+                <ui:Button name="letter-guide-toggle" class="letter-link" text="Как активировать подарок?" />
+                <ui:VisualElement name="letter-guide" class="letter-guide">
+                    <ui:VisualElement name="letter-guide-steps" />
+                    <ui:Button name="letter-open-steam" class="letter-button" text="Открыть страницу активации" />
+                </ui:VisualElement>
+            </ui:ScrollView>
+            <ui:Button name="letter-close" class="letter-button letter-button--quiet" text="Закрыть письмо   (Esc)" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

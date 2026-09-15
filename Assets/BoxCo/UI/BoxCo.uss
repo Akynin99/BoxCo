@@ -45,6 +45,15 @@
     --boxco-hud-chip: rgba(9, 10, 12, 0.42);
     --boxco-hud-card: rgba(9, 10, 12, 0.72);
     --boxco-crosshair: rgba(237, 238, 240, 0.65);
+
+    /* The letter: warm paper, dark ink, a red seal. */
+    --boxco-paper: rgb(246, 233, 205);
+    --boxco-paper-edge: rgb(212, 188, 148);
+    --boxco-paper-code: rgb(255, 250, 238);
+    --boxco-paper-ink: rgb(58, 42, 30);
+    --boxco-paper-ink-dim: rgba(58, 42, 30, 0.72);
+    --boxco-paper-stamp: rgb(178, 62, 58);
+    --boxco-clear: rgba(0, 0, 0, 0);
 }
 
 /* --------------------------------------------------------------------- shell */
@@ -513,4 +522,252 @@
     background-color: var(--boxco-hud-card);
     border-radius: 8px;
     padding: 14px 16px;
+}
+
+/* ------------------------------------------------------- a wrapped parcel
+
+   Its own card rather than the ordinary prompt line, and on the accent colour, because
+   the whole point is that it does not look like the hundred prompts before it. It sits
+   above the prompt so both can be on screen at once without either moving. */
+
+.special-prompt {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 47%;
+    -unity-text-align: middle-center;
+    font-size: 21px;
+    -unity-font-style: bold;
+    color: var(--boxco-on-accent);
+    background-color: var(--boxco-accent);
+    padding: 9px 0;
+}
+
+/* --------------------------------------------------------------- a nudge
+
+   Quieter than the prompt and above it: it is not about what is under the crosshair,
+   it is about what is behind the player. */
+
+.hud-hint {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 40%;
+    -unity-text-align: middle-center;
+    font-size: 17px;
+    -unity-font-style: italic;
+    color: var(--boxco-text-dim);
+    background-color: var(--boxco-hud-chip);
+    padding: 6px 0;
+}
+
+/* --------------------------------------------------------------- the letter
+
+   The one screen in the game that is paper rather than a panel. It fades rather than
+   appears, because it is handed over rather than opened. */
+
+.letter-overlay {
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.35s;
+    transition-timing-function: ease-in-out;
+}
+
+.letter-overlay--shown {
+    opacity: 1;
+}
+
+.letter-sheet {
+    width: 780px;
+    max-height: 90%;
+    background-color: var(--boxco-paper);
+    border-radius: 6px;
+    padding: 40px 54px 28px 54px;
+    border-width: 1px;
+    border-color: var(--boxco-paper-edge);
+}
+
+.letter-scroll {
+    flex-shrink: 1;
+}
+
+.letter-stamp {
+    position: absolute;
+    top: 22px;
+    right: 26px;
+    width: 64px;
+    height: 64px;
+    border-radius: 32px;
+    border-width: 2px;
+    border-color: var(--boxco-paper-stamp);
+    align-items: center;
+    justify-content: center;
+    rotate: 12deg;
+}
+
+.letter-paw {
+    width: 34px;
+    height: 34px;
+}
+
+.letter-paw-pad {
+    position: absolute;
+    left: 8px;
+    top: 15px;
+    width: 18px;
+    height: 15px;
+    border-radius: 9px;
+    background-color: var(--boxco-paper-stamp);
+}
+
+.letter-paw-toe {
+    position: absolute;
+    width: 8px;
+    height: 9px;
+    border-radius: 4px;
+    background-color: var(--boxco-paper-stamp);
+}
+
+.letter-paw-toe--1 { left: 1px; top: 8px; }
+.letter-paw-toe--2 { left: 9px; top: 2px; }
+.letter-paw-toe--3 { left: 18px; top: 2px; }
+.letter-paw-toe--4 { left: 26px; top: 8px; }
+
+.letter-title {
+    font-size: 30px;
+    -unity-font-style: bold;
+    color: var(--boxco-paper-ink);
+    margin-bottom: 14px;
+    margin-right: 70px;
+    white-space: normal;
+}
+
+.letter-body {
+    font-size: 18px;
+    color: var(--boxco-paper-ink);
+    white-space: normal;
+    margin-bottom: 22px;
+}
+
+.letter-caption {
+    font-size: 13px;
+    color: var(--boxco-paper-ink-dim);
+    margin-bottom: 6px;
+}
+
+.letter-code-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.letter-code {
+    flex-grow: 1;
+    font-size: 24px;
+    -unity-font-style: bold;
+    color: var(--boxco-paper-ink);
+    background-color: var(--boxco-paper-code);
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: var(--boxco-paper-edge);
+    padding: 10px 16px;
+    margin-right: 12px;
+}
+
+.letter-button {
+    height: 42px;
+    padding: 0 20px;
+    font-size: 15px;
+    background-color: var(--boxco-paper-ink);
+    color: var(--boxco-paper);
+    border-radius: 6px;
+    border-width: 0;
+}
+
+.letter-button:hover:enabled {
+    background-color: var(--boxco-paper-stamp);
+    color: var(--boxco-paper);
+}
+
+.letter-button:active:enabled {
+    background-color: var(--boxco-paper-ink-dim);
+    color: var(--boxco-paper);
+}
+
+.letter-button:focus:enabled {
+    background-color: var(--boxco-paper-ink);
+    color: var(--boxco-paper);
+}
+
+.letter-button--quiet {
+    margin-top: 18px;
+    align-self: flex-end;
+    background-color: var(--boxco-paper-code);
+    color: var(--boxco-paper-ink);
+    border-width: 1px;
+    border-color: var(--boxco-paper-edge);
+}
+
+.letter-button--quiet:hover:enabled {
+    background-color: var(--boxco-paper-edge);
+    color: var(--boxco-paper-ink);
+}
+
+.letter-button--quiet:focus:enabled {
+    background-color: var(--boxco-paper-code);
+    color: var(--boxco-paper-ink);
+}
+
+.letter-signature {
+    font-size: 15px;
+    -unity-font-style: italic;
+    color: var(--boxco-paper-ink-dim);
+    margin-bottom: 18px;
+    white-space: normal;
+}
+
+.letter-link {
+    align-self: flex-start;
+    height: 28px;
+    padding: 0;
+    font-size: 14px;
+    background-color: var(--boxco-clear);
+    color: var(--boxco-paper-ink-dim);
+    border-width: 0;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--boxco-paper-ink-dim);
+    border-radius: 0;
+}
+
+.letter-link:hover:enabled {
+    background-color: var(--boxco-clear);
+    color: var(--boxco-paper-stamp);
+    border-bottom-color: var(--boxco-paper-stamp);
+}
+
+.letter-link:active:enabled,
+.letter-link:focus:enabled {
+    background-color: var(--boxco-clear);
+    color: var(--boxco-paper-ink);
+}
+
+.letter-guide {
+    margin-top: 10px;
+    padding: 14px 16px;
+    background-color: var(--boxco-paper-code);
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: var(--boxco-paper-edge);
+}
+
+.letter-guide-step {
+    font-size: 15px;
+    color: var(--boxco-paper-ink);
+    white-space: normal;
+    margin-bottom: 6px;
+}
+
+.letter-guide .letter-button {
+    align-self: flex-start;
+    margin-top: 8px;
 }

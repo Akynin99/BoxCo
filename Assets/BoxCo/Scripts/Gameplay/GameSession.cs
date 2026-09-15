@@ -84,6 +84,9 @@ namespace BoxCo.Gameplay
             public short Zone;
             public short Number;
             public int BringCount;
+
+            /// <summary>This bringer's one parcel arrives wrapped.</summary>
+            public bool Special;
         }
 
         // Host only.
@@ -107,6 +110,7 @@ namespace BoxCo.Gameplay
         private ushort _puddleCounter;
         private bool _worldPaused;
         private uint _pausedAtTick;
+        private bool _queueHeld;
 
         /// <summary>
         /// Whether stopping the world is a legal thing to ask for.
@@ -117,6 +121,9 @@ namespace BoxCo.Gameplay
         public bool CanPauseWorld => IsServerStarted && ServerManager.Clients.Count <= 1;
 
         public bool WorldPaused => _worldPaused;
+
+        /// <summary>Nobody new walks up and nothing on the counters is judged while this is on.</summary>
+        public bool QueueHeld => _queueHeld;
 
         public ShiftPhase Phase => _phase.Value;
         public int DayNumber => _dayNumber.Value;
@@ -303,6 +310,23 @@ namespace BoxCo.Gameplay
             AudioListener.pause = paused;
         }
 
+        /// <summary>
+        /// Holds the day's queue where it stands without stopping the world: the clients already in line
+        /// wait, the next one does not set off, and the counters stop being read. Everything else - the
+        /// vehicle, the light, the sound - carries on, which is the difference from a pause. Nothing in
+        /// the day is a countdown, so there is nothing else to freeze.
+        ///
+        /// Host only, like every other change to the day. On a client this does nothing, and the scene
+        /// that asks for it knows that.
+        /// </summary>
+        public void SetQueueHeld(bool held)
+        {
+            if (IsServerStarted)
+            {
+                _queueHeld = held;
+            }
+        }
+
         private void Update()
         {
             if (_bed == null)
@@ -360,7 +384,7 @@ namespace BoxCo.Gameplay
                 case ShiftPhase.Day:
                     UpdateCustomers();
                     _clientsLeft.Value = _todayPlan.Count + _queue.Count;
-                    if (_todayPlan.Count == 0 && _queue.Count == 0)
+                    if (_todayPlan.Count == 0 && _queue.Count == 0 && !DayWaitsForGift())
                     {
                         StartEvening();
                     }
@@ -708,6 +732,7 @@ namespace BoxCo.Gameplay
             _todayPlan.Clear();
             _todayPlan.AddRange(_tomorrowPlan);
             _tomorrowPlan.Clear();
+            InsertSpecialDelivery();
             _clientsLeft.Value = _todayPlan.Count;
 
             // Remembered, because the day's progress is what is left measured against what there was.
@@ -880,6 +905,72 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
+        /// Whether the evening has to wait: the wrapped parcel is the last thing the day brings, and
+        /// the vehicle rolling in over an unopened one, or over the song, would be the day ending
+        /// under its own finale. Ends by an event - the letter being read - never by a clock.
+        /// </summary>
+        private bool DayWaitsForGift()
+        {
+            if (_queueHeld)
+            {
+                return true;
+            }
+
+            foreach (StorageSurface counter in _counters)
+            {
+                foreach (Parcel parcel in counter.Grid.Occupants)
+                {
+                    if (parcel != null && parcel.IsSpecial && !parcel.IsOpened)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// The first day is three people: two who come to collect, then the one with the wrapped
+        /// parcel, and nobody after. Two ordinary pickups first teach what a client is; nothing is
+        /// handed in before the gift, so it lands on an empty counter; and nothing follows it, so the
+        /// day's finale is the day's end.
+        ///
+        /// Everyone else the first day had planned is not lost: the collectors are carried over to the
+        /// second day, where their parcels are still waiting on the racks. The bringers are simply not
+        /// planned - their boxes did not exist yet, so nothing is owed to anybody.
+        /// </summary>
+        private void InsertSpecialDelivery()
+        {
+            if (_dayNumber.Value != 1)
+            {
+                return;
+            }
+
+            var today = new List<PlannedClient>();
+            foreach (PlannedClient planned in _todayPlan)
+            {
+                if (planned.Bringer)
+                {
+                    continue;
+                }
+
+                if (today.Count < 2)
+                {
+                    today.Add(planned);
+                }
+                else
+                {
+                    _tomorrowPlan.Add(planned);
+                }
+            }
+
+            today.Add(new PlannedClient { Bringer = true, ParcelObjectId = -1, BringCount = 1, Special = true });
+            _todayPlan.Clear();
+            _todayPlan.AddRange(today);
+        }
+
+        /// <summary>
         /// How much cargo one day brings, scaled to the crew and growing with the day number - volume
         /// must outgrow capacity, that is the game's pressure.
         /// </summary>
@@ -962,6 +1053,11 @@ namespace BoxCo.Gameplay
 
         private void UpdateCustomers()
         {
+            if (_queueHeld)
+            {
+                return;
+            }
+
             BalanceConfig balance = _registry.Balance;
 
             for (int i = _queue.Count - 1; i >= 0; i--)
@@ -1047,9 +1143,24 @@ namespace BoxCo.Gameplay
                 parcelObjectId: plan.ParcelObjectId,
                 zone: plan.Zone,
                 number: plan.Number,
-                bringCount: plan.BringCount);
+                bringCount: plan.BringCount,
+                special: plan.Special);
 
-            if (plan.Bringer)
+            if (plan.Bringer && plan.Special)
+            {
+                // Nothing rolled: the wrapped one is the same parcel every time, and every flag that
+                // could get it damaged, shipped or asked for is off.
+                customer.Undropped.Add(new ParcelSpec
+                {
+                    Size = ParcelSize.Large,
+                    Storage = StorageKind.Normal,
+                    Fragile = false,
+                    Zone = 0,
+                    Outbound = false,
+                    Special = true
+                });
+            }
+            else if (plan.Bringer)
             {
                 int zones = _registry.Greybox != null && _registry.Greybox.rackZones != null
                     ? Mathf.Max(1, _registry.Greybox.rackZones.Length)
@@ -1113,7 +1224,9 @@ namespace BoxCo.Gameplay
                     }
 
                     // Newly arrived and not theirs. Said to whoever put it there, and only once.
-                    if (wanted != null && seen.Add(parcel.ObjectId))
+                    // The wrapped one is exempt: it lives on the counter, and a client pointing out
+                    // that it is not theirs would be right and useless.
+                    if (wanted != null && !parcel.IsSpecial && seen.Add(parcel.ObjectId))
                     {
                         Notify(parcel.LastHandledBy, $"Не моя — я за {customer.WantedCode()}");
                     }
@@ -1180,9 +1293,23 @@ namespace BoxCo.Gameplay
             {
                 ParcelSpec spec = customer.Undropped[0];
 
+                // Nothing goes on the counter before the person carrying it is standing at it. Without
+                // this the next in line - already a step behind whoever was just served - sets their
+                // boxes down in the same instant, and a box appears out of nowhere beside the last one.
+                if (!customer.HasArrived)
+                {
+                    break;
+                }
+
                 // No room right now. They hold on to the rest rather than losing it, and try again once the
                 // crew has cleared some space - which is what makes a full counter cost time.
-                if (!TryFindSlot(counter, spec.Size, out Vector2Int origin))
+                //
+                // The wrapped one goes in the middle of the counter, not the first free corner: it is
+                // set down to be looked at, and it is the only box that ever will be.
+                bool placed = spec.Special
+                    ? TryFindCentredSlot(counter, spec.Size, out Vector2Int origin)
+                    : TryFindSlot(counter, spec.Size, out origin);
+                if (!placed)
                 {
                     break;
                 }
@@ -1195,7 +1322,14 @@ namespace BoxCo.Gameplay
                 }
 
                 parcel.ServerPark(counter, origin);
-                customer.Dropped.Add(parcel.ObjectId);
+
+                // Deliberately not recorded as theirs. A client leaves with whatever of theirs is still
+                // standing on the counter, and this one is meant to stay there - so it is nobody's the
+                // moment it is set down, and the person who brought it walks away without it.
+                if (!spec.Special)
+                {
+                    customer.Dropped.Add(parcel.ObjectId);
+                }
             }
 
             // Anything no longer standing on this counter has been taken into the depot. Picked up, shelved,
@@ -1245,6 +1379,21 @@ namespace BoxCo.Gameplay
 
             origin = default;
             return false;
+        }
+
+        /// <summary>The middle of the surface if it is free, otherwise wherever the ordinary search lands.</summary>
+        private bool TryFindCentredSlot(StorageSurface surface, ParcelSize size, out Vector2Int origin)
+        {
+            int edge = _registry.Balance.GetParcelEdgeCells(size);
+            var footprint = new Vector2Int(edge, edge);
+            var centre = new Vector2Int((surface.Cells.x - edge) / 2, (surface.Cells.y - edge) / 2);
+            if (centre.x >= 0 && centre.y >= 0 && surface.Grid.IsFree(centre, footprint))
+            {
+                origin = centre;
+                return true;
+            }
+
+            return TryFindSlot(surface, size, out origin);
         }
 
         private Customer HeadOfQueue(int windowIndex)
@@ -1302,6 +1451,14 @@ namespace BoxCo.Gameplay
         public void ServerRefuseCustomer(Customer customer, int clientId)
         {
             if (!IsServerStarted || customer == null || customer.QueueSlot != 0 || !_queue.Contains(customer))
+            {
+                return;
+            }
+
+            // Dismissing a client takes back whatever of theirs is still on the counter, so refusing this
+            // one would destroy the very thing they came to deliver. Refused here as well as in the
+            // prompt: the prompt is a courtesy, this is the rule.
+            if (!customer.CanBeRefused)
             {
                 return;
             }

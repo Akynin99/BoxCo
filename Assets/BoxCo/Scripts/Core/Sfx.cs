@@ -88,7 +88,7 @@ namespace BoxCo.Core
         /// machinery guarding against a cost that is not there.
         /// </summary>
         public static void PlayAt(
-            AudioClip clip, Vector3 position, float volume, float minDistance, float maxDistance)
+            AudioClip clip, Vector3 position, float volume, float minDistance, float maxDistance, float pitch = 1f)
         {
             if (clip == null)
             {
@@ -101,9 +101,11 @@ namespace BoxCo.Core
             AudioSource source = Configure(
                 host, clip, volume * GameSettings.VolumeOf(AudioBus.Effects), minDistance, maxDistance);
             source.loop = false;
+            source.pitch = Mathf.Max(0.05f, pitch);
             source.Play();
 
-            Object.Destroy(host, clip.length + 0.1f);
+            // A pitched-down clip plays longer than it is; the host waits for the sound, not the file.
+            Object.Destroy(host, clip.length / source.pitch + 0.1f);
         }
 
         /// <summary>

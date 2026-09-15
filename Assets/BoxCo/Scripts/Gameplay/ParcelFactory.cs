@@ -14,6 +14,15 @@ namespace BoxCo.Gameplay
 
         /// <summary>Born flagged for the evening vehicle - a return a client brought in.</summary>
         public bool Outbound;
+
+        /// <summary>
+        /// Arrived wrapped, and is nobody's freight.
+        ///
+        /// Deliberately inert: not outbound, so the lorry will not take it; not fragile and not cold, so
+        /// nothing can spoil it; wanted by no client, so the window never asks for it. It can be carried
+        /// and shelved like anything else and it cannot be lost.
+        /// </summary>
+        public bool Special;
     }
 
     /// <summary>

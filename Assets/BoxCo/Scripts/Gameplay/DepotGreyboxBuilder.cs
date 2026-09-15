@@ -656,6 +656,13 @@ namespace BoxCo.Gameplay
             return new Vector3(centre.x, config.trainFloorHeight, Spread(config, index));
         }
 
+        /// <summary>
+        /// The middle of the doorway between the hall and the customer room, on the floor, on the
+        /// hall's side of the line. The one opening a person at the counter has at their back.
+        /// </summary>
+        public static Vector3 CustomerRoomDoorway(DepotGreyboxConfig config) =>
+            new Vector3(0f, 0f, config.hallSize.y * 0.5f);
+
         /// <summary>Where the crew lands in the hall when the shift starts. Clear of both rack rows.</summary>
         public static Vector3 CrewSpawn(DepotGreyboxConfig config, int index)
         {

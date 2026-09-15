@@ -54,6 +54,15 @@ namespace BoxCo.Gameplay
 
         private readonly SyncVar<short> _zone = new SyncVar<short>(0);
         private readonly SyncVar<short> _number = new SyncVar<short>(0);
+
+        /// <summary>Wrapped rather than packed. Changes how it looks and what the prompt offers, nothing else.</summary>
+        private readonly SyncVar<bool> _special = new SyncVar<bool>(false);
+
+        /// <summary>
+        /// The wrapping is off. Host-owned like every other fact about a parcel, so the box stays open
+        /// for whoever walks past later and for anyone who joins after it happened.
+        /// </summary>
+        private readonly SyncVar<bool> _opened = new SyncVar<bool>(false);
         private readonly SyncVar<ParcelPlacement> _placement = new SyncVar<ParcelPlacement>(ParcelPlacement.Loose);
         private readonly List<Parcel> _stackBuffer = new List<Parcel>();
 
@@ -89,6 +98,8 @@ namespace BoxCo.Gameplay
         /// <summary>Fit to sit on a shelf. Anything else lives on the floor until it is dealt with.</summary>
         public bool IsIntact => Condition == ParcelCondition.Intact;
         public bool IsOutbound => _outbound.Value;
+        public bool IsSpecial => _special.Value;
+        public bool IsOpened => _opened.Value;
         public int Zone => _zone.Value;
 
         /// <summary>Size in cells: x wide, y tall, z deep. Always whole cells, by design.</summary>
@@ -227,6 +238,7 @@ namespace BoxCo.Gameplay
             _networkTransform = GetComponent<FishNet.Component.Transforming.NetworkTransform>();
             _placement.OnChange += OnPlacementChanged;
             _condition.OnChange += OnConditionChanged;
+            _opened.OnChange += OnOpenedChanged;
         }
 
         public override void OnStartClient()
@@ -355,6 +367,7 @@ namespace BoxCo.Gameplay
             _storage.Value = (byte)spec.Storage;
             _fragile.Value = spec.Fragile;
             _outbound.Value = spec.Outbound;
+            _special.Value = spec.Special;
             _zone.Value = spec.Zone;
             _number.Value = number;
             Build();
@@ -400,6 +413,34 @@ namespace BoxCo.Gameplay
             {
                 _condition.Value = (byte)ParcelCondition.Intact;
                 Repaint();
+            }
+        }
+
+        /// <summary>Asks the host to take the wrapping off. Ownership is not required - it is a gift.</summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void ServerRequestOpen(NetworkConnection sender = null)
+        {
+            if (_special.Value && !_opened.Value && State != ParcelState.Held)
+            {
+                _opened.Value = true;
+                Unwrap();
+            }
+        }
+
+        private void OnOpenedChanged(bool previous, bool next, bool asServer)
+        {
+            if (!asServer && next)
+            {
+                Unwrap();
+            }
+        }
+
+        private void Unwrap()
+        {
+            var view = GetComponent<ParcelView>();
+            if (view != null)
+            {
+                view.ApplyOpened();
             }
         }
 
@@ -498,6 +539,15 @@ namespace BoxCo.Gameplay
             if (State == ParcelState.Held)
             {
                 reason = "Уже у кого-то в руках";
+                return false;
+            }
+
+            // The wrapped one is not freight and never becomes any. It is set down on the counter, it
+            // is opened there, and what ends up inside it stays inside it - a box that could be carried
+            // off, shelved or thrown would take all of that with it.
+            if (IsSpecial)
+            {
+                reason = "Не наш груз — пусть стоит";
                 return false;
             }
 
