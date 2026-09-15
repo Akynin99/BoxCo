@@ -64,6 +64,13 @@ namespace BoxCo.Data
         [Range(0f, 1f)]
         public float coldChance = 0.18f;
 
+        [Tooltip("Share of the manifest that is heavy. Invisible until the scales are used, so this is " +
+                 "how often the crew pay for not weighing things.")]
+        public float heavyChance = 0.22f;
+
+        [Tooltip("How many layers below it a heavy box crushes before it stops, one per night (§03).")]
+        public int heavyCrushLayers = 2;
+
         [Header("Damage")]
         [Tooltip("Packing kits laid out on the bench each morning. Finite on purpose: three kits is " +
                  "three repairs, and choosing which box gets one is the whole point of the shortage.")]

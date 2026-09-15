@@ -42,6 +42,9 @@ MonoBehaviour:
   buttonMaxDistance: 18
   palletCut: {fileID: 0}
   palletCutVolume: 0.8
+  scalesLight: {fileID: 0}
+  scalesHeavy: {fileID: 0}
+  scalesVolume: 0.75
   uiHover: {fileID: 8300000, guid: 67e107d0907473d49b438ee8c3d7092e, type: 3}
   uiClick: {fileID: 8300000, guid: 6f1abc8fc84f2bc4daebe3e244e8d6e4, type: 3}
   uiHoverVolume: 0.35

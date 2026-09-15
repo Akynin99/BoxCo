@@ -323,29 +323,22 @@ namespace BoxCo.UI
                 return "к отправке — грузить в машину вечером";
             }
 
-            return parcel.Storage == StorageKind.Cold
-                ? "ждёт клиента — на ночь в холодильник"
-                : "ждёт своего клиента";
+            // Deliberately the same line for every whole box. What is in it and how it must be kept
+            // are for the scanner and the scales to say (§02.1); a card that quietly knew would retire
+            // both instruments before they were built.
+            return "ждёт своего клиента";
         }
 
-        private static string Shape(Parcel parcel)
+        /// <summary>
+        /// Size, and nothing else. Cold, fragile and heavy are hidden properties now: the card shows
+        /// what anybody standing in front of the box can see, which is how big it is.
+        /// </summary>
+        private static string Shape(Parcel parcel) => parcel.Size switch
         {
-            string size = parcel.Size switch
-            {
-                ParcelSize.Small => "малая",
-                ParcelSize.Large => "большая",
-                _ => "средняя"
-            };
-
-            string storage = parcel.Storage switch
-            {
-                StorageKind.Cold => "  ·  холод",
-                StorageKind.Dry => "  ·  сухо",
-                _ => ""
-            };
-
-            return size + storage + (parcel.Fragile ? "  ·  хрупкое" : "");
-        }
+            ParcelSize.Small => "малая",
+            ParcelSize.Large => "большая",
+            _ => "средняя"
+        };
 
         // -------------------------------------------------------------------------------------------------
         // The svodka.

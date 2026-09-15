@@ -138,9 +138,7 @@ namespace BoxCo.Gameplay
             Transform stand = Pedestal($"Parcel_{size}_{condition}", at + Vector3.up * (dims.y * 0.5f));
 
             MeshRenderer body = ParcelVisualKit.Build(
-                stand, theme, greybox, dims,
-                greybox.StorageStripeColor(StorageKind.Normal),
-                greybox.ZoneColor((int)size), out Transform visualRoot);
+                stand, theme, greybox, dims, greybox.ZoneColor((int)size), out Transform visualRoot);
 
             // The same face the game pulls, applied by hand because there is no Parcel here to pull it.
             Color[] tints = greybox.conditionColors;

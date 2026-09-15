@@ -21,5 +21,10 @@ namespace BoxCo.Gameplay
 
         public const int Fridge = 1400;
         public const int PackingBench = 1450;
+
+        /// <summary>The two instruments cargo is read on before it is shelved.</summary>
+        public const int Scanner = 1500;
+
+        public const int Scales = 1510;
     }
 }

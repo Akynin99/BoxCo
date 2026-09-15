@@ -85,6 +85,15 @@ namespace BoxCo.Data
 
         public float palletCutVolume = 0.8f;
 
+        [Header("The scales")]
+        [Tooltip("An ordinary box: one soft click of the spring.")]
+        public AudioClip scalesLight;
+
+        [Tooltip("A heavy one: a bell and the spring shuddering.")]
+        public AudioClip scalesHeavy;
+
+        public float scalesVolume = 0.75f;
+
         [Header("Interface")]
         [Tooltip("Cursor moving onto a button. Short and quiet - it fires constantly.")]
         public AudioClip uiHover;

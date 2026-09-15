@@ -52,6 +52,12 @@ namespace BoxCo.Gameplay
         /// </summary>
         private readonly SyncVar<bool> _outbound = new SyncVar<bool>(false);
 
+        /// <summary>
+        /// Heavy. Replicated because what it does happens on the host, but never shown: the whole point
+        /// is that it cannot be read off the box (§02.1) - only off the scales.
+        /// </summary>
+        private readonly SyncVar<bool> _heavy = new SyncVar<bool>(false);
+
         private readonly SyncVar<short> _zone = new SyncVar<short>(0);
         private readonly SyncVar<short> _number = new SyncVar<short>(0);
         private readonly SyncVar<ParcelPlacement> _placement = new SyncVar<ParcelPlacement>(ParcelPlacement.Loose);
@@ -79,6 +85,7 @@ namespace BoxCo.Gameplay
         public StorageKind Storage => (StorageKind)_storage.Value;
         public ParcelCondition Condition => (ParcelCondition)_condition.Value;
         public bool Fragile => _fragile.Value;
+        public bool Heavy => _heavy.Value;
 
         /// <summary>
         /// Broken by us, whichever way. Damp and crushed are one state wearing two faces: the face is
@@ -215,6 +222,14 @@ namespace BoxCo.Gameplay
         /// because the only thing that changes it is the heavy property, and that is data.
         /// </summary>
         public float Mass => _body != null ? _body.mass : 1f;
+
+        /// <summary>
+        /// Host only: how many layers under this box it has already crushed where it now stands.
+        ///
+        /// Counted per position rather than per box, because §03 restarts the count when a heavy box is
+        /// moved onto fresh cargo - so what it remembers is this spot, and moving forgets it.
+        /// </summary>
+        internal int CrushDepth { get; set; }
 
         /// <summary>The pallet base this tower stands on, or null when it is off the pallet.</summary>
         public PalletLayer PalletLayer
@@ -373,6 +388,7 @@ namespace BoxCo.Gameplay
             _size.Value = (byte)spec.Size;
             _storage.Value = (byte)spec.Storage;
             _fragile.Value = spec.Fragile;
+            _heavy.Value = spec.Heavy;
             _outbound.Value = spec.Outbound;
             _zone.Value = spec.Zone;
             _number.Value = number;
@@ -463,7 +479,7 @@ namespace BoxCo.Gameplay
 
             // Weight is not size (§02.1): every box weighs the same until the heavy property lands with
             // the scales. What it changes is how far a thrown box goes, never how it is carried.
-            _body.mass = balance.GetParcelMass(heavy: false);
+            _body.mass = balance.GetParcelMass(Heavy);
             _tiltBreakDegrees = balance.stackTiltBreakDegrees;
             _impactBreakImpulse = balance.stackImpactBreakImpulse;
             _floorStackMaxCells = balance.floorStackMaxCells;
@@ -741,6 +757,9 @@ namespace BoxCo.Gameplay
 
         private void ServerApply(ParcelPlacement placement)
         {
+            // Put down somewhere new: whatever it was busy crushing, it is not any more.
+            CrushDepth = 0;
+
             _placement.Value = placement;
             ApplyPlacement(placement);
         }

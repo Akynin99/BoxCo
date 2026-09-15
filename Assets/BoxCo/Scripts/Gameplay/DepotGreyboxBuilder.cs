@@ -57,6 +57,8 @@ namespace BoxCo.Gameplay
             BuildRacks(root, config, balance);
             BuildFridge(root, config, balance, hallHalfZ);
             BuildPackingBench(root, config, balance, hallHalfZ);
+            IntakeBuilder.Build(root, config, balance,
+                new Vector3(-hallHalfX + config.intakeOffset.x, 0f, config.intakeOffset.y));
             BuildTrainDock(root, config);
 
             // Puddles follow the session's replicated list the way pallets do; each machine reconciles

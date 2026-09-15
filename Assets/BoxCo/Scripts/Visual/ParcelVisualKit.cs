@@ -1,4 +1,4 @@
-using BoxCo.Data;
+﻿using BoxCo.Data;
 using UnityEngine;
 
 namespace BoxCo.Visual
@@ -15,9 +15,15 @@ namespace BoxCo.Visual
     public static class ParcelVisualKit
     {
         /// <summary>Builds the look under its own root and returns the body renderer for tinting.</summary>
+        /// <summary>
+        /// A plain sealed box. Nothing on it says what is inside or how it must be kept: GDD v2.1 §02.1
+        /// makes cold, fragile and heavy invisible, readable only through the scanner and the scales,
+        /// and a stripe on the lid would have given all three away for free. What stays is what a real
+        /// box shows - its size, its tape, its waybill and where it is going.
+        /// </summary>
         public static MeshRenderer Build(
             Transform parent, VisualTheme theme, DepotGreyboxConfig greybox,
-            Vector3 size, Color stripeColor, Color zoneColor, out Transform visualRoot)
+            Vector3 size, Color zoneColor, out Transform visualRoot)
         {
             visualRoot = PartKit.VisualRoot(parent);
 
@@ -43,12 +49,6 @@ namespace BoxCo.Visual
             PartKit.Box(visualRoot, "Tape_Back",
                 new Vector3(0f, size.y * 0.18f, -(size.z * 0.5f + skin * 0.5f)),
                 new Vector3(tapeW, size.y * 0.62f, skin), tape);
-
-            // The storage stripe keeps the lid, where it always was: it is the sort key read from above
-            // and across the room, and moving it would un-teach everyone who already knows it.
-            PartKit.Box(visualRoot, "Stripe",
-                new Vector3(0f, size.y * 0.5f + skin, size.z * 0.30f),
-                new Vector3(size.x * 0.94f, skin, size.z * 0.20f), MaterialKit.Matte(stripeColor));
 
             // The label and the zone tab share the front face, like a waybill and a routing sticker.
             PartKit.Box(visualRoot, "Label",

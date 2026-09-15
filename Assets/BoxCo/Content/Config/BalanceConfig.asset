@@ -28,6 +28,8 @@ MonoBehaviour:
   - 2
   fragileChance: 0.15
   coldChance: 0.18
+  heavyChance: 0.22
+  heavyCrushLayers: 2
   restorationKitsPerDay: 3
   penaltySpoiled: 40
   utiliserPay: 3

@@ -198,6 +198,45 @@ namespace BoxCo.Data
         public Color benchColor = new Color(0.52f, 0.44f, 0.3f);
         public Color kitColor = new Color(0.8f, 0.72f, 0.45f);
 
+        [Header("Intake: the scanner and the scales")]
+        [Tooltip("Where the pair stands, measured from the hall's west wall inwards and from its middle.")]
+        public Vector2 intakeOffset = new Vector2(2.2f, -1.6f);
+
+        [Tooltip("Distance between the two instruments along the wall.")]
+        public float intakeSpacing = 2f;
+
+        [Tooltip("Cells of the scanner's bed. Three takes an L box, which is the point of it.")]
+        public int scannerCells = 3;
+
+        public int scannerHeadroomCells = 4;
+        public float scannerHeight = 0.8f;
+        public Color scannerColor = new Color(0.58f, 0.6f, 0.64f);
+
+        [Tooltip("The screen when nothing is on the bed, and when it has an answer.")]
+        public Color scannerScreenIdle = new Color(0.12f, 0.14f, 0.15f);
+
+        public Color scannerScreenLive = new Color(0.16f, 0.4f, 0.42f);
+
+        [Tooltip("The symbols on the screen: a snowflake for cold, a cracked glass for fragile.")]
+        public Color scannerInkColor = new Color(0.75f, 0.95f, 1f);
+
+        [Tooltip("Cells of the weighing pan.")]
+        public int scalesCells = 3;
+
+        public int scalesHeadroomCells = 4;
+        public float scalesHeight = 0.7f;
+        public float scalesDialHeight = 0.55f;
+        public float scalesDialRadius = 0.22f;
+        public Color scalesColor = new Color(0.66f, 0.63f, 0.58f);
+        public Color scalesDialColor = new Color(0.93f, 0.92f, 0.88f);
+
+        [Tooltip("The dial's two zones. White is an ordinary box, red is a heavy one - there is no " +
+                 "number in between, because §02.1 gives the reading and not the weight.")]
+        public Color scalesLightColor = new Color(0.25f, 0.26f, 0.28f);
+
+        public Color scalesHeavyColor = new Color(0.78f, 0.22f, 0.2f);
+        public Color scalesNeedleColor = new Color(0.15f, 0.15f, 0.17f);
+
         [Header("The utiliser (hopeless cargo goes down here for a pittance)")]
         public Vector3 utiliserSize = new Vector3(1.6f, 1.1f, 1.6f);
         public Color utiliserColor = new Color(0.3f, 0.32f, 0.3f);
@@ -242,8 +281,9 @@ namespace BoxCo.Data
         [Tooltip("Cardboard. One colour for every box - what varies is the stripe and the size.")]
         public Color parcelColor = new Color(0.62f, 0.5f, 0.36f);
 
-        [Tooltip("Lid stripe per storage kind: Normal, Cold, Dry. The stripe is the sort key a player " +
-                 "reads from across the room, so these must stay far apart (GDD v2 §02).")]
+        [Tooltip("Colour per storage kind: Normal, Cold, Dry. It was the stripe on a box lid until " +
+                 "GDD v2.1 §02.1 made storage a hidden property; it now colours the scanner's screen, " +
+                 "which is the only place the answer is shown at all.")]
         public Color[] storageStripeColors =
         {
             new Color(0.55f, 0.55f, 0.55f),

@@ -41,8 +41,7 @@ namespace BoxCo.Gameplay
 
             _body = ParcelVisualKit.Build(
                 transform, registry.Theme, _greybox, parcel.Dimensions,
-                _greybox.StorageStripeColor(parcel.Storage), _greybox.ZoneColor(parcel.Zone),
-                out _visualRoot);
+                _greybox.ZoneColor(parcel.Zone), out _visualRoot);
 
             _rootScale = _visualRoot.localScale;
             ApplyCondition(parcel.Condition);

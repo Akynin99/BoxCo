@@ -1,4 +1,4 @@
-using BoxCo.Data;
+﻿using BoxCo.Data;
 using FishNet;
 using UnityEngine;
 
@@ -10,6 +10,10 @@ namespace BoxCo.Gameplay
         public ParcelSize Size;
         public StorageKind Storage;
         public bool Fragile;
+
+        /// <summary>Heavy enough to crush what it stands on overnight. Unrelated to size (§02.1).</summary>
+        public bool Heavy;
+
         public short Zone;
 
         /// <summary>Born flagged for the evening vehicle - a return a client brought in.</summary>

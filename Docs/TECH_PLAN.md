@@ -70,6 +70,7 @@ left — builds on its night rules.
 | M6 — damage | damp/crushed states, fragile-throw, cold chain + fridge, puddles + mop, packing kits, shelf refusal, buyout, утилизатор | ✅ |
 | **M6.5 — night rules v2 & pallet v2** | damp cascade down contact layers (one layer per night, no depth limit); puddle rules v2 (1 m, appears the night the cascade reaches a surface, soaks everything in it that night, on shelves and tables too); spoiled boxes stay where they are (no slide-off); `сухо` retired; pallet film cut by one interaction, unpacking in any order, boxes cannot go back on the pallet | **next** |
 | M8.1 — handling & metric ✅ | player metric from §10 (1.7 / 1.55 / 2.5 / L 2.0 / reach 1.8) in the balance config; the arm, shown only while carrying; crosshair reacts to a target; Q is hold-to-charge with a bar on the box and mass in the range; ЛКМ places where the player looks; a thrown stack scatters; L does not fit the top shelf | ✅ |
+| M8.2 — hidden properties & instruments ✅ | a bare box shows only size, tape, waybill and zone — the storage stripe is gone and the HUD card no longer names cold or fragile; the X-ray scanner with its own screen (snowflake / cracked glass); mechanical scales with a white-and-red dial and a spring that clicks or rings; the `heavy` property, its mass, and its overnight crush of one layer a night to a depth of two, reset when it is moved | ✅ |
 | M8 — intake & marking | bare boxes show nothing but size, state and stamps; X-ray scanner station; dial scales + the `heavy` property with its night crush cascade; one shared stamp with a drum (ПКМ selects the slot); stamp editor on the base desk (draw to texture); solvent rag; hand states (tools occupy the hands — the mop becomes one); player metrics from §10; carried item bottom-right with a hand; crosshair feedback; Q-hold power throw with a bar on the box, mass-dependent range; ЛКМ places on the floor; stack throw scatter; L slows the player and does not fit the top shelf | after M6.5 |
 | M7 — the window | fitting room (cabin, sounds, opened-box model, client refusal → outbound), a second cabin as a purchase; странные клиенты (document checks, reputation up for a correct refusal); replies; how the code is spoken; the pre-handover state check | |
 | M9 — night | shop (kits always purchasable at a fixed price, shelves, cabins, stations); the base desk; furniture rearrangement (grid, night-only); progress unlocks; content gates (cold only once there is a fridge, heavy only once there are scales) | |
@@ -276,7 +277,13 @@ The old A1–A33 list tracked GDD v1 and is retired with it (git history keeps i
 - **C3. Money for outbound.** §07's table leaves the money cell blank for «исходящее отгружено» while
   progress is earned «за каждую выданную и отправленную». Today shipping pays `shippingPay`.
   Placeholder: unchanged until the cell is filled in.
-- **C4. Heavy before the scales.** §03's content gate says special cargo does not arrive before its
+- **C4. Heavy before the scales.** Settled for now as written below; the scanner and the scales both
+  stand in the depot from the first day, so nothing arrives before the instrument that reads it.
+- **C4a. Reading the weight of a whole tower.** §03 crushes "все коробки в площади опоры", but a box
+  in this game rests on exactly one surface - a shelf, or one other box's top face, which it must fit
+  inside. So a contact layer is always one box, and the rule collapses to "the box underneath". If
+  boxes are ever allowed to span two supports, this becomes a real breadth-first walk.
+- **C4b. Heavy before the scales (original).** §03's content gate says special cargo does not arrive before its
   station, and the scales are a station. M8 has no shop, so the scales stand in the depot from the
   start and the gate becomes real in M9 with everything else that is bought.
 - **C5. A puddle on a shelf.** §03 has puddles appearing on shelves and tables. Placeholder: the same

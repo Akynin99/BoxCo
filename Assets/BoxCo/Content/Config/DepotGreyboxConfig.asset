@@ -90,6 +90,25 @@ MonoBehaviour:
   benchHeight: 0.75
   benchColor: {r: 0.52, g: 0.44, b: 0.3, a: 1}
   kitColor: {r: 0.8, g: 0.72, b: 0.45, a: 1}
+  intakeOffset: {x: 2.2, y: -1.6}
+  intakeSpacing: 2
+  scannerCells: 3
+  scannerHeadroomCells: 4
+  scannerHeight: 0.8
+  scannerColor: {r: 0.58, g: 0.6, b: 0.64, a: 1}
+  scannerScreenIdle: {r: 0.12, g: 0.14, b: 0.15, a: 1}
+  scannerScreenLive: {r: 0.16, g: 0.4, b: 0.42, a: 1}
+  scannerInkColor: {r: 0.75, g: 0.95, b: 1, a: 1}
+  scalesCells: 3
+  scalesHeadroomCells: 4
+  scalesHeight: 0.7
+  scalesDialHeight: 0.55
+  scalesDialRadius: 0.22
+  scalesColor: {r: 0.66, g: 0.63, b: 0.58, a: 1}
+  scalesDialColor: {r: 0.93, g: 0.92, b: 0.88, a: 1}
+  scalesLightColor: {r: 0.25, g: 0.26, b: 0.28, a: 1}
+  scalesHeavyColor: {r: 0.78, g: 0.22, b: 0.2, a: 1}
+  scalesNeedleColor: {r: 0.15, g: 0.15, b: 0.17, a: 1}
   utiliserSize: {x: 1.6, y: 1.1, z: 1.6}
   utiliserColor: {r: 0.3, g: 0.32, b: 0.3, a: 1}
   puddleColor: {r: 0.35, g: 0.5, b: 0.62, a: 0.6}

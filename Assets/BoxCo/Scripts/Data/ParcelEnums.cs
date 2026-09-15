@@ -58,6 +58,9 @@
         Soaked = 2,
 
         /// <summary>Wet came down from the box above.</summary>
-        Seeped = 3
+        Seeped = 3,
+
+        /// <summary>Spent the night under something heavy.</summary>
+        Pressed = 4
     }
 }

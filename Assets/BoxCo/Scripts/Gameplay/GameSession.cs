@@ -749,6 +749,7 @@ namespace BoxCo.Gameplay
                     Size = RollSize(balance),
                     Storage = Random.value < balance.coldChance ? StorageKind.Cold : StorageKind.Normal,
                     Fragile = Random.value < balance.fragileChance,
+                    Heavy = Random.value < balance.heavyChance,
                     Zone = (short)Random.Range(0, zones),
                     Outbound = false
                 });
@@ -1581,6 +1582,40 @@ namespace BoxCo.Gameplay
                 {
                     Wet(below, DamageCause.Seeped, source.LastHandledBy, wetTonight);
                 }
+            }
+
+            // 3b. Weight. A heavy box presses the box under it, and one more the night after if it has
+            // not been moved - two layers and no further (§03). Separate from the wet, and able to land
+            // on the same box: a crushed box that is also soaked is still one spoiled box.
+            int maxDepth = Mathf.Max(1, balance.heavyCrushLayers);
+            foreach (Parcel parcel in _scratch)
+            {
+                if (!parcel.Heavy || parcel.CrushDepth >= maxDepth)
+                {
+                    continue;
+                }
+
+                // Down past everything already spoiled: a crushed box stays where it is, so the press
+                // carries on through it rather than stopping at it.
+                Parcel under = parcel.Surface != null ? parcel.Surface.Owner : null;
+                for (int depth = 0; depth < parcel.CrushDepth && under != null; depth++)
+                {
+                    under = under.Surface != null ? under.Surface.Owner : null;
+                }
+
+                while (under != null && under.IsSpoiled)
+                {
+                    under = under.Surface != null ? under.Surface.Owner : null;
+                }
+
+                if (under == null)
+                {
+                    continue;
+                }
+
+                ServerReportDamage(under, DamageCause.Pressed, parcel.LastHandledBy);
+                under.ServerSpoil(ParcelCondition.Crushed);
+                parcel.CrushDepth++;
             }
 
             // 4. Wet that reached a surface tonight - a box standing on the floor, a shelf, a table -
