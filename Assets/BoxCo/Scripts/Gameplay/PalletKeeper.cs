@@ -46,6 +46,17 @@ namespace BoxCo.Gameplay
 
             EnsureBuilt(session);
 
+            // The cut is the one thing about a pallet that changes after it is built. Animated here
+            // because this is the frame the machine learns of it - a late joiner never gets here with
+            // an uncut copy, since a record that arrives already cut builds bare.
+            foreach (PalletRecord record in session.Pallets)
+            {
+                if (record.IsCut && _built.TryGetValue(record.Number, out Pallet built) && built != null && !built.IsCut)
+                {
+                    built.SetCut(animate: true);
+                }
+            }
+
             // Tear down what the list no longer holds. The host removes a record once a pallet is bare
             // boards; every machine sweeps the scenery away on its next frame.
             _stale.Clear();

@@ -32,7 +32,7 @@ MonoBehaviour:
   penaltySpoiled: 40
   utiliserPay: 3
   reputationSpoiledHandover: 2
-  puddleRadius: 1.1
+  puddleRadius: 0.5
   puddleCleanSeconds: 1.6
   commissionBySize:
   - 6
@@ -48,6 +48,7 @@ MonoBehaviour:
   trainCruiseSpeed: 14
   trainDepartAcceleration: 3.5
   palletCells: 6
+  palletHeightCells: 9
   palletMaxCount: 3
   maxActiveParcels: 150
   floorStackMaxCells: 6

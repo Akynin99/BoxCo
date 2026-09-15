@@ -16,7 +16,7 @@ namespace BoxCo.Gameplay
         public const int TruckBed = 1000;
         public const int ServiceWindow = 1100;
 
-        /// <summary>Pallet layers: sixteen rotating slots of eight layers each, 1200-1327.</summary>
+        /// <summary>Pallet bases: sixteen rotating slots, 1200-1215 (the range once held layers too).</summary>
         public const int Pallet = 1200;
 
         public const int Fridge = 1400;

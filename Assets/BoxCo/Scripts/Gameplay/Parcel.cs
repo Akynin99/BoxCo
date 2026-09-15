@@ -197,7 +197,19 @@ namespace BoxCo.Gameplay
         /// <summary>The number half of the code, for a client's slip to be written from.</summary>
         public short CodeNumber => _number.Value;
 
-        /// <summary>The pallet layer this tower stands on, or null when it is off the pallet.</summary>
+        /// <summary>
+        /// Host only: this box went damp by going warm, and the wet spreads down from it night after
+        /// night. A box wetted by another box or by a puddle is not a source - the cascade has one head.
+        /// </summary>
+        internal bool IsDampSource { get; set; }
+
+        /// <summary>Standing on another box rather than on a surface of the depot.</summary>
+        public bool RestsOnParcel => Surface != null && Surface.Owner != null;
+
+        /// <summary>World height of the underside, where a puddle would touch it.</summary>
+        public float BottomY => transform.position.y - Dimensions.y * 0.5f;
+
+        /// <summary>The pallet base this tower stands on, or null when it is off the pallet.</summary>
         public PalletLayer PalletLayer
         {
             get
@@ -386,11 +398,8 @@ namespace BoxCo.Gameplay
             _condition.Value = (byte)condition;
             Repaint();
 
-            if (State == ParcelState.Parked && Surface != null && Surface.IntactOnly)
-            {
-                BreakStack();
-                ServerRelease(Vector3.zero);
-            }
+            // Deliberately nothing else: a box that spoils on a shelf stays on the shelf, load and all
+            // (GDD v2.1 §03). The shelf refuses a spoiled box being *put* there; it does not push one off.
         }
 
         /// <summary>Host only: a packing kit has put this box back together. There are no half measures.</summary>
@@ -399,6 +408,7 @@ namespace BoxCo.Gameplay
             if (IsServerStarted && IsSpoiled)
             {
                 _condition.Value = (byte)ParcelCondition.Intact;
+                IsDampSource = false;
                 Repaint();
             }
         }
@@ -502,9 +512,9 @@ namespace BoxCo.Gameplay
             }
 
             PalletLayer layer = PalletLayer;
-            if (layer != null && layer.IsCovered)
+            if (layer != null && layer.IsSealed)
             {
-                reason = "Сначала верхний слой";
+                reason = "Сначала разрезать плёнку";
                 return false;
             }
 

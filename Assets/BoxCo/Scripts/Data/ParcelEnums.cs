@@ -14,7 +14,8 @@
 
     /// <summary>
     /// The storage condition printed as the colour stripe on the lid. Only Normal spawns in M5 - Cold
-    /// arrives with the fridge and the overnight damage cycle in M6, Dry is post-demo (GDD v2 §02).
+    /// arrives with the fridge and the overnight damage cycle in M6. Dry is retired by GDD v2.1 §02 and
+    /// stays in the enum only so that older data still reads; nothing spawns it.
     /// </summary>
     public enum StorageKind : byte
     {
@@ -54,6 +55,9 @@
         WentWarm = 1,
 
         /// <summary>Stood in a puddle overnight.</summary>
-        Soaked = 2
+        Soaked = 2,
+
+        /// <summary>Wet came down from the box above.</summary>
+        Seeped = 3
     }
 }

@@ -81,8 +81,9 @@ namespace BoxCo.Data
                  "purpose: fix it, refuse them, or give them the dented one and wear it (GDD v2 §05).")]
         public int reputationSpoiledHandover = 2;
 
-        [Tooltip("Radius of the puddle a cold parcel leaves when it goes off overnight, in metres.")]
-        public float puddleRadius = 1.1f;
+        [Tooltip("Radius of the puddle the wet leaves when it reaches a surface, in metres. GDD v2.1 §03 " +
+                 "says one metre across.")]
+        public float puddleRadius = 0.5f;
 
         [Tooltip("How long the mop has to be held on a puddle to clear it. An action's length, never " +
                  "a deadline - nothing is lost while it is being cleaned.")]
@@ -124,9 +125,13 @@ namespace BoxCo.Data
         public float trainDepartAcceleration = 3.5f;
 
         [Header("The pallet")]
-        [Tooltip("Edge of the square pallet base, in cells. Layers pack whole boxes of one size class " +
-                 "each, so this decides how many of each size fit per layer.")]
+        [Tooltip("Edge of the square pallet base, in cells. The manifest is stood on it in towers, so " +
+                 "this and the height together decide how much one pallet can bring.")]
         public int palletCells = 6;
+
+        [Tooltip("How tall the load may be, in cells - the film's height. Nine cells of 0.25 m is a " +
+                 "pallet a player can see over the top of.")]
+        public int palletHeightCells = 9;
 
         [Tooltip("Pallet spots in the bay. A day whose pallet was never unpacked leaves it standing; " +
                  "past this many, the oldest spot is reused (placeholder B9 - the mess is the point).")]

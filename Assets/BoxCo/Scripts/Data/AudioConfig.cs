@@ -79,6 +79,12 @@ namespace BoxCo.Data
         public float buttonMinDistance = 2f;
         public float buttonMaxDistance = 18f;
 
+        [Header("The pallet")]
+        [Tooltip("One shot as the film is cut: a blade through stretched plastic, and it dropping away.")]
+        public AudioClip palletCut;
+
+        public float palletCutVolume = 0.8f;
+
         [Header("Interface")]
         [Tooltip("Cursor moving onto a button. Short and quiet - it fires constantly.")]
         public AudioClip uiHover;

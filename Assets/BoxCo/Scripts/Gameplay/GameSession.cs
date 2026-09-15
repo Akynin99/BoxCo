@@ -754,53 +754,22 @@ namespace BoxCo.Gameplay
                 });
             }
 
-            // Big boxes low, small boxes high: layers hold one size class each, packed bottom-up, and
-            // the top-down unpacking then hands the crew the light stuff first.
+            // Big boxes low, small boxes high: sorted by size and stood in towers, a box only ever on one
+            // at least as wide as itself. Any tower comes apart from any box up, once the film is cut.
             specs.Sort((a, b) => b.Size.CompareTo(a.Size));
-
-            int palletCells = Mathf.Max(2, balance.palletCells);
-            var layerSpecs = new List<List<ParcelSpec>>();
-            int cursor = 0;
-            while (cursor < specs.Count && layerSpecs.Count < 8)
-            {
-                int edge = balance.GetParcelEdgeCells(specs[cursor].Size);
-                int perLayer = (palletCells / edge) * (palletCells / edge);
-
-                var layer = new List<ParcelSpec>();
-                while (cursor < specs.Count && layer.Count < perLayer
-                       && balance.GetParcelEdgeCells(specs[cursor].Size) == edge)
-                {
-                    layer.Add(specs[cursor]);
-                    cursor++;
-                }
-
-                layerSpecs.Add(layer);
-            }
-
-            if (cursor < specs.Count)
-            {
-                Debug.LogWarning($"[BOXCO] Pallet ran out of layers; {specs.Count - cursor} parcels not sent.");
-            }
-
-            uint heights = 0;
-            for (int i = 0; i < layerSpecs.Count; i++)
-            {
-                uint edge = (uint)balance.GetParcelEdgeCells(layerSpecs[i][0].Size);
-                heights |= edge << (i * 4);
-            }
 
             _palletCounter++;
             var record = new PalletRecord
             {
                 Number = _palletCounter,
                 Spot = (byte)((_palletCounter - 1) % Mathf.Max(1, balance.palletMaxCount)),
-                LayerHeights = heights
+                Cut = 0
             };
 
             _pallets.Add(record);
 
-            // Synchronously, so the layers exist on the host in this very frame and the parcels can be
-            // parked on them. Clients race the record against the cargo and retry the placement.
+            // Synchronously, so the base exists on the host in this very frame and the parcels can be
+            // parked on it. Clients race the record against the cargo and retry the placement.
             keeper.EnsureBuilt(this);
             Pallet pallet = keeper.Find(record.Number);
             if (pallet == null)
@@ -809,42 +778,92 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            for (int i = 0; i < layerSpecs.Count; i++)
-            {
-                PackLayer(pallet, i, layerSpecs[i], day);
-            }
-
-            Debug.Log($"[BOXCO] Pallet {record.Number} packed for day {day}: "
-                      + $"{specs.Count - Mathf.Max(0, specs.Count - cursor)} parcels in {layerSpecs.Count} layers.");
+            int packed = PackTowers(pallet, specs, balance);
+            Debug.Log($"[BOXCO] Pallet {record.Number} packed for day {day}: {packed} of {specs.Count} parcels.");
 
             PlanBringers(balance, day);
             ShufflePlan(_tomorrowPlan);
         }
 
-        /// <summary>Fills one layer left to right, and plans the owner of every box put down.</summary>
-        private void PackLayer(Pallet pallet, int layerIndex, List<ParcelSpec> specs, int day)
+        private struct Tower
         {
-            BalanceConfig balance = _registry.Balance;
-            PalletLayer layer = layerIndex < pallet.Layers.Count ? pallet.Layers[layerIndex] : null;
-            if (layer == null || specs.Count == 0)
-            {
-                return;
-            }
+            public Parcel Top;
+            public int TopEdge;
+            public int Height;
+        }
 
-            int edge = balance.GetParcelEdgeCells(specs[0].Size);
-            int perRow = Mathf.Max(1, balance.palletCells / edge);
-            Vector3 spawnAt = layer.Surface.transform.position;
+        /// <summary>
+        /// Stands the manifest on the pallet in towers - each box on the base or on a box at least as
+        /// wide, centred on it, up to the film - and plans the owner of every box put down.
+        ///
+        /// Towers rather than layers, because the crew may now take any box with whatever stands on it:
+        /// a box has to be resting on something that leaves with it, and a layer plate does not.
+        /// </summary>
+        private int PackTowers(Pallet pallet, List<ParcelSpec> specs, BalanceConfig balance)
+        {
+            StorageSurface baseSurface = pallet.Base;
+            int maxHeight = Mathf.Max(1, balance.palletHeightCells);
+            var towers = new List<Tower>();
+            int packed = 0;
 
-            for (int i = 0; i < specs.Count; i++)
+            foreach (ParcelSpec spec in specs)
             {
-                var cell = new Vector2Int(i % perRow * edge, i / perRow * edge);
-                Parcel parcel = ParcelFactory.Create(_registry, spawnAt, specs[i]);
+                int edge = balance.GetParcelEdgeCells(spec.Size);
+
+                // The tower whose top fits this box most snugly, if it has room left under the film.
+                int best = -1;
+                for (int i = 0; i < towers.Count; i++)
+                {
+                    Tower tower = towers[i];
+                    if (tower.TopEdge < edge || tower.Height + edge > maxHeight)
+                    {
+                        continue;
+                    }
+
+                    if (best < 0 || tower.TopEdge < towers[best].TopEdge)
+                    {
+                        best = i;
+                    }
+                }
+
+                StorageSurface onto;
+                Vector2Int origin;
+                if (best >= 0)
+                {
+                    onto = towers[best].Top.Top;
+                    int inset = (towers[best].TopEdge - edge) / 2;
+                    origin = new Vector2Int(inset, inset);
+                }
+                else if (TryFindSlot(baseSurface, spec.Size, out origin))
+                {
+                    onto = baseSurface;
+                }
+                else
+                {
+                    continue;
+                }
+
+                Parcel parcel = ParcelFactory.Create(_registry, baseSurface.transform.position, spec);
                 if (parcel == null)
                 {
                     continue;
                 }
 
-                parcel.ServerPark(layer.Surface, cell);
+                parcel.ServerPark(onto, origin);
+                packed++;
+
+                if (best >= 0)
+                {
+                    Tower tower = towers[best];
+                    tower.Top = parcel;
+                    tower.TopEdge = edge;
+                    tower.Height += edge;
+                    towers[best] = tower;
+                }
+                else
+                {
+                    towers.Add(new Tower { Top = parcel, TopEdge = edge, Height = edge });
+                }
 
                 _tomorrowPlan.Add(new PlannedClient
                 {
@@ -854,6 +873,13 @@ namespace BoxCo.Gameplay
                     Number = parcel.CodeNumber
                 });
             }
+
+            if (packed < specs.Count)
+            {
+                Debug.LogWarning($"[BOXCO] Pallet ran out of room; {specs.Count - packed} parcels not sent.");
+            }
+
+            return packed;
         }
 
         private void PlanBringers(BalanceConfig balance, int day)
@@ -1422,6 +1448,28 @@ namespace BoxCo.Gameplay
             Remove(parcel);
         }
 
+        /// <summary>Asks the host to cut a pallet's film. Anyone with free hands may.</summary>
+        public void RequestCutPallet(ushort number) => ServerRequestCutPallet(number);
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestCutPallet(ushort number, NetworkConnection sender = null)
+        {
+            for (int i = 0; i < _pallets.Count; i++)
+            {
+                if (_pallets[i].Number != number || _pallets[i].IsCut)
+                {
+                    continue;
+                }
+
+                // A struct in a SyncList changes by being written back whole; that is the one write
+                // every machine's keeper reacts to.
+                PalletRecord record = _pallets[i];
+                record.Cut = 1;
+                _pallets[i] = record;
+                return;
+            }
+        }
+
         /// <summary>Asks the host to take a puddle away. The mopping itself has already happened.</summary>
         public void RequestCleanPuddle(ushort number) => ServerRequestCleanPuddle(number);
 
@@ -1439,19 +1487,22 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// What the night does to cargo left in the wrong place.
+        /// What the night does to cargo left in the wrong place (GDD v2.1 §03).
         ///
         /// Run as the night ends, so the svodka can name who left what where - and the morning is the
         /// first time anybody sees the damp boxes and the puddles under them. Splitting the accusation
         /// from the sight of it is deliberate, and is the co-op loop the GDD is built around.
+        ///
+        /// Four passes, in an order that matters: yesterday's puddles soak what stands in them; cold
+        /// cargo out of the fridge goes damp and becomes a source; every source pushes the wet one
+        /// contact layer further down its tower; and wherever the wet reached a surface tonight, a
+        /// puddle appears there and soaks everything else touching it, the same night.
         /// </summary>
         private void ServerRunTheNight()
         {
             BalanceConfig balance = _registry.Balance;
+            var wetTonight = new List<(Parcel parcel, int blame)>();
 
-            // Read before anything is spoiled: a puddle that appears tonight has not had a night to soak
-            // anything yet. It will be there in the morning, in the way, and the crew get their chance to
-            // mop it before it costs them - which makes a puddle a warning rather than a trap.
             var standing = new List<Puddle>();
             if (PuddleKeeper.Instance != null)
             {
@@ -1461,62 +1512,156 @@ namespace BoxCo.Gameplay
             _scratch.Clear();
             foreach (Parcel parcel in SurfaceRegistry.AllParcels)
             {
-                if (parcel != null && parcel.IsIntact)
+                if (parcel != null && parcel.IsIntact && parcel.State != ParcelState.Held)
                 {
                     _scratch.Add(parcel);
                 }
             }
 
+            // 1. Standing in a puddle. Only the box actually touching the surface - anything stacked on
+            // it is above the wet, which is a reason to stack rather than scatter.
             foreach (Parcel parcel in _scratch)
             {
-                if (parcel == null || !parcel.IsIntact)
-                {
-                    continue;
-                }
-
-                // Cold cargo keeps only in the fridge. Stacked on a box that is in the fridge counts:
-                // what matters is the surface the whole tower stands on.
-                if (parcel.Storage == StorageKind.Cold)
-                {
-                    StorageSurface support = parcel.StackRoot.Surface;
-                    if (support == null || !support.KeepsCold)
-                    {
-                        ServerReportDamage(parcel, DamageCause.WentWarm, parcel.LastHandledBy);
-                        parcel.ServerSpoil(ParcelCondition.Damp);
-                        SpawnPuddle(parcel.transform.position, balance.puddleRadius);
-                        continue;
-                    }
-                }
-
-                // Standing in yesterday's puddle. Only the box actually in the water - anything stacked
-                // on it is above the wet, which is a reason to stack rather than scatter.
-                Parcel root = parcel.StackRoot;
-                if (root != parcel || root.State != ParcelState.Loose)
+                if (!parcel.IsIntact || parcel.RestsOnParcel)
                 {
                     continue;
                 }
 
                 foreach (Puddle puddle in standing)
                 {
-                    if (puddle != null && puddle.Covers(root.transform.position))
+                    if (puddle != null && puddle.Covers(parcel.transform.position, parcel.BottomY))
                     {
-                        ServerReportDamage(parcel, DamageCause.Soaked, parcel.LastHandledBy);
-                        parcel.ServerSpoil(ParcelCondition.Damp);
+                        Wet(parcel, DamageCause.Soaked, parcel.LastHandledBy, wetTonight);
                         break;
                     }
                 }
             }
 
+            // 2. Cold cargo keeps only in the fridge. Stacked on a box that is in the fridge counts: what
+            // matters is the surface the whole tower stands on. A box that goes off this way is a source -
+            // the one the wet spreads from on the nights that follow.
+            foreach (Parcel parcel in _scratch)
+            {
+                if (!parcel.IsIntact || parcel.Storage != StorageKind.Cold)
+                {
+                    continue;
+                }
+
+                StorageSurface support = parcel.StackRoot.Surface;
+                if (support == null || !support.KeepsCold)
+                {
+                    parcel.IsDampSource = true;
+                    Wet(parcel, DamageCause.WentWarm, parcel.LastHandledBy, wetTonight);
+                }
+            }
+
+            // 3. One layer down per night, from every source, through boxes already wet to the first
+            // whole one. A source moved to a fresh tower starts a fresh cascade; the old wet boxes stay
+            // wet but, with nothing above them any more, spread no further.
+            foreach (Parcel source in SurfaceRegistry.AllParcels)
+            {
+                if (source == null || !source.IsDampSource)
+                {
+                    continue;
+                }
+
+                if (!source.IsSpoiled)
+                {
+                    source.IsDampSource = false;
+                    continue;
+                }
+
+                Parcel below = source.Surface != null ? source.Surface.Owner : null;
+                while (below != null && below.IsSpoiled)
+                {
+                    below = below.Surface != null ? below.Surface.Owner : null;
+                }
+
+                if (below != null)
+                {
+                    Wet(below, DamageCause.Seeped, source.LastHandledBy, wetTonight);
+                }
+            }
+
+            // 4. Wet that reached a surface tonight - a box standing on the floor, a shelf, a table -
+            // leaves a puddle there, and the puddle takes everything else touching that surface within it.
+            var soaked = new List<(Parcel parcel, int blame)>();
+            for (int i = 0; i < wetTonight.Count; i++)
+            {
+                (Parcel parcel, int blame) = wetTonight[i];
+                if (parcel == null || parcel.RestsOnParcel)
+                {
+                    continue;
+                }
+
+                Vector3 at = parcel.transform.position;
+                float y = parcel.BottomY;
+                if (AnyPuddleCovers(standing, at, y))
+                {
+                    continue;
+                }
+
+                SpawnPuddle(at, y, balance.puddleRadius);
+                foreach (Parcel other in _scratch)
+                {
+                    if (other != parcel && other.IsIntact && !other.RestsOnParcel
+                        && Puddle.Reaches(at, y, balance.puddleRadius, other.transform.position, other.BottomY))
+                    {
+                        soaked.Add((other, blame));
+                    }
+                }
+            }
+
+            foreach ((Parcel parcel, int blame) in soaked)
+            {
+                Wet(parcel, DamageCause.Soaked, blame, wetTonight);
+            }
+
             _scratch.Clear();
         }
 
-        private void SpawnPuddle(Vector3 at, float radius)
+        private void Wet(Parcel parcel, DamageCause cause, int blame, List<(Parcel parcel, int blame)> wetTonight)
+        {
+            if (parcel == null || !parcel.IsIntact)
+            {
+                return;
+            }
+
+            ServerReportDamage(parcel, cause, blame);
+            parcel.ServerSpoil(ParcelCondition.Damp);
+            wetTonight.Add((parcel, blame));
+        }
+
+        private bool AnyPuddleCovers(List<Puddle> puddles, Vector3 at, float bottomY)
+        {
+            foreach (Puddle puddle in puddles)
+            {
+                if (puddle != null && puddle.Covers(at, bottomY))
+                {
+                    return true;
+                }
+            }
+
+            // Also the ones spawned a moment ago in this same pass, which have no object yet.
+            foreach (PuddleRecord record in _puddles)
+            {
+                if (Puddle.Reaches(new Vector3(record.X, record.Y, record.Z), record.Y, record.Radius, at, bottomY))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private void SpawnPuddle(Vector3 at, float surfaceY, float radius)
         {
             _puddleCounter++;
             _puddles.Add(new PuddleRecord
             {
                 Number = _puddleCounter,
                 X = at.x,
+                Y = surfaceY,
                 Z = at.z,
                 Radius = Mathf.Max(0.2f, radius)
             });

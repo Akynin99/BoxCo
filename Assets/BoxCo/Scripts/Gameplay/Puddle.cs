@@ -12,12 +12,17 @@ namespace BoxCo.Gameplay
     {
         public ushort Number;
         public float X;
+
+        /// <summary>Height of the surface it lies on: the floor, or a shelf, or a table.</summary>
+        public float Y;
+
         public float Z;
         public float Radius;
     }
 
     /// <summary>
-    /// A puddle on the depot floor: the visible price of leaving cold cargo out.
+    /// A puddle on whatever surface the wet reached - the floor, a shelf, a table: the visible price of
+    /// leaving cold cargo out.
     ///
     /// It is the reason the floor is not free storage. Anything standing in one when the night turns goes
     /// damp, so a puddle is not mess to be tidied at leisure - it is a patch of floor that has stopped
@@ -44,13 +49,24 @@ namespace BoxCo.Gameplay
             _cleanSeconds = Mathf.Max(0.1f, cleanSeconds);
         }
 
-        /// <summary>Whether a point on the floor is standing in this puddle.</summary>
-        public bool Covers(Vector3 point)
+        /// <summary>Whether a box whose underside is at `bottomY` over `point` is standing in this puddle.</summary>
+        public bool Covers(Vector3 point, float bottomY) =>
+            Reaches(transform.position, transform.position.y, _radius, point, bottomY);
+
+        /// <summary>
+        /// The geometry of a puddle on its own, for puddles that have no object yet: within the radius
+        /// on the surface, and on that surface - a puddle on a shelf does not wet the floor under it.
+        /// </summary>
+        public static bool Reaches(Vector3 centre, float surfaceY, float radius, Vector3 point, float bottomY)
         {
-            Vector3 here = transform.position;
-            float dx = point.x - here.x;
-            float dz = point.z - here.z;
-            return dx * dx + dz * dz <= _radius * _radius;
+            if (Mathf.Abs(bottomY - surfaceY) > 0.2f)
+            {
+                return false;
+            }
+
+            float dx = point.x - centre.x;
+            float dz = point.z - centre.z;
+            return dx * dx + dz * dz <= radius * radius;
         }
 
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
@@ -183,7 +199,7 @@ namespace BoxCo.Gameplay
             GameObject disc = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             disc.name = $"Puddle_{record.Number}";
             disc.transform.SetParent(transform, false);
-            disc.transform.localPosition = new Vector3(record.X, 0.012f, record.Z);
+            disc.transform.localPosition = new Vector3(record.X, record.Y + 0.012f, record.Z);
 
             // A cylinder's own height is two units, so a flat disc is a very small y scale.
             disc.transform.localScale = new Vector3(record.Radius * 2f, 0.01f, record.Radius * 2f);
