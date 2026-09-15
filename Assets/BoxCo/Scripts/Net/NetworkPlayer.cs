@@ -119,6 +119,9 @@ namespace BoxCo.Net
                 abandoned.ServerRelease(Vector3.zero);
             }
 
+            // And the mop goes back on its hook rather than leaving with them.
+            GameSession.Instance?.ServerReleaseToolsOf(OwnerId);
+
             Players.Remove(OwnerId);
         }
 
@@ -148,6 +151,7 @@ namespace BoxCo.Net
             if (IsOwner)
             {
                 Local = this;
+                gameObject.AddComponent<ToolBelt>();
 
                 // Added here rather than authored on the prefab: it is meaningless on a remote avatar, and a
                 // component that must be dragged on by hand is a component that will be missing one day.

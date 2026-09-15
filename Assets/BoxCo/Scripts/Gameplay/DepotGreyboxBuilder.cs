@@ -57,6 +57,15 @@ namespace BoxCo.Gameplay
             BuildRacks(root, config, balance);
             BuildFridge(root, config, balance, hallHalfZ);
             BuildPackingBench(root, config, balance, hallHalfZ);
+            VisualTheme toolTheme = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Theme
+                : null;
+            if (toolTheme != null)
+            {
+                ToolRackBuilder.Build(root, config, toolTheme,
+                    new Vector3(config.mopBracketOffset.x, 0f, -hallHalfZ + config.mopBracketOffset.y));
+            }
+
             IntakeBuilder.Build(root, config, balance,
                 new Vector3(-hallHalfX + config.intakeOffset.x, 0f, config.intakeOffset.y));
             BuildTrainDock(root, config);

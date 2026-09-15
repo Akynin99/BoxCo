@@ -1077,6 +1077,12 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
+            if (interactor.HoldingTool)
+            {
+                prompt = "Руки заняты инструментом";
+                return true;
+            }
+
             if (!CanBeTaken(out string reason))
             {
                 prompt = reason;

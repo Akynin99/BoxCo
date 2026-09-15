@@ -70,6 +70,15 @@ namespace BoxCo.Gameplay
         /// </summary>
         private readonly SyncList<PalletRecord> _pallets = new SyncList<PalletRecord>();
 
+        /// <summary>
+        /// Who is holding each hand tool, by kind, or -1 for "in its bracket".
+        ///
+        /// The whole of a shared tool. A tool has a home to go back to, so there is no position to
+        /// replicate and no object to spawn - only the answer to "whose hands", which is one int and
+        /// which every machine turns into a mop hanging off somebody's arm.
+        /// </summary>
+        private readonly SyncList<int> _toolHolders = new SyncList<int>();
+
         /// <summary>Every puddle on the floor. Same idea as the pallets: a record, not a GameObject.</summary>
         private readonly SyncList<PuddleRecord> _puddles = new SyncList<PuddleRecord>();
 
@@ -117,6 +126,67 @@ namespace BoxCo.Gameplay
         public bool CanPauseWorld => IsServerStarted && ServerManager.Clients.Count <= 1;
 
         public bool WorldPaused => _worldPaused;
+
+        /// <summary>Whose hands a tool is in, or -1. Safe before the list exists.</summary>
+        public int HolderOf(ToolKind kind)
+        {
+            int index = (int)kind;
+            return index >= 0 && index < _toolHolders.Count ? _toolHolders[index] : -1;
+        }
+
+        /// <summary>Asks for a tool. Refused if somebody already has it, or if these hands are full.</summary>
+        public void RequestTakeTool(byte kind) => ServerRequestTakeTool(kind);
+
+        /// <summary>Puts a tool back in its bracket.</summary>
+        public void RequestDropTool(byte kind) => ServerRequestDropTool(kind);
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestTakeTool(byte kind, NetworkConnection sender = null)
+        {
+            if (sender == null || kind >= _toolHolders.Count || _toolHolders[kind] >= 0)
+            {
+                return;
+            }
+
+            // One thing in the hands at a time (§10). Checked here as well as on the client, because
+            // the client's check is a prediction and this one is the rule.
+            NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
+            if (player == null || (player.Carrier != null && player.Carrier.Carried != null))
+            {
+                return;
+            }
+
+            ServerSetToolHolder(kind, sender.ClientId);
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestDropTool(byte kind, NetworkConnection sender = null)
+        {
+            if (sender != null && kind < _toolHolders.Count && _toolHolders[kind] == sender.ClientId)
+            {
+                ServerSetToolHolder(kind, -1);
+            }
+        }
+
+        /// <summary>Host side: hangs every tool this player was holding back on its bracket.</summary>
+        internal void ServerReleaseToolsOf(int clientId)
+        {
+            for (int i = 0; i < _toolHolders.Count; i++)
+            {
+                if (_toolHolders[i] == clientId)
+                {
+                    ServerSetToolHolder(i, -1);
+                }
+            }
+        }
+
+        private void ServerSetToolHolder(int kind, int clientId)
+        {
+            if (IsServerStarted)
+            {
+                _toolHolders[kind] = clientId;
+            }
+        }
 
         public ShiftPhase Phase => _phase.Value;
         public int DayNumber => _dayNumber.Value;
@@ -266,6 +336,14 @@ namespace BoxCo.Gameplay
             }
 
             CollectCounters();
+
+            // One entry per tool the game knows about, all in their brackets. Filled here rather than
+            // at declaration because a SyncList's contents are the host's to decide.
+            _toolHolders.Clear();
+            foreach (ToolKind kind in System.Enum.GetValues(typeof(ToolKind)))
+            {
+                _toolHolders.Add(-1);
+            }
 
             // The day does not start with the session. Everyone waits aboard the car until somebody
             // presses the button, which is the entire point of having a car.

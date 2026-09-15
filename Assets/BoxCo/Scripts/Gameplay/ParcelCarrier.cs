@@ -34,6 +34,7 @@ namespace BoxCo.Gameplay
         private Transform _hand;
         private Transform _eye;
         private Transform _arm;
+        private ToolBelt _tools;
         private ThrowGauge _gauge;
         private BalanceConfig _balance;
         private float _chargeStartedAt = -1f;
@@ -93,12 +94,6 @@ namespace BoxCo.Gameplay
             IsInspecting = false;
             CancelCharge();
 
-            // Nothing in the hands, nothing on screen: the arm exists only while it is holding something
-            // (§10). It is also what makes the box read as carried rather than as stuck to the camera.
-            if (_arm != null)
-            {
-                _arm.gameObject.SetActive(parcel != null);
-            }
         }
 
         // -------------------------------------------------------------------------------------------------
@@ -158,10 +153,11 @@ namespace BoxCo.Gameplay
                 charging ? chargeLocalPosition : handLocalPosition,
                 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime));
 
+            // Nothing in the hands, nothing on screen (§10): the arm exists only while it is holding
+            // something - a box or a tool - and it goes out of the way of the power bar.
             if (_arm != null)
             {
-                // The arm follows the box in, but goes out of the way of the bar.
-                _arm.gameObject.SetActive(IsCarrying && !charging);
+                _arm.gameObject.SetActive((IsCarrying || HoldingTool) && !charging);
             }
 
             if (charging && _gauge != null)
@@ -260,9 +256,23 @@ namespace BoxCo.Gameplay
         /// Whatever is stacked on the parcel comes with it - a tower is lifted as one, not unstacked box by
         /// box. Everything above is already parented to it, so the tower follows for free.
         /// </summary>
+        /// <summary>
+        /// Hands hold one thing (§10): not a box while a tool is in them, and never two boxes. A tower
+        /// is one thing - everything stacked on it comes along, which is the point of a tower.
+        /// </summary>
         public bool CanPickUp(Parcel parcel)
         {
-            return !IsCarrying && parcel != null && parcel.CanBeTaken(out string _);
+            return !IsCarrying && !HoldingTool && parcel != null && parcel.CanBeTaken(out string _);
+        }
+
+        /// <summary>True while a mop or another tool is occupying these hands.</summary>
+        public bool HoldingTool
+        {
+            get
+            {
+                _tools ??= GetComponent<ToolBelt>();
+                return _tools != null && _tools.HasTool;
+            }
         }
 
         /// <summary>Client id of the person at this machine, or -1 before their avatar exists.</summary>

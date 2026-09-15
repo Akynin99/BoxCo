@@ -198,6 +198,20 @@ namespace BoxCo.Data
         public Color benchColor = new Color(0.52f, 0.44f, 0.3f);
         public Color kitColor = new Color(0.8f, 0.72f, 0.45f);
 
+        [Header("Tools")]
+        [Tooltip("Where the mop's bracket is, from the hall's south wall and along it.")]
+        public Vector2 mopBracketOffset = new Vector2(-2.6f, 0.45f);
+
+        [Tooltip("How high up the wall the mop hangs.")]
+        public float mopRestHeight = 1.25f;
+
+        public float mopLength = 1.3f;
+
+        [Tooltip("Where the mop sits in the hand, and how it is turned there.")]
+        public Vector3 mopHandOffset = new Vector3(0.05f, -0.55f, -0.15f);
+
+        public Vector3 mopHandAngles = new Vector3(-22f, 0f, 14f);
+
         [Header("Intake: the scanner and the scales")]
         [Tooltip("Where the pair stands, measured from the hall's west wall inwards and from its middle.")]
         public Vector2 intakeOffset = new Vector2(2.2f, -1.6f);

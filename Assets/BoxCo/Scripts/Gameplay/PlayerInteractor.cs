@@ -29,6 +29,7 @@ namespace BoxCo.Gameplay
         private readonly RaycastHit[] _hits = new RaycastHit[16];
 
         private BalanceConfig _balance;
+        private ToolBelt _tools;
 
         private InputAction _interactAction;
         private InputAction _releaseAction;
@@ -59,6 +60,19 @@ namespace BoxCo.Gameplay
 
         /// <summary>Whether the aim found anywhere to set a box down at all.</summary>
         public bool HasPlacePoint { get; private set; }
+
+        /// <summary>
+        /// A mop or another tool is in these hands, so nothing else can be.
+        ///
+        /// The belt is looked up on demand rather than in Awake: it is added to the avatar only once
+        /// ownership is known, which is later than this component wakes up.
+        /// </summary>
+        public bool HoldingTool => Belt != null && Belt.HasTool;
+
+        /// <summary>Which tool, if any.</summary>
+        public ToolKind? HeldTool => Belt != null ? Belt.Held : null;
+
+        private ToolBelt Belt => _tools ??= GetComponent<ToolBelt>();
 
         /// <summary>What the on-screen prompt should say, or null when there is nothing to offer.</summary>
         public string Prompt { get; private set; }
@@ -159,13 +173,13 @@ namespace BoxCo.Gameplay
             bool holding = _interactAction != null && _interactAction.IsPressed();
             var aimed = _target as Puddle;
 
-            if (_mopping != null && (_mopping != aimed || !holding || Carrier.IsCarrying))
+            if (_mopping != null && (_mopping != aimed || !holding || !Carrier.HoldingTool))
             {
                 _mopping.StopCleaning();
                 _mopping = null;
             }
 
-            if (aimed != null && holding && !Carrier.IsCarrying)
+            if (aimed != null && holding && Carrier.HoldingTool)
             {
                 _mopping = aimed;
                 aimed.KeepCleaning();
@@ -262,6 +276,10 @@ namespace BoxCo.Gameplay
             if (Carrier.IsCharging)
             {
                 Prompt = $"Отпустить {InputNames.KeyFor("Drop")} — бросок     [ЛКМ] Отменить и поставить";
+            }
+            else if (_target == null && HoldingTool)
+            {
+                Prompt = $"[ЛКМ] Повесить на место: {SharedTool.NameOf(HeldTool.Value)}";
             }
             else if (_target == null && Carrier.IsCarrying)
             {
@@ -396,6 +414,14 @@ namespace BoxCo.Gameplay
             if (_target != null)
             {
                 _target.Interact(this);
+                return;
+            }
+
+            // A tool in the hands goes back on its bracket. It has a home to go to, so "put down"
+            // means "put away" - which is also the only way to get it off your hands from anywhere.
+            if (HoldingTool)
+            {
+                Belt.PutBack();
                 return;
             }
 

@@ -71,11 +71,13 @@ namespace BoxCo.Gameplay
 
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {
-            if (interactor.Carrier.IsCarrying)
+            // A puddle is the one thing on the floor a player walks up to expecting to be able to do
+            // something about, so it always answers - even when the answer is what to go and fetch.
+            if (!HasMop(interactor))
             {
-                // Hands full. Saying so beats saying nothing, because a puddle is the one thing on the
-                // floor a player will walk up to expecting to be able to do something about.
-                prompt = "Лужа — нужны свободные руки";
+                prompt = interactor.Carrier.IsCarrying
+                    ? "Лужа — нужна швабра, и свободные руки"
+                    : "Лужа — нужна швабра";
                 return true;
             }
 
@@ -84,6 +86,12 @@ namespace BoxCo.Gameplay
                 : "[удержать ЛКМ] Убрать лужу";
 
             return true;
+        }
+
+        private static bool HasMop(PlayerInteractor interactor)
+        {
+            var belt = interactor.GetComponent<ToolBelt>();
+            return belt != null && belt.IsHolding(ToolKind.Mop);
         }
 
         private float Progress =>
@@ -95,7 +103,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         public void Interact(PlayerInteractor interactor)
         {
-            if (!interactor.Carrier.IsCarrying && _heldSince < 0f)
+            if (HasMop(interactor) && _heldSince < 0f)
             {
                 _heldSince = Time.unscaledTime;
             }
