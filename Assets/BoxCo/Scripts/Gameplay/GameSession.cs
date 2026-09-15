@@ -79,6 +79,16 @@ namespace BoxCo.Gameplay
         /// </summary>
         private readonly SyncList<int> _toolHolders = new SyncList<int>();
 
+        /// <summary>
+        /// Which drawing the stamp's drum is turned to. One drum, so one number for the whole depot -
+        /// and replicated rather than local, so the next player to pick the stamp up finds it where
+        /// the last one left it, and so everyone's copy of the tool shows the same face.
+        ///
+        /// Written when a selection settles rather than while the drum is rolling: the gesture is
+        /// local, the answer is shared.
+        /// </summary>
+        private readonly SyncVar<byte> _stampSlot = new SyncVar<byte>(0);
+
         /// <summary>Every puddle on the floor. Same idea as the pallets: a record, not a GameObject.</summary>
         private readonly SyncList<PuddleRecord> _puddles = new SyncList<PuddleRecord>();
 
@@ -126,6 +136,23 @@ namespace BoxCo.Gameplay
         public bool CanPauseWorld => IsServerStarted && ServerManager.Clients.Count <= 1;
 
         public bool WorldPaused => _worldPaused;
+
+        /// <summary>The drum's chosen drawing.</summary>
+        public byte StampSlot => _stampSlot.Value;
+
+        /// <summary>Settles the drum on a slot. Only whoever is holding the stamp may.</summary>
+        public void RequestStampSlot(byte slot) => ServerRequestStampSlot(slot);
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestStampSlot(byte slot, NetworkConnection sender = null)
+        {
+            if (sender != null && _registry != null && _registry.Balance != null
+                && HolderOf(ToolKind.Stamp) == sender.ClientId
+                && slot < _registry.Balance.stampSlots)
+            {
+                _stampSlot.Value = slot;
+            }
+        }
 
         /// <summary>Whose hands a tool is in, or -1. Safe before the list exists.</summary>
         public int HolderOf(ToolKind kind)

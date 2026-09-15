@@ -162,6 +162,21 @@ namespace BoxCo.Data
         [Tooltip("How fast a player has to be moving to knock a stack over by walking into it.")]
         public float stackBumpSpeed = 2.5f;
 
+        [Header("Marking (GDD v2.1 §02.1)")]
+        [Tooltip("Drawings on the stamp's drum. §02.1 wants always enough for the properties of the " +
+                 "current stage plus a few of the player's own (tech plan C6).")]
+        public int stampSlots = 4;
+
+        [Tooltip("How many marks fit on one box before it refuses more. A limit of comfort, not of rule: " +
+                 "past this the cardboard is covered and the marks stop meaning anything.")]
+        public int stampPrintsPerParcel = 12;
+
+        [Tooltip("Size of a printed mark as a fraction of the box's smallest side.")]
+        public float stampPrintSize = 0.33f;
+
+        [Tooltip("How close the rag has to be aimed to catch a mark, as a fraction of the print's size.")]
+        public float stampWipeRadius = 0.9f;
+
         [Header("The player (GDD v2.1 §10)")]
         [Tooltip("Standing height in metres. The character controller's capsule.")]
         public float playerHeight = 1.7f;

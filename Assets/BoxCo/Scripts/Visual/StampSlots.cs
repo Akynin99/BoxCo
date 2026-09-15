@@ -1,0 +1,193 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace BoxCo.Visual
+{
+    /// <summary>
+    /// The drawings on the stamp's drum, and the materials that print them.
+    ///
+    /// One set for the whole game, held here rather than on the stamp, because a print lives on a box
+    /// long after the stamp has been put back - and because every machine has to draw slot 2 the same
+    /// way, or two players would be looking at different marks on the same cardboard.
+    ///
+    /// Slots keep their history. §02.1 says redrawing a slot must not change prints already made, so a
+    /// slot is a list of drawings rather than one, and a print names the revision it came from. The
+    /// drawings start as plain shapes and are meant to be replaced by the player's own in the editor;
+    /// what a symbol means is never the game's business, and these are only ink.
+    /// </summary>
+    public static class StampSlots
+    {
+        /// <summary>Side of a drawing, in pixels. Small on purpose - it is a rubber stamp.</summary>
+        public const int Resolution = 32;
+
+        private static readonly List<List<Material>> Revisions = new List<List<Material>>();
+        private static readonly List<List<Texture2D>> Drawings = new List<List<Texture2D>>();
+        private static Material _smudge;
+        private static Color _ink = Color.black;
+
+        /// <summary>How many drawings the drum carries.</summary>
+        public static int Count => Revisions.Count;
+
+        /// <summary>
+        /// Builds the set once. Safe to call repeatedly; the second call is free unless the count has
+        /// changed, which happens when a new depot asks for a different drum.
+        /// </summary>
+        public static void Ensure(int slots, Color ink)
+        {
+            slots = Mathf.Clamp(slots, 1, 12);
+            if (Count == slots && _ink == ink)
+            {
+                return;
+            }
+
+            _ink = ink;
+            Revisions.Clear();
+            Drawings.Clear();
+            _smudge = null;
+
+            for (int i = 0; i < slots; i++)
+            {
+                Texture2D texture = Draw(DefaultGlyph(i), ink);
+                Drawings.Add(new List<Texture2D> { texture });
+                Revisions.Add(new List<Material> { MaterialKit.Decal(texture) });
+            }
+        }
+
+        /// <summary>The newest revision of a slot: what the stamp would print right now.</summary>
+        public static byte LatestRevision(int slot) =>
+            slot >= 0 && slot < Count ? (byte)(Revisions[slot].Count - 1) : (byte)0;
+
+        public static Texture2D TextureOf(int slot, int revision) =>
+            slot >= 0 && slot < Count && revision >= 0 && revision < Drawings[slot].Count
+                ? Drawings[slot][revision]
+                : null;
+
+        /// <summary>
+        /// The material for one print. A revision nobody has - a machine that joined before the
+        /// drawing arrived - falls back to the newest, which is wrong but visible, and corrects itself
+        /// as soon as the drawing does.
+        /// </summary>
+        public static Material MaterialOf(int slot, int revision)
+        {
+            if (slot < 0 || slot >= Count)
+            {
+                return null;
+            }
+
+            List<Material> list = Revisions[slot];
+            return list[Mathf.Clamp(revision, 0, list.Count - 1)];
+        }
+
+        /// <summary>Adds the player's own drawing as a new revision, leaving old prints as they were.</summary>
+        public static byte Add(int slot, Color32[] pixels)
+        {
+            if (slot < 0 || slot >= Count || pixels == null || pixels.Length != Resolution * Resolution)
+            {
+                return LatestRevision(slot);
+            }
+
+            Texture2D texture = FromPixels(pixels);
+            Drawings[slot].Add(texture);
+            Revisions[slot].Add(MaterialKit.Decal(texture));
+            return (byte)(Revisions[slot].Count - 1);
+        }
+
+        /// <summary>What a rubbed-off print leaves: a faint, shapeless stain (§02.1).</summary>
+        public static Material Smudge()
+        {
+            if (_smudge != null)
+            {
+                return _smudge;
+            }
+
+            var pixels = new Color32[Resolution * Resolution];
+            var rng = new System.Random(4242);
+
+            for (int y = 0; y < Resolution; y++)
+            {
+                for (int x = 0; x < Resolution; x++)
+                {
+                    // A soft blot: strongest in the middle, ragged at the edge, and never solid.
+                    float dx = (x - Resolution * 0.5f) / (Resolution * 0.5f);
+                    float dy = (y - Resolution * 0.5f) / (Resolution * 0.5f);
+                    float r = Mathf.Sqrt(dx * dx + dy * dy) + (float)rng.NextDouble() * 0.25f;
+                    float a = Mathf.Clamp01(1f - r) * 0.22f;
+                    pixels[y * Resolution + x] = Premultiplied(_ink, a);
+                }
+            }
+
+            _smudge = MaterialKit.Decal(FromPixels(pixels));
+            return _smudge;
+        }
+
+        /// <summary>
+        /// The shapes a fresh drum comes with: a ring, a cross, a triangle, a bar, and so on. They
+        /// exist so the stamp is usable before anybody has drawn anything, and they mean nothing.
+        /// </summary>
+        private static bool[,] DefaultGlyph(int slot)
+        {
+            var mask = new bool[Resolution, Resolution];
+            float half = Resolution * 0.5f;
+
+            for (int y = 0; y < Resolution; y++)
+            {
+                for (int x = 0; x < Resolution; x++)
+                {
+                    float dx = (x + 0.5f - half) / half;
+                    float dy = (y + 0.5f - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+
+                    mask[x, y] = (slot % 6) switch
+                    {
+                        0 => r > 0.55f && r < 0.85f,
+                        1 => (Mathf.Abs(dx) < 0.18f || Mathf.Abs(dy) < 0.18f) && r < 0.85f,
+                        2 => dy < 0.7f && dy > -0.6f && Mathf.Abs(dx) < (0.7f - dy) * 0.55f,
+                        3 => Mathf.Abs(dx) < 0.7f && Mathf.Abs(dy) < 0.24f,
+                        4 => Mathf.Abs(Mathf.Abs(dx) - Mathf.Abs(dy)) < 0.2f && r < 0.85f,
+                        _ => r < 0.52f
+                    };
+                }
+            }
+
+            return mask;
+        }
+
+        private static Texture2D Draw(bool[,] mask, Color ink)
+        {
+            var pixels = new Color32[Resolution * Resolution];
+            for (int y = 0; y < Resolution; y++)
+            {
+                for (int x = 0; x < Resolution; x++)
+                {
+                    pixels[y * Resolution + x] = mask[x, y]
+                        ? Premultiplied(ink, 1f)
+                        : new Color32(0, 0, 0, 0);
+                }
+            }
+
+            return FromPixels(pixels);
+        }
+
+        /// <summary>
+        /// The ghost material blends premultiplied, so the colour has to arrive already multiplied by
+        /// its own alpha. Straight alpha through that material comes out glowing.
+        /// </summary>
+        private static Color32 Premultiplied(Color colour, float alpha) =>
+            new Color(colour.r * alpha, colour.g * alpha, colour.b * alpha, alpha);
+
+        private static Texture2D FromPixels(Color32[] pixels)
+        {
+            var texture = new Texture2D(Resolution, Resolution, TextureFormat.RGBA32, false)
+            {
+                // Hard pixels: a stamp is ink on cardboard, and smoothing it turns a mark into a
+                // smear. It also matches the faceted look everything else in the depot has.
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp
+            };
+
+            texture.SetPixels32(pixels);
+            texture.Apply(false);
+            return texture;
+        }
+    }
+}

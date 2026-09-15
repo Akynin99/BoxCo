@@ -72,6 +72,7 @@ left — builds on its night rules.
 | M8.1 — handling & metric ✅ | player metric from §10 (1.7 / 1.55 / 2.5 / L 2.0 / reach 1.8) in the balance config; the arm, shown only while carrying; crosshair reacts to a target; Q is hold-to-charge with a bar on the box and mass in the range; ЛКМ places where the player looks; a thrown stack scatters; L does not fit the top shelf | ✅ |
 | M8.2 — hidden properties & instruments ✅ | a bare box shows only size, tape, waybill and zone — the storage stripe is gone and the HUD card no longer names cold or fragile; the X-ray scanner with its own screen (snowflake / cracked glass); mechanical scales with a white-and-red dial and a spring that clicks or rings; the `heavy` property, its mass, and its overnight crush of one layer a night to a depth of two, reset when it is moved | ✅ |
 | M8.3 — hand states ✅ | the five hand states of §10 enforced as one rule: a box, a tool, or nothing; the mop becomes a hand tool with a bracket on the wall; one mop for the whole crew, replicated as a holder id on the session (no prefab, because a tool has a home to go back to); the arm shows whatever is being held; a player who drops out hangs the mop back up | ✅ |
+| M8.4 — the stamp and the rag ✅ | one shared stamp with a drum of player drawings, rolled on ПКМ and read off the tool itself; ЛКМ prints on the aimed face at the aimed spot; prints are replicated per parcel (slot, revision, face, u, v) and survive carrying, stacking and late join; redrawing a slot leaves old prints alone, because a print remembers its revision; the solvent rag turns a print into a smudge; a repack takes prints and smudges with the old cardboard | ✅ |
 | M8 — intake & marking | bare boxes show nothing but size, state and stamps; X-ray scanner station; dial scales + the `heavy` property with its night crush cascade; one shared stamp with a drum (ПКМ selects the slot); stamp editor on the base desk (draw to texture); solvent rag; hand states (tools occupy the hands — the mop becomes one); player metrics from §10; carried item bottom-right with a hand; crosshair feedback; Q-hold power throw with a bar on the box, mass-dependent range; ЛКМ places on the floor; stack throw scatter; L slows the player and does not fit the top shelf | after M6.5 |
 | M7 — the window | fitting room (cabin, sounds, opened-box model, client refusal → outbound), a second cabin as a purchase; странные клиенты (document checks, reputation up for a correct refusal); replies; how the code is spoken; the pre-handover state check | |
 | M9 — night | shop (kits always purchasable at a fixed price, shelves, cabins, stations); the base desk; furniture rearrangement (grid, night-only); progress unlocks; content gates (cold only once there is a fridge, heavy only once there are scales) | |
@@ -290,7 +291,10 @@ The old A1–A33 list tracked GDD v1 and is retired with it (git history keeps i
 - **C5. A puddle on a shelf.** §03 has puddles appearing on shelves and tables. Placeholder: the same
   puddle object, parented to the surface, covering the cells within its 1 m; mopped the same way.
 - **C6. Stamp editor numbers.** Resolution, line width and the starting slot count are prototype
-  decisions in §02.1. Placeholder: 32×32 monochrome, four slots to start, one pencil width.
+  decisions in §02.1. Decided: 32×32, one ink colour, four slots (`stampSlots`), one pencil width.
+- **C6a. Marks per box.** §02.1 does not cap them. Twelve (`stampPrintsPerParcel`), and past that the
+  box refuses more - the cardboard is covered by then and another mark would mean nothing. Refusing
+  rather than dropping the oldest, because the oldest is the one somebody meant.
 - **C7. Sprint.** §10's input scheme has no sprint. It stays as an accessibility extra and is not on
   the GDD's list; if the designer objects it is one setting to remove.
 - **C8. The code.** §02 now doubts the code is needed at all. Codes and zones stay until decided.

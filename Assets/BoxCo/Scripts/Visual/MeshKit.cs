@@ -25,6 +25,51 @@ namespace BoxCo.Visual
         private static Vector3 _centroid;
 
         /// <summary>
+        /// A unit square in the XY plane, facing +Z, with the texture coordinates a decal needs.
+        ///
+        /// Built rather than taken from PrimitiveType.Quad, and that is the whole point of it: which
+        /// way a Unity primitive quad faces is a thing people argue about, and a mark that turns out to
+        /// be printed on the inside of a box is not something a comment can fix. This one faces +Z
+        /// because it says so here.
+        ///
+        /// It is also the only mesh in the kit with UVs - everything else in the game is flat colour.
+        /// </summary>
+        public static Mesh Decal()
+        {
+            const string key = "decal";
+            if (Cache.TryGetValue(key, out Mesh cached))
+            {
+                return cached;
+            }
+
+            var mesh = new Mesh { name = key };
+            mesh.SetVertices(new List<Vector3>
+            {
+                new Vector3(-0.5f, -0.5f, 0f),
+                new Vector3(0.5f, -0.5f, 0f),
+                new Vector3(0.5f, 0.5f, 0f),
+                new Vector3(-0.5f, 0.5f, 0f)
+            });
+
+            mesh.SetUVs(0, new List<Vector2>
+            {
+                new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f)
+            });
+
+            // Wound so the visible side is the one the +Z normal points out of.
+            mesh.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
+            mesh.SetNormals(new List<Vector3>
+            {
+                Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward
+            });
+
+            mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
+            Cache[key] = mesh;
+            return mesh;
+        }
+
+        /// <summary>
         /// A box with chamfered edges. Size is the full outer size; the bevel eats inward from it, and is
         /// clamped so a thin plank never inverts.
         /// </summary>

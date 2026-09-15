@@ -348,7 +348,9 @@ namespace BoxCo.UI
             AddKeyRow(list, "Прыжок", InputNames.KeyFor("Jump"));
             AddKeyRow(list, "Взять, положить, нажать", InputNames.KeyFor("Interact"));
             AddKeyRow(list, "Повертеть коробку в руках", InputNames.KeyFor("Inspect") + " (удержать)");
-            AddKeyRow(list, "Взять швабру, положить обратно", InputNames.KeyFor("Interact"));
+            AddKeyRow(list, "Взять инструмент, положить обратно", InputNames.KeyFor("Interact"));
+            AddKeyRow(list, "Печать на коробке", InputNames.KeyFor("Interact") + " (со штампом)");
+            AddKeyRow(list, "Выбрать печать на барабане", InputNames.KeyFor("Inspect") + " (удержать)");
             AddKeyRow(list, "Убрать лужу шваброй", InputNames.KeyFor("Interact") + " (удержать)");
             AddKeyRow(list, "Положить под ноги", InputNames.KeyFor("Drop"));
             AddKeyRow(list, "Бросить", InputNames.KeyFor("Drop") + " (удержать)");

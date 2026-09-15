@@ -1,4 +1,5 @@
-﻿using BoxCo.Data;
+﻿using System.Collections.Generic;
+using BoxCo.Data;
 using BoxCo.Visual;
 using UnityEngine;
 
@@ -25,6 +26,9 @@ namespace BoxCo.Gameplay
         private Transform _visualRoot;
         private Vector3 _rootScale = Vector3.one;
         private DepotGreyboxConfig _greybox;
+        private BalanceConfig _balance;
+        private Parcel _parcel;
+        private Transform _prints;
         private Color _baseColor = Color.grey;
         private bool _highlighted;
 
@@ -38,6 +42,8 @@ namespace BoxCo.Gameplay
             }
 
             _greybox = registry.Greybox;
+            _balance = registry.Balance;
+            _parcel = parcel;
 
             _body = ParcelVisualKit.Build(
                 transform, registry.Theme, _greybox, parcel.Dimensions,
@@ -45,6 +51,10 @@ namespace BoxCo.Gameplay
 
             _rootScale = _visualRoot.localScale;
             ApplyCondition(parcel.Condition);
+
+            // Late join walks into a depot whose boxes are already marked, so the marks are part of
+            // building the look and not only something that happens while somebody watches.
+            ApplyPrints();
         }
 
         /// <summary>
@@ -80,6 +90,64 @@ namespace BoxCo.Gameplay
             }
 
             Repaint();
+        }
+
+        /// <summary>
+        /// Redraws every mark on this box.
+        ///
+        /// Thrown away and rebuilt rather than kept in step one by one: a box carries a dozen marks at
+        /// most, they change a handful of times in its life, and a diff would be more machinery than
+        /// the thing it manages.
+        ///
+        /// The marks hang off the parcel rather than off the visual root, because the root is squashed
+        /// when a box is damaged and a mark that stretched with the dent would read as a smear.
+        /// </summary>
+        public void ApplyPrints()
+        {
+            if (_parcel == null || _balance == null)
+            {
+                return;
+            }
+
+            if (_prints != null)
+            {
+                Destroy(_prints.gameObject);
+            }
+
+            IReadOnlyList<StampPrint> marks = _parcel.Prints;
+            if (marks.Count == 0)
+            {
+                _prints = null;
+                return;
+            }
+
+            StampSlots.Ensure(_balance.stampSlots, _greybox.stampInkColor);
+
+            _prints = PartKit.VisualRoot(transform, "Prints");
+            Vector3 size = _parcel.Dimensions;
+            float side = Mathf.Min(size.x, Mathf.Min(size.y, size.z)) * _balance.stampPrintSize;
+
+            foreach (StampPrint mark in marks)
+            {
+                Material material = mark.IsSmudge
+                    ? StampSlots.Smudge()
+                    : StampSlots.MaterialOf(mark.Slot, mark.Revision);
+                if (material == null)
+                {
+                    continue;
+                }
+
+                // A hair proud of the cardboard: enough to win the depth test, too little to see. The
+                // face's own up axis is the hint, so the turn is never asked to pick one for a normal
+                // that is already pointing at the world's up.
+                StampPrint.AxesOf(mark.Face, out Vector3 _, out Vector3 up);
+                GameObject quad = PartKit.Place(
+                    _prints, mark.IsSmudge ? "Smudge" : $"Print_{mark.Slot}",
+                    mark.LocalPosition(size, 0.004f), MeshKit.Decal(), material);
+
+                quad.transform.localRotation = Quaternion.LookRotation(StampPrint.NormalOf(mark.Face), up);
+                quad.transform.localScale = new Vector3(side, side, 1f);
+            }
         }
 
         /// <summary>

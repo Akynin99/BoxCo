@@ -60,6 +60,12 @@ namespace BoxCo.Gameplay
 
         private readonly SyncVar<short> _zone = new SyncVar<short>(0);
         private readonly SyncVar<short> _number = new SyncVar<short>(0);
+        /// <summary>
+        /// The marks the crew have put on this box. Replicated, because a mark is the crew's own memory
+        /// of what is inside and losing it on a rejoin would lose the whole point of marking.
+        /// </summary>
+        private readonly SyncList<StampPrint> _prints = new SyncList<StampPrint>();
+
         private readonly SyncVar<ParcelPlacement> _placement = new SyncVar<ParcelPlacement>(ParcelPlacement.Loose);
         private readonly List<Parcel> _stackBuffer = new List<Parcel>();
 
@@ -86,6 +92,9 @@ namespace BoxCo.Gameplay
         public ParcelCondition Condition => (ParcelCondition)_condition.Value;
         public bool Fragile => _fragile.Value;
         public bool Heavy => _heavy.Value;
+
+        /// <summary>Every mark on this box, in the order they were made.</summary>
+        public IReadOnlyList<StampPrint> Prints => _prints;
 
         /// <summary>
         /// Broken by us, whichever way. Damp and crushed are one state wearing two faces: the face is
@@ -261,6 +270,7 @@ namespace BoxCo.Gameplay
             _networkTransform = GetComponent<FishNet.Component.Transforming.NetworkTransform>();
             _placement.OnChange += OnPlacementChanged;
             _condition.OnChange += OnConditionChanged;
+            _prints.OnChange += OnPrintsChanged;
         }
 
         public override void OnStartClient()
@@ -432,7 +442,114 @@ namespace BoxCo.Gameplay
             {
                 _condition.Value = (byte)ParcelCondition.Intact;
                 IsDampSource = false;
+
+                // New packaging: the old marks and smudges go with the old cardboard, and the real
+                // properties of what is inside do not (§02.1).
+                _prints.Clear();
                 Repaint();
+            }
+        }
+
+        /// <summary>
+        /// Puts a mark on a face. The host decides, as it does for everything about a box, but there is
+        /// nothing here to cheat at: a mark costs nothing, means nothing to the game, and can be wiped.
+        /// What is checked is only that it is physically a thing somebody could have done.
+        /// </summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void ServerRequestStamp(
+            byte slot, byte revision, byte face, sbyte u, sbyte v, NetworkConnection sender = null)
+        {
+            BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance
+                : null;
+            if (balance == null || face > 5 || slot >= balance.stampSlots)
+            {
+                return;
+            }
+
+            if (!WithinReach(sender, balance))
+            {
+                Refuse(sender, "Слишком далеко");
+                return;
+            }
+
+            if (_prints.Count >= Mathf.Max(1, balance.stampPrintsPerParcel))
+            {
+                Refuse(sender, "На коробке уже некуда");
+                return;
+            }
+
+            _prints.Add(new StampPrint { Slot = slot, Revision = revision, Face = face, U = u, V = v });
+        }
+
+        /// <summary>
+        /// Rubs the nearest mark off a face and leaves a smudge where it was (§02.1). A smudge can be
+        /// rubbed at too, and simply does not go: only a full repack takes the cardboard back.
+        /// </summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void ServerRequestWipe(byte face, sbyte u, sbyte v, NetworkConnection sender = null)
+        {
+            BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance
+                : null;
+            if (balance == null || face > 5 || !WithinReach(sender, balance))
+            {
+                return;
+            }
+
+            var aimed = new StampPrint { Face = face, U = u, V = v };
+            float reach = Mathf.Min(Dimensions.x, Dimensions.y) * balance.stampPrintSize
+                          * Mathf.Max(0.1f, balance.stampWipeRadius);
+
+            int best = -1;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < _prints.Count; i++)
+            {
+                if (_prints[i].IsSmudge)
+                {
+                    continue;
+                }
+
+                float distance = _prints[i].DistanceTo(aimed, Dimensions);
+                if (distance < bestDistance && distance <= reach)
+                {
+                    bestDistance = distance;
+                    best = i;
+                }
+            }
+
+            if (best < 0)
+            {
+                return;
+            }
+
+            StampPrint wiped = _prints[best];
+            wiped.Slot = StampPrint.Smudge;
+            wiped.Revision = 0;
+            _prints[best] = wiped;
+        }
+
+        /// <summary>Whether the person asking is standing close enough to have reached this box.</summary>
+        private bool WithinReach(NetworkConnection sender, BalanceConfig balance)
+        {
+            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
+            if (player == null)
+            {
+                return false;
+            }
+
+            Vector3 gap = transform.position - player.transform.position;
+            gap.y = 0f;
+            return gap.magnitude <= balance.interactReach + Dimensions.magnitude;
+        }
+
+        private void OnPrintsChanged(
+            SyncListOperation operation, int index, StampPrint previous, StampPrint next, bool asServer)
+        {
+            // Once per batch rather than once per mark: a wipe is a remove and an add in the same frame.
+            if (operation == SyncListOperation.Complete || asServer)
+            {
+                GetComponent<ParcelView>()?.ApplyPrints();
             }
         }
 
@@ -1077,10 +1194,19 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            if (interactor.HoldingTool)
+            switch (interactor.HeldTool)
             {
-                prompt = "Руки заняты инструментом";
-                return true;
+                case ToolKind.Stamp:
+                    prompt = "[ЛКМ] Печать";
+                    return true;
+
+                case ToolKind.Rag:
+                    prompt = "[ЛКМ] Стереть печать";
+                    return true;
+
+                case not null:
+                    prompt = "Руки заняты инструментом";
+                    return true;
             }
 
             if (!CanBeTaken(out string reason))
@@ -1099,7 +1225,49 @@ namespace BoxCo.Gameplay
 
         public void Interact(PlayerInteractor interactor)
         {
+            switch (interactor.HeldTool)
+            {
+                case ToolKind.Stamp:
+                    MarkAt(interactor, wipe: false);
+                    return;
+
+                case ToolKind.Rag:
+                    MarkAt(interactor, wipe: true);
+                    return;
+
+                case not null:
+                    return;
+            }
+
             interactor.Carrier.RequestPickUp(this);
+        }
+
+        /// <summary>
+        /// Turns where the player is pointing into a face and a spot on it, and asks the host to print
+        /// or to rub out there.
+        ///
+        /// The point comes from the aim rather than from the box's middle, because §02.1 is specific:
+        /// the mark lands where the crosshair is, it does not centre itself, and it does not appear on
+        /// the other faces. Marking a box you cannot see the near side of is the player's problem.
+        /// </summary>
+        private void MarkAt(PlayerInteractor interactor, bool wipe)
+        {
+            Vector3 localPoint = transform.InverseTransformPoint(interactor.AimPoint);
+            Vector3 localNormal = transform.InverseTransformDirection(interactor.AimNormal);
+            if (!StampPrint.FromLocalHit(localPoint, localNormal, Dimensions, out StampPrint where))
+            {
+                return;
+            }
+
+            if (wipe)
+            {
+                ServerRequestWipe(where.Face, where.U, where.V);
+                return;
+            }
+
+            GameSession session = GameSession.Instance;
+            byte slot = session != null ? session.StampSlot : (byte)0;
+            ServerRequestStamp(slot, Visual.StampSlots.LatestRevision(slot), where.Face, where.U, where.V);
         }
     }
 }

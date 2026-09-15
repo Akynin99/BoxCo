@@ -1,4 +1,4 @@
-using BoxCo.Data;
+﻿using BoxCo.Data;
 using UnityEngine;
 
 namespace BoxCo.Visual
@@ -11,6 +11,83 @@ namespace BoxCo.Visual
     /// </summary>
     public static class ToolKit
     {
+        /// <summary>
+        /// The stamp: an applicator body with a vertical drum of the player's own drawings in it.
+        ///
+        /// The drum is a real wheel with the drawings on its faces, not a menu - §02.1 wants the
+        /// current symbol readable on the device itself, with no screen anywhere. Returned separately
+        /// so the thing that scrolls it can turn it.
+        /// </summary>
+        public static Transform Stamp(Transform parent, VisualTheme theme, Color ink, int slots, out Transform drum)
+        {
+            var root = new GameObject("Stamp").transform;
+            root.SetParent(parent, false);
+
+            Material shell = MaterialKit.Matte(theme.metalDark);
+            Material grip = MaterialKit.Matte(theme.rubber);
+            Material pad = MaterialKit.Matte(ink);
+
+            // A body the size of a price gun, held with the pad pointing away from the wrist.
+            PartKit.Box(root, "Body", new Vector3(0f, 0.09f, 0f), new Vector3(0.09f, 0.14f, 0.13f), shell, 0.012f);
+            PartKit.Box(root, "Grip", new Vector3(0f, 0.02f, -0.02f), new Vector3(0.05f, 0.06f, 0.07f), grip, 0.01f);
+            PartKit.Box(root, "Pad", new Vector3(0f, 0.17f, 0f), new Vector3(0.07f, 0.02f, 0.07f), pad);
+
+            // The drum: one flat face per slot around an axle running across the tool, so a roll of the
+            // mouse brings the next drawing round to the top.
+            drum = new GameObject("Drum").transform;
+            drum.SetParent(root, false);
+            drum.localPosition = new Vector3(0f, 0.095f, 0.085f);
+
+            slots = Mathf.Max(1, slots);
+            float radius = 0.055f;
+            PartKit.Cylinder(drum, "Core", Vector3.zero, radius * 0.55f, 0.07f, shell, 8)
+                .transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+
+            for (int i = 0; i < slots; i++)
+            {
+                float angle = 360f / slots * i;
+                Vector3 outward = Quaternion.Euler(angle, 0f, 0f) * Vector3.up;
+
+                Material face = StampSlots.MaterialOf(i, StampSlots.LatestRevision(i));
+                GameObject plate = PartKit.Place(drum, $"Slot_{i}", outward * (radius + 0.002f),
+                    MeshKit.Decal(), face != null ? face : pad);
+
+                plate.transform.localRotation = Quaternion.LookRotation(outward, Vector3.right);
+                plate.transform.localScale = new Vector3(0.06f, 0.06f, 1f);
+
+                // A backing plate behind each drawing, or the drum would be a ring of floating symbols.
+                PartKit.Box(drum, $"Face_{i}", outward * radius * 0.86f,
+                    new Vector3(0.062f, 0.022f, 0.062f), shell)
+                    .transform.localRotation = Quaternion.LookRotation(outward, Vector3.right);
+            }
+
+            var probe = root.gameObject.AddComponent<BoxCollider>();
+            probe.center = new Vector3(0f, 0.1f, 0.02f);
+            probe.size = new Vector3(0.16f, 0.22f, 0.24f);
+
+            return root;
+        }
+
+        /// <summary>The solvent rag: a folded cloth and the little bottle it is damp with.</summary>
+        public static Transform Rag(Transform parent, VisualTheme theme)
+        {
+            var root = new GameObject("Rag").transform;
+            root.SetParent(parent, false);
+
+            Material cloth = MaterialKit.Matte(theme.glass * 0.9f);
+            Material bottle = MaterialKit.Matte(theme.paintGreen);
+
+            PartKit.Box(root, "Cloth", new Vector3(0f, 0.025f, 0f), new Vector3(0.14f, 0.05f, 0.12f), cloth, 0.02f);
+            PartKit.Box(root, "Fold", new Vector3(0.02f, 0.055f, -0.01f), new Vector3(0.1f, 0.03f, 0.09f), cloth, 0.015f);
+            PartKit.Cylinder(root, "Bottle", new Vector3(-0.08f, 0.05f, 0.02f), 0.025f, 0.1f, bottle, 6);
+
+            var probe = root.gameObject.AddComponent<BoxCollider>();
+            probe.center = new Vector3(-0.02f, 0.05f, 0f);
+            probe.size = new Vector3(0.24f, 0.14f, 0.16f);
+
+            return root;
+        }
+
         /// <summary>A mop: a pole, a collar, and a flat grey head. `length` is the pole.</summary>
         public static Transform Mop(Transform parent, VisualTheme theme, float length)
         {

@@ -13,7 +13,9 @@ namespace BoxCo.Gameplay
     /// </summary>
     public enum ToolKind : byte
     {
-        Mop = 0
+        Mop = 0,
+        Stamp = 1,
+        Rag = 2
     }
 
     /// <summary>
@@ -36,7 +38,18 @@ namespace BoxCo.Gameplay
         private Collider _collider;
         private Vector3 _handOffset;
         private Vector3 _handAngles;
+        private Vector3 _focusOffset;
+        private Transform _drum;
+        private int _drumFaces;
         private int _shownHolder = -2;
+        private float _focus;
+
+        /// <summary>
+        /// Brought up in front of the face to be fiddled with - the drum of a stamp, say. Set by
+        /// whoever is holding it; purely local, because the gesture is not something the depot has to
+        /// agree about, only its result.
+        /// </summary>
+        public bool Focused { get; set; }
 
         public ToolKind Kind => _kind;
 
@@ -49,19 +62,53 @@ namespace BoxCo.Gameplay
             _home = home;
             _handOffset = handOffset;
             _handAngles = handAngles;
+            _focusOffset = handOffset;
             _collider = GetComponentInChildren<Collider>();
+        }
+
+        /// <summary>A tool with something to read on it: where it goes when it is brought up close.</summary>
+        public void ConfigureFocus(Vector3 focusOffset, Transform drum, int drumFaces)
+        {
+            _focusOffset = focusOffset;
+            _drum = drum;
+            _drumFaces = Mathf.Max(1, drumFaces);
+        }
+
+        /// <summary>Turns the drum so the given slot is the one facing the player.</summary>
+        public void ShowSlot(int slot)
+        {
+            if (_drum != null)
+            {
+                _drum.localRotation = Quaternion.Euler(-360f / _drumFaces * slot, 0f, 0f);
+            }
         }
 
         private void Update()
         {
             int holder = Holder;
-            if (holder == _shownHolder)
+            if (holder != _shownHolder)
             {
+                _shownHolder = holder;
+                Reparent(holder);
+            }
+
+            if (holder < 0)
+            {
+                Focused = false;
+                _focus = 0f;
                 return;
             }
 
-            _shownHolder = holder;
+            // Eased rather than snapped: the stamp comes up to be read and goes back down, and a tool
+            // that teleported between the two would read as a glitch rather than as a gesture.
+            _focus = Mathf.MoveTowards(_focus, Focused ? 1f : 0f, 6f * Time.deltaTime);
+            transform.localPosition = Vector3.Lerp(_handOffset, _focusOffset, _focus);
+            transform.localRotation = Quaternion.Slerp(
+                Quaternion.Euler(_handAngles), Quaternion.identity, _focus);
+        }
 
+        private void Reparent(int holder)
+        {
             NetworkPlayer owner = holder >= 0 ? NetworkPlayer.Find(holder) : null;
             Transform hand = owner != null && owner.Carrier != null ? owner.Carrier.Hand : null;
 
@@ -84,6 +131,20 @@ namespace BoxCo.Gameplay
             {
                 _collider.enabled = holder < 0;
             }
+        }
+
+        /// <summary>The tool of a kind anywhere in the depot. There is only ever one of each.</summary>
+        public static SharedTool Find(ToolKind kind)
+        {
+            foreach (SharedTool tool in Object.FindObjectsByType<SharedTool>(FindObjectsSortMode.None))
+            {
+                if (tool._kind == kind)
+                {
+                    return tool;
+                }
+            }
+
+            return null;
         }
 
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
@@ -120,6 +181,8 @@ namespace BoxCo.Gameplay
         public static string NameOf(ToolKind kind) => kind switch
         {
             ToolKind.Mop => "швабра",
+            ToolKind.Stamp => "штамп",
+            ToolKind.Rag => "тряпочка",
             _ => "инструмент"
         };
     }
@@ -185,6 +248,60 @@ namespace BoxCo.Gameplay
     /// <summary>Builds the tools and the brackets they live in. Scenery, like the bench.</summary>
     public static class ToolRackBuilder
     {
+        /// <summary>The stamp and the rag, on their own little bench where cargo is read.</summary>
+        public static void BuildMarking(
+            Transform root, DepotGreyboxConfig config, BalanceConfig balance, VisualTheme theme, Vector3 at)
+        {
+            Visual.StampSlots.Ensure(balance.stampSlots, config.stampInkColor);
+
+            var bench = new GameObject("MarkingBench").transform;
+            bench.SetParent(root, false);
+            bench.localPosition = at;
+
+            Material metal = MaterialKit.Matte(theme.metalDark);
+            PartKit.Box(bench, "Top", new Vector3(0f, config.markingBenchHeight, 0f),
+                new Vector3(0.7f, 0.06f, 0.4f), MaterialKit.Matte(theme.wood));
+
+            foreach (int s in new[] { -1, 1 })
+            {
+                PartKit.Box(bench, "Leg", new Vector3(s * 0.3f, config.markingBenchHeight * 0.5f, 0f),
+                    new Vector3(0.06f, config.markingBenchHeight, 0.3f), metal);
+            }
+
+            BuildTool(bench, ToolKind.Stamp, new Vector3(-0.18f, config.markingBenchHeight + 0.03f, 0f),
+                config, theme, balance);
+
+            BuildTool(bench, ToolKind.Rag, new Vector3(0.2f, config.markingBenchHeight + 0.03f, 0f),
+                config, theme, balance);
+        }
+
+        private static void BuildTool(
+            Transform bench, ToolKind kind, Vector3 at, DepotGreyboxConfig config, VisualTheme theme,
+            BalanceConfig balance)
+        {
+            var home = new GameObject($"{kind}Home").transform;
+            home.SetParent(bench, false);
+            home.localPosition = at;
+
+            Transform tool;
+            Transform drum = null;
+            if (kind == ToolKind.Stamp)
+            {
+                tool = ToolKit.Stamp(home, theme, config.stampInkColor, balance.stampSlots, out drum);
+            }
+            else
+            {
+                tool = ToolKit.Rag(home, theme);
+            }
+
+            var shared = tool.gameObject.AddComponent<SharedTool>();
+            shared.Configure(kind, home, config.stampHandOffset, config.stampHandAngles);
+            if (kind == ToolKind.Stamp)
+            {
+                shared.ConfigureFocus(config.stampFocusOffset, drum, balance.stampSlots);
+            }
+        }
+
         public static void Build(Transform root, DepotGreyboxConfig config, VisualTheme theme, Vector3 at)
         {
             var bracket = new GameObject("MopBracket").transform;

@@ -18,12 +18,35 @@ namespace BoxCo.Visual
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
 
         /// <summary>The default surface: coloured, matte, shared.</summary>
         public static Material Matte(Color color) => GreyboxMaterials.Shared(color);
 
         /// <summary>See-through, for film and glass. Shared per colour.</summary>
         public static Material Translucent(Color color) => GreyboxMaterials.Translucent(color);
+
+        /// <summary>
+        /// A mark lying on another surface: a stamped print, a smudge. Cloned from the same ghost
+        /// asset the placement preview uses, because that is the project's one transparent material
+        /// and a material found by a shader lookup is a material that is not in the player build.
+        ///
+        /// One material per drawing rather than a property block: these are textures, not tints, and
+        /// there are a dozen of them in the whole game.
+        /// </summary>
+        public static Material Decal(Texture texture)
+        {
+            var material = new Material(Translucent(Color.white)) { name = "Decal" };
+            material.SetColor(BaseColorId, Color.white);
+            material.mainTexture = texture;
+
+            if (material.HasProperty(BaseMapId))
+            {
+                material.SetTexture(BaseMapId, texture);
+            }
+
+            return material;
+        }
 
         /// <summary>
         /// A surface that glows its own colour. The glow is baked into the material rather than driven,

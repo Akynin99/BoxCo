@@ -57,6 +57,10 @@ MonoBehaviour:
   stackTiltBreakDegrees: 25
   stackImpactBreakImpulse: 2.5
   stackBumpSpeed: 2.5
+  stampSlots: 4
+  stampPrintsPerParcel: 12
+  stampPrintSize: 0.33
+  stampWipeRadius: 0.9
   playerHeight: 1.7
   playerEyeHeight: 1.55
   walkSpeed: 2.5

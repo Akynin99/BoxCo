@@ -26,10 +26,16 @@ namespace BoxCo.Gameplay
 
         [SerializeField] private LayerMask hitMask = ~0;
 
+        [Tooltip("Slots of the stamp's drum per pixel of mouse movement while it is being rolled.")]
+        [SerializeField] private float drumSensitivity = 0.02f;
+
         private readonly RaycastHit[] _hits = new RaycastHit[16];
 
         private BalanceConfig _balance;
         private ToolBelt _tools;
+        private SharedTool _stamp;
+        private bool _rollingDrum;
+        private float _drumAt;
 
         private InputAction _interactAction;
         private InputAction _releaseAction;
@@ -51,6 +57,9 @@ namespace BoxCo.Gameplay
 
         /// <summary>Where the aim ray met the world this frame; the far end when it hit nothing.</summary>
         public Vector3 AimPoint { get; private set; }
+
+        /// <summary>Which way the surface under the crosshair faces. A stamp needs it to find the face.</summary>
+        public Vector3 AimNormal { get; private set; }
 
         /// <summary>
         /// Where a box in the arms would be set down: the surface under whatever the player is looking
@@ -196,15 +205,72 @@ namespace BoxCo.Gameplay
         /// </summary>
         private void UpdateInspect()
         {
-            if (_inspectAction == null || !Carrier.IsCarrying || !_inspectAction.IsPressed())
+            bool held = _inspectAction != null && _inspectAction.IsPressed();
+            Vector2 delta = _lookAction != null ? _lookAction.ReadValue<Vector2>() : Vector2.zero;
+
+            if (HeldTool == ToolKind.Stamp)
+            {
+                UpdateDrum(held, delta);
+                return;
+            }
+
+            if (!held || !Carrier.IsCarrying)
             {
                 Carrier.StopInspecting();
                 return;
             }
 
-            Vector2 delta = _lookAction != null ? _lookAction.ReadValue<Vector2>() : Vector2.zero;
             Carrier.Inspect(delta);
         }
+
+        /// <summary>
+        /// Rolling the stamp's drum: hold the same key that turns a box over, move the mouse up and
+        /// down, and whichever drawing ends up facing you is the one it will print (§02.1).
+        ///
+        /// The roll is local and continuous; only the slot it lands on is told to the host, once, when
+        /// the key comes up. A drum that replicated while it spun would be a dozen messages to say
+        /// one number.
+        /// </summary>
+        private void UpdateDrum(bool held, Vector2 delta)
+        {
+            SharedTool stamp = Stamp;
+            if (stamp == null)
+            {
+                return;
+            }
+
+            GameSession session = GameSession.Instance;
+            int slots = _balance != null ? Mathf.Max(1, _balance.stampSlots) : 1;
+
+            if (held && !_rollingDrum)
+            {
+                _rollingDrum = true;
+                _drumAt = session != null ? session.StampSlot : 0;
+            }
+
+            if (held)
+            {
+                _drumAt = Mathf.Repeat(_drumAt - delta.y * drumSensitivity, slots);
+                stamp.Focused = true;
+                stamp.ShowSlot(Mathf.RoundToInt(_drumAt) % slots);
+                return;
+            }
+
+            if (_rollingDrum)
+            {
+                _rollingDrum = false;
+                stamp.Focused = false;
+                session?.RequestStampSlot((byte)(Mathf.RoundToInt(_drumAt) % slots));
+            }
+
+            if (session != null)
+            {
+                stamp.ShowSlot(session.StampSlot);
+            }
+        }
+
+        /// <summary>The depot's one stamp, found once and remembered.</summary>
+        private SharedTool Stamp => _stamp != null ? _stamp : _stamp = SharedTool.Find(ToolKind.Stamp);
 
         /// <summary>
         /// The throw, and only the throw (GDD v2.1 §10): hold to wind up, let go to throw. Setting a box
@@ -243,6 +309,7 @@ namespace BoxCo.Gameplay
             float reach = _balance != null ? _balance.interactReach : 1.8f;
             float distance = Mathf.Max(0f, reach - aimSkin);
             AimPoint = origin + direction * distance;
+            AimNormal = -direction;
             UpdatePlacePoint(origin, direction, distance);
 
             // A thick probe rather than a hairline ray, and every hit considered rather than only the
@@ -269,6 +336,7 @@ namespace BoxCo.Gameplay
                 _target = candidate;
                 Prompt = prompt;
                 AimPoint = hit.point;
+                AimNormal = hit.normal;
                 focus = hit.collider.GetComponentInParent<Parcel>();
             }
 

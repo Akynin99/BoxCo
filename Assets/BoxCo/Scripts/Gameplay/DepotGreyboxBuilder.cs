@@ -64,6 +64,9 @@ namespace BoxCo.Gameplay
             {
                 ToolRackBuilder.Build(root, config, toolTheme,
                     new Vector3(config.mopBracketOffset.x, 0f, -hallHalfZ + config.mopBracketOffset.y));
+
+                ToolRackBuilder.BuildMarking(root, config, balance, toolTheme,
+                    new Vector3(-hallHalfX + config.markingOffset.x, 0f, config.markingOffset.y));
             }
 
             IntakeBuilder.Build(root, config, balance,

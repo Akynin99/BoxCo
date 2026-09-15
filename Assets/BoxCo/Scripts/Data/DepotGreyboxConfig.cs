@@ -198,6 +198,22 @@ namespace BoxCo.Data
         public Color benchColor = new Color(0.52f, 0.44f, 0.3f);
         public Color kitColor = new Color(0.8f, 0.72f, 0.45f);
 
+        [Tooltip("The ink the stamp prints in, and the colour a rubbed-off mark leaves behind.")]
+        public Color stampInkColor = new Color(0.16f, 0.17f, 0.2f);
+
+        [Tooltip("Where the little bench with the stamp and the rag stands, from the hall's west wall.")]
+        public Vector2 markingOffset = new Vector2(2.2f, 1.4f);
+
+        public float markingBenchHeight = 0.8f;
+
+        [Tooltip("Where a small tool sits in the hand, and how it is turned there.")]
+        public Vector3 stampHandOffset = new Vector3(0.14f, -0.32f, 0.06f);
+
+        public Vector3 stampHandAngles = new Vector3(-16f, 0f, -8f);
+
+        [Tooltip("Where the stamp comes up to when its drum is being rolled - close, and square on.")]
+        public Vector3 stampFocusOffset = new Vector3(0.04f, -0.08f, 0.3f);
+
         [Header("Tools")]
         [Tooltip("Where the mop's bracket is, from the hall's south wall and along it.")]
         public Vector2 mopBracketOffset = new Vector2(-2.6f, 0.45f);
