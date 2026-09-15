@@ -1,4 +1,4 @@
-using BoxCo.Data;
+﻿using BoxCo.Data;
 using UnityEngine;
 
 namespace BoxCo.Gameplay

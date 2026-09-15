@@ -219,6 +219,10 @@ namespace BoxCo.Data
                  "high they can be stacked; the physical shelf spacing is derived from it.")]
         public int shelfHeadroomCells = 3;
 
+        [Tooltip("Headroom of the topmost shelf only. Two cells means an L box does not go up there " +
+                 "(GDD v2.1 §02) - at that height it is over the player's head and there is no lifting it.")]
+        public int topShelfHeadroomCells = 2;
+
         public float rackFirstShelfHeight = 0.55f;
         public float rackShelfThickness = 0.08f;
         public float rackSignHeight = 0.16f;

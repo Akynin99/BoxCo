@@ -55,4 +55,17 @@ MonoBehaviour:
   stackTiltBreakDegrees: 25
   stackImpactBreakImpulse: 2.5
   stackBumpSpeed: 2.5
+  playerHeight: 1.7
+  playerEyeHeight: 1.55
+  walkSpeed: 2.5
+  walkSpeedCarryingLarge: 2
+  sprintSpeed: 4.2
+  interactReach: 1.8
+  throwChargeSeconds: 0.85
+  throwSpeedMin: 2.5
+  throwSpeedMax: 9
+  parcelMass: 8
+  heavyMassFactor: 3.5
+  stackThrowInherit: 0.45
+  stackThrowScatter: 1.6
   cellSize: 0.25

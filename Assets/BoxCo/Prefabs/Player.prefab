@@ -52,8 +52,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   cameraPivot: {fileID: 6601750570544040402}
-  walkSpeed: 4
-  sprintSpeed: 6.5
   jumpSpeed: 4.5
   gravity: -18
   lookSensitivity: 0.1
@@ -71,8 +69,8 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   handParent: {fileID: 8157356155291729690}
-  handLocalPosition: {x: 0.35, y: 0.8, z: 0.8}
-  throwSpeed: 6.5
+  handLocalPosition: {x: 0.32, y: 0.75, z: 0.7}
+  chargeLocalPosition: {x: 0, y: 1.2, z: 0.95}
 --- !u!114 &6042581179268108315
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -86,7 +84,6 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   aimSource: {fileID: 6601750570544040402}
-  reach: 3
   aimRadius: 0.12
   aimSkin: 0.25
   hitMask:
@@ -250,7 +247,7 @@ Transform:
   m_GameObject: {fileID: 644438091446481994}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 1.65, z: 0}
+  m_LocalPosition: {x: 0, y: 1.55, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []

@@ -93,8 +93,14 @@ namespace BoxCo.Gameplay
                         + "something else. Raise SurfaceIds.RackIdCeiling.");
                 }
 
+                // The top shelf takes less: it is over the player's head, and an L box does not go up
+                // there. Expressed as headroom rather than as geometry, so the shelf says why.
+                int shelfHeadroom = shelf == shelves - 1
+                    ? Mathf.Clamp(config.topShelfHeadroomCells, 1, headroom)
+                    : headroom;
+
                 var surface = anchor.gameObject.AddComponent<StorageSurface>();
-                surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, $"стеллаж {label}");
+                surface.Configure(new Vector2Int(cellsWide, cellsDeep), shelfHeadroom, cell, $"стеллаж {label}");
                 surface.AssignShelfId(shelfId);
 
                 // A shelf is protection: nothing comes to harm on one, and the price is that it will not

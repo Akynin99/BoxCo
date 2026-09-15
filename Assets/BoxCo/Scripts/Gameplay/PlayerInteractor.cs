@@ -1,4 +1,7 @@
-﻿using UnityEngine;
+﻿using BoxCo.Core;
+using BoxCo.Data;
+using BoxCo.UI;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace BoxCo.Gameplay
@@ -13,7 +16,6 @@ namespace BoxCo.Gameplay
     public sealed class PlayerInteractor : MonoBehaviour
     {
         [SerializeField] private Transform aimSource;
-        [SerializeField] private float reach = 3f;
 
         [Tooltip("Thickness of the aim probe. A hairline ray from eye height barely catches a box on the " +
                  "floor, and the player would have to stare straight down to pick anything up.")]
@@ -24,19 +26,15 @@ namespace BoxCo.Gameplay
 
         [SerializeField] private LayerMask hitMask = ~0;
 
-        [Tooltip("How long the release key has to be down before letting go becomes a throw. Long enough " +
-                 "that a normal press never throws, short enough that a throw does not feel like a wind-up.")]
-        [SerializeField] private float throwHoldSeconds = 0.25f;
-
         private readonly RaycastHit[] _hits = new RaycastHit[16];
+
+        private BalanceConfig _balance;
 
         private InputAction _interactAction;
         private InputAction _releaseAction;
         private InputAction _refuseAction;
         private InputAction _inspectAction;
         private InputAction _lookAction;
-        private float _releaseHeldSince = -1f;
-        private bool _throwFired;
         private PlacementGhost _ghost;
         private IInteractable _target;
         private Parcel _highlighted;
@@ -53,12 +51,25 @@ namespace BoxCo.Gameplay
         /// <summary>Where the aim ray met the world this frame; the far end when it hit nothing.</summary>
         public Vector3 AimPoint { get; private set; }
 
+        /// <summary>
+        /// Where a box in the arms would be set down: the surface under whatever the player is looking
+        /// at. Not the aim point - looking at a wall means the floor below it, not the wall.
+        /// </summary>
+        public Vector3 PlacePoint { get; private set; }
+
+        /// <summary>Whether the aim found anywhere to set a box down at all.</summary>
+        public bool HasPlacePoint { get; private set; }
+
         /// <summary>What the on-screen prompt should say, or null when there is nothing to offer.</summary>
         public string Prompt { get; private set; }
 
         private void Awake()
         {
             Carrier = GetComponent<ParcelCarrier>();
+            _balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance
+                : null;
+
             if (aimSource == null)
             {
                 Debug.LogError("[BOXCO] Player interactor has no aim source assigned.", this);
@@ -105,6 +116,9 @@ namespace BoxCo.Gameplay
                 _mopping = null;
             }
 
+            // A wind-up left running while the menu is open would fire the moment the key came back.
+            Carrier.CancelCharge();
+
             // A remote player's interactor is disabled the moment it spawns, and a parcel left glowing
             // because of it would glow on everyone's screen.
             SetFocus(null);
@@ -130,7 +144,7 @@ namespace BoxCo.Gameplay
                 customer.RequestRefuse();
             }
 
-            UpdateRelease();
+            UpdateThrow();
         }
 
         /// <summary>
@@ -179,53 +193,29 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// One key for both ways of giving a parcel up: a tap puts it down, holding throws it.
+        /// The throw, and only the throw (GDD v2.1 §10): hold to wind up, let go to throw. Setting a box
+        /// down is the interact key now, which is what lets this one mean one thing.
         ///
-        /// Letting go has its own key rather than sharing the context action. Sorting means running up to a
-        /// rack and pressing interact several hundred times a shift, and a mis-aimed press that drops the
-        /// parcel on the floor instead of shelving it is a punishment for the game's own imprecision.
-        ///
-        /// The tap and the hold are told apart here rather than by a Hold interaction on the binding. That
-        /// interaction swallows the press until it has decided what it was, which made an earlier key feel
-        /// broken; timing it locally keeps the tap instant, which is the case that happens all shift.
+        /// A tap is therefore a weak throw rather than a put-down, and that is the design: §03 spoils a
+        /// fragile box for *choosing* to throw it, whatever the power - so the key that throws must never
+        /// also be the key that does not.
         /// </summary>
-        private void UpdateRelease()
+        private void UpdateThrow()
         {
             if (_releaseAction == null)
             {
                 return;
             }
 
-            if (_releaseAction.WasPressedThisFrame())
+            if (_releaseAction.WasPressedThisFrame() && Carrier.IsCarrying)
             {
-                _releaseHeldSince = Time.unscaledTime;
-                _throwFired = false;
+                Carrier.BeginCharge();
             }
 
-            // Fires while the key is still down rather than waiting for the release, so a throw happens at
-            // the moment it was decided on and not a beat later.
-            if (!_throwFired && _releaseHeldSince >= 0f && _releaseAction.IsPressed()
-                && Time.unscaledTime - _releaseHeldSince >= throwHoldSeconds)
+            if (Carrier.IsCharging && _releaseAction.WasReleasedThisFrame())
             {
-                _throwFired = true;
-                if (Carrier.IsCarrying)
-                {
-                    Carrier.RequestThrow(aimSource.forward);
-                }
+                Carrier.ReleaseCharge(aimSource.forward);
             }
-
-            if (!_releaseAction.WasReleasedThisFrame())
-            {
-                return;
-            }
-
-            if (!_throwFired && _releaseHeldSince >= 0f && Carrier.IsCarrying)
-            {
-                Carrier.RequestDrop();
-            }
-
-            _releaseHeldSince = -1f;
-            _throwFired = false;
         }
 
         private void UpdateTarget()
@@ -236,8 +226,10 @@ namespace BoxCo.Gameplay
 
             Vector3 direction = aimSource.forward;
             Vector3 origin = aimSource.position + direction * aimSkin;
+            float reach = _balance != null ? _balance.interactReach : 1.8f;
             float distance = Mathf.Max(0f, reach - aimSkin);
             AimPoint = origin + direction * distance;
+            UpdatePlacePoint(origin, direction, distance);
 
             // A thick probe rather than a hairline ray, and every hit considered rather than only the
             // closest: sweeping a sphere at a box on the floor often clips the floor first, and the floor
@@ -267,9 +259,17 @@ namespace BoxCo.Gameplay
             }
 
             // Carrying something and aiming at nothing useful still has an answer, so say what it is.
-            if (_target == null && Carrier.IsCarrying)
+            if (Carrier.IsCharging)
             {
-                Prompt = "[Q] Положить     [удержать Q] Бросить     [удержать ПКМ] Повертеть";
+                Prompt = $"Отпустить {InputNames.KeyFor("Drop")} — бросок     [ЛКМ] Отменить и поставить";
+            }
+            else if (_target == null && Carrier.IsCarrying)
+            {
+                Prompt = HasPlacePoint
+                    ? $"[ЛКМ] Поставить     [удержать {InputNames.KeyFor("Drop")}] Бросить     "
+                      + $"[удержать {InputNames.KeyFor("Inspect")}] Повертеть"
+                    : $"[удержать {InputNames.KeyFor("Drop")}] Бросить     "
+                      + $"[удержать {InputNames.KeyFor("Inspect")}] Повертеть";
             }
 
             SetFocus(focus);
@@ -359,11 +359,60 @@ namespace BoxCo.Gameplay
                 allowed);
         }
 
+        /// <summary>
+        /// Where an ЛКМ would set the box down: straight down from whatever the aim met, so looking at
+        /// a wall means the floor at its foot and looking at a table means the table.
+        /// </summary>
+        private void UpdatePlacePoint(Vector3 origin, Vector3 direction, float distance)
+        {
+            Vector3 aimed = origin + direction * distance;
+            if (Physics.Raycast(origin, direction, out RaycastHit ahead, distance, hitMask, QueryTriggerInteraction.Ignore)
+                && !ahead.collider.transform.IsChildOf(transform))
+            {
+                aimed = ahead.point;
+            }
+
+            // Down from a little above, so a point already on the floor finds the floor rather than
+            // starting inside it.
+            HasPlacePoint = Physics.Raycast(
+                aimed + Vector3.up * 0.4f, Vector3.down, out RaycastHit below, 2.5f, hitMask,
+                QueryTriggerInteraction.Ignore) && !below.collider.transform.IsChildOf(transform);
+
+            PlacePoint = HasPlacePoint ? below.point : aimed;
+        }
+
+        /// <summary>
+        /// The interact key. It acts on whatever is under the crosshair; with a box in the arms and
+        /// nothing under the crosshair to act on, it sets the box down where the player is looking -
+        /// which is the same gesture as putting it on a shelf, aimed somewhere with no shelf.
+        /// </summary>
         private void Activate()
         {
+            if (Carrier.IsCharging)
+            {
+                Carrier.CancelCharge();
+            }
+
             if (_target != null)
             {
                 _target.Interact(this);
+                return;
+            }
+
+            if (!Carrier.IsCarrying)
+            {
+                return;
+            }
+
+            // Nowhere in front of them to put it - looking at the sky, or over a drop. It goes at their
+            // feet rather than nowhere, because a key that sometimes does nothing reads as broken.
+            if (HasPlacePoint)
+            {
+                Carrier.RequestPlaceAt(PlacePoint);
+            }
+            else
+            {
+                Carrier.RequestDrop();
             }
         }
     }

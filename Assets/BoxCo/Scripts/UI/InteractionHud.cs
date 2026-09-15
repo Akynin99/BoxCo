@@ -38,6 +38,7 @@ namespace BoxCo.UI
         private GameObject _uiHost;
 
         private VisualElement _root;
+        private VisualElement _crosshair;
         private Label _banner;
         private Label _fps;
         private Label _prompt;
@@ -132,6 +133,7 @@ namespace BoxCo.UI
             _root = MenuScreens.Mount(root, catalog.HudScreen);
             _root.pickingMode = PickingMode.Ignore;
 
+            _crosshair = _root.Q<VisualElement>("crosshair");
             _banner = _root.Q<Label>("shift-banner");
             _fps = _root.Q<Label>("fps");
             _prompt = _root.Q<Label>("prompt");
@@ -239,6 +241,15 @@ namespace BoxCo.UI
         private void UpdatePrompt()
         {
             string prompt = _interactor.Prompt;
+
+            // The dot is the whole of the cursor (§10): it says there is something here by changing,
+            // not by growing a label. Driven off the prompt because the prompt is exactly the question
+            // "is there anything to do with what I am looking at".
+            if (_crosshair != null)
+            {
+                _crosshair.EnableInClassList("crosshair--active", !string.IsNullOrEmpty(prompt));
+            }
+
             MenuScreens.SetVisible(_prompt, !string.IsNullOrEmpty(prompt));
             if (!string.IsNullOrEmpty(prompt))
             {

@@ -333,6 +333,17 @@
     background-color: var(--boxco-crosshair);
 }
 
+/* Bigger and on the accent colour when there is something under it. The dot must stay small: §10
+   asks for an unobtrusive point, and a crosshair that grows into a reticle is a different game. */
+
+.crosshair--active {
+    width: 7px;
+    height: 7px;
+    margin-left: -3.5px;
+    margin-top: -3.5px;
+    background-color: var(--boxco-accent);
+}
+
 .shift-banner {
     position: absolute;
     top: 12px;

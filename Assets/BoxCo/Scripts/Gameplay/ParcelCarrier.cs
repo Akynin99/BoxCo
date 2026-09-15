@@ -1,4 +1,7 @@
+﻿using BoxCo.Core;
+using BoxCo.Data;
 using BoxCo.Net;
+using BoxCo.Visual;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -19,7 +22,10 @@ namespace BoxCo.Gameplay
         [SerializeField] private Transform handParent;
 
         [SerializeField] private Vector3 handLocalPosition = new Vector3(0.35f, 0.8f, 0.8f);
-        [SerializeField] private float throwSpeed = 6.5f;
+
+        [Tooltip("Where the box goes while a throw is being wound up: centred in front of the player, " +
+                 "where the power bar across it can be read (GDD v2.1 §10.1).")]
+        [SerializeField] private Vector3 chargeLocalPosition = new Vector3(0f, 1.2f, 0.95f);
 
         [Tooltip("Degrees of turn per pixel of mouse movement while inspecting. Independent of the look " +
                  "sensitivity: turning a box over and turning your head are different gestures.")]
@@ -27,12 +33,34 @@ namespace BoxCo.Gameplay
 
         private Transform _hand;
         private Transform _eye;
+        private Transform _arm;
+        private ThrowGauge _gauge;
+        private BalanceConfig _balance;
+        private float _chargeStartedAt = -1f;
 
         public Parcel Carried { get; private set; }
         public bool IsCarrying => Carried != null;
 
         /// <summary>Where a carried parcel hangs. Other machines need it to show what this player holds.</summary>
         public Transform Hand => _hand;
+
+        /// <summary>True while a throw is being wound up.</summary>
+        public bool IsCharging => _chargeStartedAt >= 0f && IsCarrying;
+
+        /// <summary>How far the wind-up has got, 0 to 1.</summary>
+        public float Charge
+        {
+            get
+            {
+                if (_chargeStartedAt < 0f)
+                {
+                    return 0f;
+                }
+
+                float full = _balance != null ? Mathf.Max(0.05f, _balance.throwChargeSeconds) : 0.85f;
+                return Mathf.Clamp01((Time.unscaledTime - _chargeStartedAt) / full);
+            }
+        }
 
         /// <summary>
         /// True while the player is turning the box over.
@@ -63,6 +91,83 @@ namespace BoxCo.Gameplay
             // other machine would keep showing the box the way it was, and no two screens would agree.
             _handRotation = Quaternion.identity;
             IsInspecting = false;
+            CancelCharge();
+
+            // Nothing in the hands, nothing on screen: the arm exists only while it is holding something
+            // (§10). It is also what makes the box read as carried rather than as stuck to the camera.
+            if (_arm != null)
+            {
+                _arm.gameObject.SetActive(parcel != null);
+            }
+        }
+
+        // -------------------------------------------------------------------------------------------------
+        // Winding up a throw.
+        // -------------------------------------------------------------------------------------------------
+
+        /// <summary>Starts the wind-up. The box travels to the middle of the view as the bar fills.</summary>
+        public void BeginCharge()
+        {
+            if (IsCarrying && _chargeStartedAt < 0f)
+            {
+                _chargeStartedAt = Time.unscaledTime;
+            }
+        }
+
+        /// <summary>Puts the box back in the hand with nothing thrown. Escape, or a change of mind.</summary>
+        public void CancelCharge()
+        {
+            _chargeStartedAt = -1f;
+            _gauge?.Hide();
+        }
+
+        /// <summary>
+        /// Lets go. Speed comes from how long the key was held and from what the box weighs, so a heavy
+        /// box lands short of a light one thrown just as hard - which is how weight is read at all
+        /// before the scales exist.
+        /// </summary>
+        public void ReleaseCharge(Vector3 direction)
+        {
+            if (!IsCharging)
+            {
+                CancelCharge();
+                return;
+            }
+
+            float charge = Charge;
+            float speed = _balance != null
+                ? _balance.ThrowSpeed(charge, Carried.Mass)
+                : Mathf.Lerp(2.5f, 9f, charge);
+
+            CancelCharge();
+            RequestThrow(direction, speed);
+        }
+
+        private void LateUpdate()
+        {
+            // After the hand's parent has moved for the frame, so the box does not lag a frame behind
+            // the player while it is being wound up.
+            if (_hand == null)
+            {
+                return;
+            }
+
+            bool charging = IsCharging;
+            _hand.localPosition = Vector3.Lerp(
+                _hand.localPosition,
+                charging ? chargeLocalPosition : handLocalPosition,
+                1f - Mathf.Exp(-18f * Time.unscaledDeltaTime));
+
+            if (_arm != null)
+            {
+                // The arm follows the box in, but goes out of the way of the bar.
+                _arm.gameObject.SetActive(IsCarrying && !charging);
+            }
+
+            if (charging && _gauge != null)
+            {
+                _gauge.Show(Carried, Charge);
+            }
         }
 
         /// <summary>
@@ -125,10 +230,24 @@ namespace BoxCo.Gameplay
                 handParent = transform;
             }
 
+            _balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance
+                : null;
+
             _hand = new GameObject("Hand").transform;
             _hand.SetParent(handParent, false);
             _hand.localPosition = handLocalPosition;
             _hand.localRotation = Quaternion.identity;
+
+            VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Theme
+                : null;
+            if (theme != null)
+            {
+                _arm = HandKit.Build(_hand, theme, handLocalPosition.z);
+                _arm.gameObject.SetActive(false);
+                _gauge = ThrowGauge.Create(_hand, theme);
+            }
 
             // The camera, for the axis a vertical drag turns the box about. Found rather than wired,
             // because a reference that has to be re-dragged after every restructure is one that will be
@@ -211,7 +330,7 @@ namespace BoxCo.Gameplay
             }
         }
 
-        public void RequestThrow(Vector3 direction)
+        public void RequestThrow(Vector3 direction, float speed)
         {
             if (IsCarrying)
             {
@@ -219,7 +338,21 @@ namespace BoxCo.Gameplay
                 // second simulation guessing at it would only have to be corrected.
                 Parcel parcel = Carried;
                 parcel.PredictPlacement(ParcelPlacement.Loose);
-                parcel.ServerRequestRelease(direction.normalized * throwSpeed, breakStack: true);
+                parcel.ServerRequestRelease(direction.normalized * speed, breakStack: true);
+            }
+        }
+
+        /// <summary>
+        /// Puts the box down where the player is looking rather than at their feet (§10.1). Not
+        /// predicted: the host may say the spot is out of reach, and a box that appeared there and
+        /// snapped back would read worse than one that takes a moment to arrive.
+        /// </summary>
+        public void RequestPlaceAt(Vector3 point)
+        {
+            if (IsCarrying)
+            {
+                CancelCharge();
+                Carried.ServerRequestPlaceAt(point);
             }
         }
 

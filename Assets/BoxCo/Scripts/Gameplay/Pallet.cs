@@ -1,4 +1,4 @@
-using BoxCo.Core;
+﻿using BoxCo.Core;
 using BoxCo.Data;
 using UnityEngine;
 

@@ -155,6 +155,64 @@ namespace BoxCo.Data
         [Tooltip("How fast a player has to be moving to knock a stack over by walking into it.")]
         public float stackBumpSpeed = 2.5f;
 
+        [Header("The player (GDD v2.1 §10)")]
+        [Tooltip("Standing height in metres. The character controller's capsule.")]
+        public float playerHeight = 1.7f;
+
+        [Tooltip("Camera height from the floor. Lower than the top of the head, as eyes are.")]
+        public float playerEyeHeight = 1.55f;
+
+        [Tooltip("Walking speed, m/s.")]
+        public float walkSpeed = 2.5f;
+
+        [Tooltip("Walking speed while carrying an L box, m/s. The only thing size does to movement.")]
+        public float walkSpeedCarryingLarge = 2f;
+
+        [Tooltip("Running speed, m/s. Not in the GDD's control scheme (tech plan C7) - an accessibility " +
+                 "extra over a shift's worth of walking, and one line to remove if it is unwanted.")]
+        public float sprintSpeed = 4.2f;
+
+        [Tooltip("How far the player can reach, in metres.")]
+        public float interactReach = 1.8f;
+
+        [Header("Throwing (GDD v2.1 §10.1)")]
+        [Tooltip("How long the throw key is held to reach full power, in seconds.")]
+        public float throwChargeSeconds = 0.85f;
+
+        [Tooltip("Launch speed of an ordinary box at no charge and at full charge, m/s.")]
+        public float throwSpeedMin = 2.5f;
+
+        public float throwSpeedMax = 9f;
+
+        [Tooltip("Mass of an ordinary box. Size and weight are unrelated (§02.1), so this does not " +
+                 "vary by size - only the heavy property will, once the scales arrive.")]
+        public float parcelMass = 8f;
+
+        [Tooltip("What the heavy property multiplies mass by. A heavy box is thrown, but not far.")]
+        public float heavyMassFactor = 3.5f;
+
+        [Tooltip("Of the throw's speed, how much the boxes riding on top inherit when a stack is thrown.")]
+        public float stackThrowInherit = 0.45f;
+
+        [Tooltip("How widely the top boxes of a thrown stack scatter, m/s sideways.")]
+        public float stackThrowScatter = 1.6f;
+
+        /// <summary>
+        /// What one box weighs. Size is not part of it by design: §02.1 makes weight a hidden property
+        /// that cannot be read off the model, which is the whole reason the scales exist.
+        /// </summary>
+        public float GetParcelMass(bool heavy) => parcelMass * (heavy ? Mathf.Max(1f, heavyMassFactor) : 1f);
+
+        /// <summary>
+        /// Launch speed for a given charge and mass. Heavier boxes leave the hands slower, so weight is
+        /// read in how far a thrown box lands rather than in a number - which is the point of hiding it.
+        /// </summary>
+        public float ThrowSpeed(float charge, float mass)
+        {
+            float speed = Mathf.Lerp(throwSpeedMin, throwSpeedMax, Mathf.Clamp01(charge));
+            return speed * Mathf.Clamp(parcelMass / Mathf.Max(0.01f, mass), 0.25f, 1f);
+        }
+
         [Header("Storage grid")]
         [Tooltip("Edge of one storage cell in metres. Boxes are cubes of 1, 2 and 3 cells (placeholder " +
                  "B3: the GDD's 25/40/60 cm rounds to whole cells so the grid stays honest).")]

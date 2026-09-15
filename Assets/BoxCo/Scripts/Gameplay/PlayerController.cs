@@ -1,4 +1,4 @@
-using BoxCo.Core;
+﻿using BoxCo.Core;
 using BoxCo.Data;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -18,9 +18,10 @@ namespace BoxCo.Gameplay
         [SerializeField] private Transform cameraPivot;
 
         [Header("Movement")]
-        [SerializeField] private float walkSpeed = 4f;
-        [SerializeField] private float sprintSpeed = 6.5f;
+        [Tooltip("Speeds, height and reach come from the balance config (GDD v2.1 §10); these two do not, " +
+                 "because neither is in the GDD and neither is worth a designer's attention.")]
         [SerializeField] private float jumpSpeed = 4.5f;
+
         [SerializeField] private float gravity = -18f;
 
         [Header("Look")]
@@ -29,6 +30,7 @@ namespace BoxCo.Gameplay
 
         private CharacterController _controller;
         private ParcelCarrier _carrier;
+        private BalanceConfig _balance;
         private InputAction _moveAction;
         private InputAction _lookAction;
         private InputAction _sprintAction;
@@ -40,14 +42,16 @@ namespace BoxCo.Gameplay
         private void Awake()
         {
             _carrier = GetComponent<ParcelCarrier>();
+            _balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance
+                : null;
+
             _controller = GetComponent<CharacterController>();
             if (_controller == null)
             {
                 // Added from code so the scene file stays trivial while this controller is disposable.
                 _controller = gameObject.AddComponent<CharacterController>();
-                _controller.height = 1.8f;
                 _controller.radius = 0.35f;
-                _controller.center = new Vector3(0f, 0.9f, 0f);
                 _controller.slopeLimit = 45f;
                 _controller.stepOffset = 0.3f;
             }
@@ -55,6 +59,19 @@ namespace BoxCo.Gameplay
             if (cameraPivot == null)
             {
                 Debug.LogError("[BOXCO] Player controller has no camera pivot assigned.", this);
+            }
+
+            // The body is built from the config rather than from the prefab, so the one place a
+            // designer reads "рост 1,7, камера 1,55" is the one place that sets them.
+            float height = _balance != null ? _balance.playerHeight : 1.7f;
+            _controller.height = height;
+            _controller.center = new Vector3(0f, height * 0.5f, 0f);
+
+            if (cameraPivot != null)
+            {
+                Vector3 eye = cameraPivot.localPosition;
+                cameraPivot.localPosition =
+                    new Vector3(eye.x, _balance != null ? _balance.playerEyeHeight : 1.55f, eye.z);
             }
         }
 
@@ -120,7 +137,16 @@ namespace BoxCo.Gameplay
         private void ApplyMovement()
         {
             Vector2 input = _moveAction != null ? _moveAction.ReadValue<Vector2>() : Vector2.zero;
-            float speed = IsSprinting() ? sprintSpeed : walkSpeed;
+
+            // An L box in the arms is the one thing that slows a walk (§02). It does not slow a run:
+            // running with one is the player's decision, and the box already fills the view.
+            float walk = _balance != null ? _balance.walkSpeed : 2.5f;
+            if (_carrier != null && _carrier.IsCarrying && _carrier.Carried.Size == ParcelSize.Large)
+            {
+                walk = _balance != null ? _balance.walkSpeedCarryingLarge : 2f;
+            }
+
+            float speed = IsSprinting() && _balance != null ? _balance.sprintSpeed : walk;
 
             Vector3 horizontal = (transform.right * input.x + transform.forward * input.y) * speed;
 

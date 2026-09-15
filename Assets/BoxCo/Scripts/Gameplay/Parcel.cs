@@ -58,6 +58,7 @@ namespace BoxCo.Gameplay
         private readonly List<Parcel> _stackBuffer = new List<Parcel>();
 
         private Rigidbody _body;
+        private Vector3 _scatterFrom;
         private Collider _collider;
         private FishNet.Component.Transforming.NetworkTransform _networkTransform;
         private StorageSurface _top;
@@ -208,6 +209,12 @@ namespace BoxCo.Gameplay
 
         /// <summary>World height of the underside, where a puddle would touch it.</summary>
         public float BottomY => transform.position.y - Dimensions.y * 0.5f;
+
+        /// <summary>
+        /// What this box weighs, in the rigid body's units. Read off the balance rather than stored,
+        /// because the only thing that changes it is the heavy property, and that is data.
+        /// </summary>
+        public float Mass => _body != null ? _body.mass : 1f;
 
         /// <summary>The pallet base this tower stands on, or null when it is off the pallet.</summary>
         public PalletLayer PalletLayer
@@ -453,6 +460,10 @@ namespace BoxCo.Gameplay
             BalanceConfig balance = registry.Balance;
             Footprint = balance.GetParcelFootprint(Size);
             Dimensions = balance.GetParcelDimensions(Size);
+
+            // Weight is not size (§02.1): every box weighs the same until the heavy property lands with
+            // the scales. What it changes is how far a thrown box goes, never how it is carried.
+            _body.mass = balance.GetParcelMass(heavy: false);
             _tiltBreakDegrees = balance.stackTiltBreakDegrees;
             _impactBreakImpulse = balance.stackImpactBreakImpulse;
             _floorStackMaxCells = balance.floorStackMaxCells;
@@ -624,6 +635,44 @@ namespace BoxCo.Gameplay
             });
         }
 
+        /// <summary>
+        /// Sets the box down at a point the player is looking at, rather than at their feet (§10.1).
+        ///
+        /// The point is checked, not trusted: within arm's reach of the person asking, and no further
+        /// off the floor than a box is tall. Everything past that is ordinary physics - it is dropped,
+        /// not teleported, so it settles onto whatever is actually there.
+        /// </summary>
+        [ServerRpc(RequireOwnership = false)]
+        public void ServerRequestPlaceAt(Vector3 point, NetworkConnection sender = null)
+        {
+            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
+            if (player == null || player.Carrier == null || player.Carrier.Carried != this)
+            {
+                Refuse(sender, "Ты это не держишь");
+                return;
+            }
+
+            BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance
+                : null;
+
+            float reach = balance != null ? balance.interactReach : 1.8f;
+            Vector3 flat = point - player.transform.position;
+            flat.y = 0f;
+            if (flat.magnitude > reach + 0.5f)
+            {
+                Refuse(sender, "Слишком далеко");
+                return;
+            }
+
+            player.Carrier.SetCarried(null);
+            LastHandledBy = sender.ClientId;
+
+            // Half a box above the point it was aimed at, so it lands on the surface rather than in it.
+            transform.position = point + Vector3.up * (Dimensions.y * 0.5f + 0.02f);
+            ServerRelease(Vector3.zero);
+        }
+
         [ServerRpc(RequireOwnership = false)]
         public void ServerRequestRelease(Vector3 impulse, bool breakStack, NetworkConnection sender = null)
         {
@@ -750,6 +799,12 @@ namespace BoxCo.Gameplay
             // network transform reports, or two simulations would fight over the same falling box.
             _body.isKinematic = !IsServerStarted;
 
+            if (impulse != Vector3.zero)
+            {
+                // Read before the tower comes apart: afterwards this box has nothing on it.
+                _scatterFrom = impulse;
+            }
+
             // A stack set down keeps standing, so everything riding on it becomes solid again too.
             SetStackCollidersEnabled(true);
 
@@ -800,14 +855,44 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance
+                : null;
+
             _stackBuffer.Clear();
             CollectStack(_stackBuffer);
 
             // Top down, so each parcel leaves its supporting surface before that surface is freed.
             for (int i = _stackBuffer.Count - 1; i >= 1; i--)
             {
-                _stackBuffer[i].ServerRelease(Vector3.zero);
+                _stackBuffer[i].ServerRelease(ScatterFor(_stackBuffer[i], balance));
             }
+
+            _scatterFrom = Vector3.zero;
+        }
+
+        /// <summary>
+        /// What one box riding on a thrown stack leaves with (§10.1): a share of the throw, thrown
+        /// sideways at random, and slower the heavier it is.
+        ///
+        /// Random, and deliberately so - GDD v2 forbids randomness that *penalises*, and this cannot:
+        /// every fragile box in a thrown stack is already spoiled by the decision to throw it, so where
+        /// the pieces land changes the mess and nothing else.
+        /// </summary>
+        private Vector3 ScatterFor(Parcel rider, BalanceConfig balance)
+        {
+            if (_scatterFrom == Vector3.zero || balance == null || rider == null)
+            {
+                return Vector3.zero;
+            }
+
+            Vector3 inherited = _scatterFrom * balance.stackThrowInherit;
+            float spread = balance.stackThrowScatter;
+            var sideways = new Vector3(
+                Random.Range(-spread, spread), Random.Range(0f, spread * 0.5f), Random.Range(-spread, spread));
+
+            float mass = Mathf.Max(0.01f, rider.Mass);
+            return (inherited + sideways) * Mathf.Clamp(balance.parcelMass / mass, 0.25f, 1f);
         }
 
         private void Update()
