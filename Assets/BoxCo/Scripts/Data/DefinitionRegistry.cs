@@ -19,6 +19,9 @@ namespace BoxCo.Data
         [SerializeField] private AudioConfig audio;
         [SerializeField] private VisualTheme theme;
 
+        [Tooltip("What clients say at each moment. Lines are text, so adding one needs no programmer.")]
+        [SerializeField] private CustomerLinesConfig customerLines;
+
         [Tooltip("The one prefab every parcel in the game is spawned from. What a parcel is, is data.")]
         [SerializeField] private GameObject parcelPrefab;
 
@@ -33,6 +36,7 @@ namespace BoxCo.Data
         public DepotGreyboxConfig Greybox => greybox;
         public AudioConfig Audio => audio;
         public VisualTheme Theme => theme;
+        public CustomerLinesConfig CustomerLines => customerLines;
         public GameObject ParcelPrefab => parcelPrefab;
         public GameObject SessionPrefab => sessionPrefab;
         public GameObject CustomerPrefab => customerPrefab;

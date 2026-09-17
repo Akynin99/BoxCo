@@ -80,6 +80,7 @@ for cs, asset in [
     ("Assets/BoxCo/Scripts/Data/BalanceConfig.cs", "Assets/BoxCo/Content/Config/BalanceConfig.asset"),
     ("Assets/BoxCo/Scripts/Data/DepotGreyboxConfig.cs", "Assets/BoxCo/Content/Config/DepotGreyboxConfig.asset"),
     ("Assets/BoxCo/Scripts/Data/AudioConfig.cs", "Assets/BoxCo/Content/Config/AudioConfig.asset"),
+    ("Assets/BoxCo/Scripts/Data/CustomerLinesConfig.cs", "Assets/BoxCo/Content/Config/CustomerLinesConfig.asset"),
 ]:
     if not os.path.exists(cs) or not os.path.exists(asset):
         problems.append(f"missing config pair: {cs} / {asset}")

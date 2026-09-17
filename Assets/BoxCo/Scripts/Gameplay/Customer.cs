@@ -27,6 +27,22 @@ namespace BoxCo.Gameplay
         Leaving = 3
     }
 
+    /// <summary>
+    /// The last thing that happened to a client worth saying something about. Picks which list of
+    /// <see cref="CustomerLinesConfig"/> their line comes from, and - with the fit step - when it shows.
+    /// </summary>
+    public enum CustomerMoment : byte
+    {
+        /// <summary>Walked up to the window: the code, or the returns.</summary>
+        Arrived = 0,
+        HandedOver = 1,
+        HandedOverSpoiled = 2,
+        Kept = 3,
+        Declined = 4,
+        Refused = 5,
+        ReturnsTaken = 6
+    }
+
     public enum CustomerErrand : byte
     {
         /// <summary>Here to collect the parcel that was born theirs.</summary>
@@ -72,6 +88,11 @@ namespace BoxCo.Gameplay
         /// </summary>
         private readonly SyncVar<bool> _keeps = new SyncVar<bool>(true);
 
+        /// <summary>What they last had reason to say something about, and which of the lines for it.</summary>
+        private readonly SyncVar<byte> _moment = new SyncVar<byte>((byte)CustomerMoment.Arrived);
+
+        private readonly SyncVar<byte> _line = new SyncVar<byte>(0);
+
         /// <summary>
         /// Collect: the code off their slip, carried by the client themself. Read from here rather than
         /// from the parcel, because the prompt must work on a machine the parcel has not reached yet.
@@ -113,6 +134,17 @@ namespace BoxCo.Gameplay
             _cabin.Value = (sbyte)cabin;
             _keeps.Value = keeps;
             _fitStep.Value = (byte)FitStep.ToCabin;
+        }
+
+        /// <summary>
+        /// Host only: something happened worth a remark. The line is a roll across the whole byte and
+        /// wrapped into whatever list it lands in on each machine, so the host never needs the text - and a
+        /// designer lengthening a list changes which line is said, never whether one is.
+        /// </summary>
+        internal void ServerSay(CustomerMoment moment)
+        {
+            _moment.Value = (byte)moment;
+            _line.Value = (byte)UnityEngine.Random.Range(0, 256);
         }
 
         /// <summary>Whether this one walks off with it. Known from the moment the door shuts.</summary>
@@ -171,31 +203,90 @@ namespace BoxCo.Gameplay
         public int WindowIndex => _windowIndex.Value;
         public int QueueSlot => _queueSlot.Value;
 
+        public CustomerMoment Moment => (CustomerMoment)_moment.Value;
+
         /// <summary>
-        /// What this client is saying out loud right now, or null when they are saying nothing: still
-        /// walking in, further back in the queue, or off to a cabin. Derived on every machine from the
-        /// errand and the slot that already replicate, so what is said needs nothing on the wire.
-        ///
-        /// The code is said rather than printed in a prompt (tech plan C29): it is the client's line, and
-        /// the player hears it from anywhere near the window, not only while aiming at them.
+        /// What this client is saying out loud right now, or null. Each moment has its own stretch of the
+        /// visit it is said over: the arrival line while they stand at the window, the thanks on the walk
+        /// to the cabin, the verdict on the walk out. Everything that decides it already replicates - the
+        /// moment and the line number are two bytes - and the words come from the lines config on each
+        /// machine (tech plan C29, C30).
         /// </summary>
         public string SpokenLine
         {
             get
             {
-                if (_queueSlot.Value != 0 || IsFitting || !HasArrived)
+                bool showing;
+                switch (Moment)
+                {
+                    case CustomerMoment.Arrived:
+                        showing = _queueSlot.Value == 0 && !IsFitting && HasArrived;
+                        break;
+                    case CustomerMoment.HandedOver:
+                    case CustomerMoment.HandedOverSpoiled:
+                        showing = Fitting == FitStep.ToCabin;
+                        break;
+                    default:
+                        showing = Fitting == FitStep.Leaving;
+                        break;
+                }
+
+                if (!showing)
                 {
                     return null;
                 }
 
-                return Errand == CustomerErrand.Bring
-                    ? $"Возврат, {_bringCount.Value} шт."
-                    : WantedCode();
+                DefinitionRegistry registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
+                string[] lines = LinesFor(registry != null ? registry.CustomerLines : null);
+                if (lines == null || lines.Length == 0)
+                {
+                    // Nothing authored for this moment is silence, except at the window, where a client
+                    // who says nothing would leave the crew guessing what to fetch.
+                    if (Moment != CustomerMoment.Arrived)
+                    {
+                        return null;
+                    }
+
+                    return Errand == CustomerErrand.Bring ? $"Возврат, {_bringCount.Value} шт." : WantedCode();
+                }
+
+                return lines[_line.Value % lines.Length]
+                    .Replace("{code}", WantedCode())
+                    .Replace("{count}", _bringCount.Value.ToString());
             }
         }
 
-        /// <summary>The zone the spoken code belongs to, for the colour chip; -1 when there is no code.</summary>
-        public int SpokenZone => Errand == CustomerErrand.Bring ? -1 : _zone.Value;
+        private string[] LinesFor(CustomerLinesConfig config)
+        {
+            if (config == null)
+            {
+                return null;
+            }
+
+            switch (Moment)
+            {
+                case CustomerMoment.Arrived:
+                    return Errand == CustomerErrand.Bring ? config.arrivedWithReturns : config.arrived;
+                case CustomerMoment.HandedOver:
+                    return config.handedOver;
+                case CustomerMoment.HandedOverSpoiled:
+                    return config.handedOverSpoiled;
+                case CustomerMoment.Kept:
+                    return config.kept;
+                case CustomerMoment.Declined:
+                    return config.declined;
+                case CustomerMoment.Refused:
+                    return config.refused;
+                case CustomerMoment.ReturnsTaken:
+                    return config.returnsTaken;
+                default:
+                    return null;
+            }
+        }
+
+        /// <summary>The zone the spoken code belongs to, for the colour chip; -1 when no code is being said.</summary>
+        public int SpokenZone =>
+            Errand == CustomerErrand.Bring || Moment != CustomerMoment.Arrived ? -1 : _zone.Value;
 
         /// <summary>Host side: which parcel this client is owed, or null once it has gone.</summary>
         public Parcel Wanted => SurfaceRegistry.FindParcel(_parcelObjectId.Value);
@@ -248,6 +339,7 @@ namespace BoxCo.Gameplay
             _zone.Value = zone;
             _number.Value = number;
             _bringCount.Value = (byte)Mathf.Clamp(bringCount, 0, 255);
+            ServerSay(CustomerMoment.Arrived);
         }
 
         /// <summary>Whether the host has already worked out that their parcel is not coming.</summary>

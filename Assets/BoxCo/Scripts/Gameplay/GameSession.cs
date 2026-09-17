@@ -139,6 +139,11 @@ namespace BoxCo.Gameplay
         /// Clients who have their box and are trying it on. Off the queue, so the window keeps
         /// working while they do (§05), and the day is not over until they are done.
         /// </summary>
+        /// <summary>
+        /// Clients out of the queue but still in the depot: off to a cabin, behind its door, or walking
+        /// back out to the street - including anyone who was refused, who leaves on foot so they can say
+        /// something on the way rather than vanishing at the counter.
+        /// </summary>
         private readonly List<Customer> _fitting = new List<Customer>();
 
         // When each of them shut the door behind themselves.
@@ -2027,6 +2032,7 @@ namespace BoxCo.Gameplay
 
             if (customer.Undropped.Count == 0 && customer.Dropped.Count == 0)
             {
+                customer.ServerSay(CustomerMoment.ReturnsTaken);
                 Dismiss(customer);
             }
         }
@@ -2080,6 +2086,7 @@ namespace BoxCo.Gameplay
             // about what is coming. It is a roll nobody can be punished by, which is the only kind
             // §04 allows.
             customer.ServerBeginFitting(cabin, Random.value < _registry.Balance.clientKeepChance);
+            customer.ServerSay(parcel.IsSpoiled ? CustomerMoment.HandedOverSpoiled : CustomerMoment.HandedOver);
 
             // Parked on the cabin's shelf like on any other surface, so it is simply somewhere else in
             // the depot rather than a parcel in a state nothing else knows about.
@@ -2155,6 +2162,7 @@ namespace BoxCo.Gameplay
             }
 
             customer.ServerSetFitStep(FitStep.Leaving);
+            customer.ServerSay(customer.KeepsIt ? CustomerMoment.Kept : CustomerMoment.Declined);
 
             if (parcel == null)
             {
@@ -2237,7 +2245,11 @@ namespace BoxCo.Gameplay
             }
 
             customer.Dropped.Clear();
-            InstanceFinder.ServerManager.Despawn(customer.gameObject);
+
+            // Out on foot, the way a client leaves a cabin: the walk is where their parting line is said,
+            // and the fitting pass despawns them once they reach the street.
+            customer.ServerSetFitStep(FitStep.Leaving);
+            _fitting.Add(customer);
 
             for (int i = index; i < _queue.Count; i++)
             {
@@ -2259,6 +2271,8 @@ namespace BoxCo.Gameplay
             {
                 return;
             }
+
+            customer.ServerSay(CustomerMoment.Refused);
 
             // Sending a bringer away is not a refusal in the scored sense - nothing was asked of us.
             if (customer.Errand == CustomerErrand.Bring)
