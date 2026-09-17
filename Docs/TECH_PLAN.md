@@ -84,7 +84,8 @@ left — builds on its night rules.
 | M9.1 — the ledger ✅ | equipment is a replicated record list (racks, fridge, scales, cabins) built by a keeper on every machine; the ledger on the base desk sells kits by the piece and equipment by the record, at night only, host-validated; progress gates on the lines (C25); content gates — no cold without a fridge, no heavy without the scales, no zone without its rack (C4 reversed); kits are bought, never refilled (C26) | ✅ |
 | M9.2 — rearranging ✅ | night-only: aim at a rack, the fridge, the scales or a cabin, a translucent copy follows the aim on the cell grid, ПКМ turns it in quarter steps, ЛКМ sets it down where the floor is free (host-tested with the same overlap the pallet uses); the record's pose is the only thing that changes and the boxes ride along because they are parented to the shelves (C28) | ✅ |
 | M9.3 — the premises | §09 v2.2's *expanding the premises* by progress — nothing to build until the GDD says what a bigger hall is (C27) | later |
-| M10 — world | morning news, event catalog (mostly post-demo), full svodka spec, garage-sale poster | → демка |
+| M10.1 — the news board ✅ | world events are assets (`WorldEventDefinition`: headline, body, one effect, weight) listed on the registry; the host draws tomorrow's event when tomorrow's pallet is packed and announces it in the morning; a board on the hall wall reads it, the hud shows it for the morning and while the board is aimed at; two placeholder events - a quiet day, and a competitor opening nearby that packs a smaller day (C33) | ✅ |
+| M10 — world, the rest | full svodka spec (waits for §07), garage-sale poster (on top of M10.1), the rest of the event catalog (post-demo) | → демка |
 | M4 (floating) | Steam, four players, audio re-test | waits for people |
 
 What is left and in what order, written for the next pass: `Docs/HANDOFF.md`.
@@ -358,6 +359,14 @@ The old A1–A33 list tracked GDD v1 and is retired with it (git history keeps i
   `shipperParcelsMax` (1) box each - all placeholders. Unlike returns, the box can carry hidden
   properties under the same content gates, so the scanner and scales have a reason to be used on
   intake. Refusing a sender is sending them away, like a client with returns: no reputation.
+- **C33. Morning news.** §09 is a stub: "текст и один системный флаг", examples only; format, tone,
+  catalogue and frequency are "не проработано". Placeholder: one event every day, a weighted draw over
+  `DefinitionRegistry.worldEvents` made on the host when the next pallet is packed (so an effect on the
+  day's size lands in the cargo) and shown the next morning. One effect exists, `FewerClients`, a
+  multiplier on the manifest - a smaller day, never a harder one, so a random draw never costs the crew
+  anything they could have avoided. Lasts one day ("на несколько дней" in §09 needs a duration field
+  once it matters). Day one draws only events marked `allowedOnDayOne`. «Более придирчивые клиенты»
+  and sabotage are not built: the first has no mechanic to change, the second is §09's open question.
 - **C28. How furniture moves.** §01 says only *when* (at night) and §00 says *what it is like*
   (Supermarket Together). Placeholder: no carrying - the piece stays put with its boxes until the
   set-down is accepted, and a ghost shows where it would go. Snapped to the storage cell, turned in

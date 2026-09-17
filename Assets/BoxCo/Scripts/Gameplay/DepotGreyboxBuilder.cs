@@ -71,6 +71,10 @@ namespace BoxCo.Gameplay
                 ToolRackBuilder.Build(root, config, toolTheme,
                     new Vector3(config.mopBracketOffset.x, 0f, -hallHalfZ + config.mopBracketOffset.y));
 
+                NewsBoardBuilder.Build(root, toolTheme, new Vector3(
+                    config.newsBoardOffset.x, config.newsBoardOffset.y,
+                    -hallHalfZ + config.wallThickness * 0.5f + 0.02f));
+
                 ToolRackBuilder.BuildBaseDesk(root, config, balance, toolTheme,
                     new Vector3(-hallHalfX + config.baseDeskOffset.x, 0f, config.baseDeskOffset.y));
 

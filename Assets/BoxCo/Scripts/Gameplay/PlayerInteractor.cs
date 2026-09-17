@@ -57,6 +57,9 @@ namespace BoxCo.Gameplay
         /// </summary>
         public Parcel Focus { get; private set; }
 
+        /// <summary>Whatever the crosshair is on and answering, or null.</summary>
+        public IInteractable Target => _target;
+
         /// <summary>Where the aim ray met the world this frame; the far end when it hit nothing.</summary>
         /// <summary>Where the aim comes from - lent to the furniture mover, which casts its own ray.</summary>
         public Transform AimSource => aimSource;

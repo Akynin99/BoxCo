@@ -41,7 +41,7 @@ Working habits that carried the work, worth keeping:
   adding the BOM when the file has Cyrillic; normalise CRLF→LF on read because git autocrlf
   rewrites files). `Tools/check.py` is the verification pass; run it after every change.
 - Hand-authored assets use fixed GUIDs: scripts `b0c000NN…`, assets `b0c100NN…`, folders
-  `b0c300NN…`. Next free: script `b0c00069`, asset `b0c1002a`.
+  `b0c300NN…`. Next free: script `b0c0006b`, asset `b0c1002c`, folder `b0c30016`.
 - New scene objects are never authored in the scene: `DepotGreyboxBuilder.Build` assembles the
   depot from config at load, and anything that depends on replicated state is a **keeper** —
   `PalletKeeper`, `PuddleKeeper`, `RubbishKeeper`, `EquipmentKeeper` — that reconciles local
@@ -158,7 +158,7 @@ What exists: `ShiftPhase.Morning` (auto-ends after a beat), `ShiftReport` + `Shi
 the svodka screen (`InteractionHud.BuildReport/BuildBlame`, with «Закуплено» since M9.1), the
 daylight rig, the skylight. No news, no events.
 
-**M10.1 — the news board.** A world-space board on the hall wall (built by the greybox from config
+**M10.1 — the news board. ✅ Done — see C33; `WorldEventDefinition`, `NewsBoard`, `GameSession.PickNews`.** A world-space board on the hall wall (built by the greybox from config
 offsets like the mop bracket) that shows one headline in the morning; also on the HUD banner.
 Data: `WorldEventDefinition` ScriptableObjects (`id`, headline, body, one *flag* — §09: "текст и
 один системный флаг"), listed in a `WorldEventCatalog` asset in `Resources` or on the registry.

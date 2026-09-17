@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BoxCo.Data
@@ -22,6 +23,12 @@ namespace BoxCo.Data
         [Tooltip("What clients say at each moment. Lines are text, so adding one needs no programmer.")]
         [SerializeField] private CustomerLinesConfig customerLines;
 
+        [Tooltip("Every world event that can be the morning's news. Order here does not matter: the network " +
+                 "index is the position in this list sorted by id.")]
+        [SerializeField] private WorldEventDefinition[] worldEvents;
+
+        [System.NonSerialized] private List<WorldEventDefinition> _sortedEvents;
+
         [Tooltip("The one prefab every parcel in the game is spawned from. What a parcel is, is data.")]
         [SerializeField] private GameObject parcelPrefab;
 
@@ -37,6 +44,37 @@ namespace BoxCo.Data
         public AudioConfig Audio => audio;
         public VisualTheme Theme => theme;
         public CustomerLinesConfig CustomerLines => customerLines;
+
+        /// <summary>The world events sorted ordinally by id, so an index means the same event on every machine.</summary>
+        public IReadOnlyList<WorldEventDefinition> WorldEvents
+        {
+            get
+            {
+                if (_sortedEvents == null)
+                {
+                    _sortedEvents = new List<WorldEventDefinition>();
+                    if (worldEvents != null)
+                    {
+                        foreach (WorldEventDefinition definition in worldEvents)
+                        {
+                            if (definition != null && !_sortedEvents.Contains(definition))
+                            {
+                                _sortedEvents.Add(definition);
+                            }
+                        }
+                    }
+
+                    _sortedEvents.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
+                }
+
+                return _sortedEvents;
+            }
+        }
+
+        public WorldEventDefinition EventAt(int index) =>
+            index >= 0 && index < WorldEvents.Count ? WorldEvents[index] : null;
+
+        private void OnValidate() => _sortedEvents = null;
         public GameObject ParcelPrefab => parcelPrefab;
         public GameObject SessionPrefab => sessionPrefab;
         public GameObject CustomerPrefab => customerPrefab;
@@ -44,6 +82,9 @@ namespace BoxCo.Data
         /// <summary>Validates the wiring. Kept as a method so the loading path never changes shape.</summary>
         public void Build()
         {
+            // The asset outlives play sessions in the editor; a list edited in between must be re-sorted.
+            _sortedEvents = null;
+
             if (balance == null)
             {
                 Debug.LogError("[BOXCO] Definition registry has no balance config assigned.", this);

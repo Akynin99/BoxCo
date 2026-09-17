@@ -286,6 +286,9 @@ namespace BoxCo.Data
         [Tooltip("Where the mop's bracket is, from the hall's south wall and along it.")]
         public Vector2 mopBracketOffset = new Vector2(-2.6f, 0.45f);
 
+        [Tooltip("The news board on the hall's south wall: x along the wall, y the height of its centre.")]
+        public Vector2 newsBoardOffset = new Vector2(-6.5f, 1.55f);
+
         [Tooltip("How high up the wall the mop hangs.")]
         public float mopRestHeight = 1.25f;
 

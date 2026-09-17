@@ -608,3 +608,36 @@
     -unity-font-style: bold;
     color: var(--boxco-text);
 }
+
+/* The morning news: under the banner, for the morning and while the board is aimed at. */
+.news-card {
+    position: absolute;
+    top: 60px;
+    left: 50%;
+    width: 560px;
+    translate: -50% 0;
+    background-color: var(--boxco-hud-card);
+    border-radius: 8px;
+    padding: 12px 16px;
+}
+
+.news-kicker {
+    font-size: 12px;
+    color: var(--boxco-accent);
+    -unity-font-style: bold;
+}
+
+.news-headline {
+    font-size: 20px;
+    -unity-font-style: bold;
+    color: var(--boxco-text);
+    white-space: normal;
+    margin-top: 2px;
+}
+
+.news-body {
+    font-size: 14px;
+    color: var(--boxco-text-dim);
+    white-space: normal;
+    margin-top: 4px;
+}

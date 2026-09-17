@@ -45,6 +45,9 @@ namespace BoxCo.UI
         private Label _fps;
         private Label _prompt;
         private Label _notice;
+        private VisualElement _newsCard;
+        private Label _newsHeadline;
+        private Label _newsBody;
         private VisualElement _addressCard;
         private VisualElement _sectorChip;
         private Label _sectorLetter;
@@ -142,6 +145,9 @@ namespace BoxCo.UI
             _fps = _root.Q<Label>("fps");
             _prompt = _root.Q<Label>("prompt");
             _notice = _root.Q<Label>("notice");
+            _newsCard = _root.Q<VisualElement>("news-card");
+            _newsHeadline = _root.Q<Label>("news-headline");
+            _newsBody = _root.Q<Label>("news-body");
             _addressCard = _root.Q<VisualElement>("address-card");
             _sectorChip = _root.Q<VisualElement>("sector-chip");
             _sectorLetter = _root.Q<Label>("sector-letter");
@@ -181,6 +187,7 @@ namespace BoxCo.UI
             UpdatePrompt();
             UpdateAddressCard();
             UpdateReport();
+            UpdateNews();
 
             DefinitionRegistry registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
             _speech?.Update(_camera, registry != null ? registry.Greybox : null);
@@ -276,6 +283,25 @@ namespace BoxCo.UI
         /// Carrying it is the moment the question is actually asked - the box is in the way of the view and
         /// the answer decides which rack the player walks to.
         /// </summary>
+        /// <summary>
+        /// The day's news: up on its own for the morning, which is the phase that exists to look around,
+        /// and whenever the board is aimed at after that. No countdown takes it down - the phase does.
+        /// </summary>
+        private void UpdateNews()
+        {
+            GameSession session = GameSession.Instance;
+            WorldEventDefinition news = session != null ? session.TodayNews : null;
+            bool show = news != null
+                        && (session.Phase == ShiftPhase.Morning || _interactor.Target is NewsBoard);
+
+            MenuScreens.SetVisible(_newsCard, show);
+            if (show)
+            {
+                _newsHeadline.text = news.Headline;
+                _newsBody.text = news.Body;
+            }
+        }
+
         private void UpdateAddressCard()
         {
             Parcel parcel = _interactor.Focus;

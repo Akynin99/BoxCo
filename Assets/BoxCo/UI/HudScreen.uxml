@@ -7,6 +7,11 @@
             <ui:Label name="fps" class="hud-chip" />
             <ui:Label class="hud-chip" text="F1 — обучение" />
         </ui:VisualElement>
+        <ui:VisualElement name="news-card" class="news-card">
+            <ui:Label text="Новости" class="news-kicker" />
+            <ui:Label name="news-headline" class="news-headline" />
+            <ui:Label name="news-body" class="news-body" />
+        </ui:VisualElement>
         <ui:Label name="prompt" class="hud-prompt" />
         <ui:Label name="notice" class="hud-notice" />
         <ui:VisualElement name="address-card" class="address-card">

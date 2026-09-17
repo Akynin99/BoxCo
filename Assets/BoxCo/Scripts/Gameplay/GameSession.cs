@@ -119,6 +119,16 @@ namespace BoxCo.Gameplay
 
         private ushort _equipmentCounter;
 
+        /// <summary>
+        /// Today's news: an index into the registry's sorted world events, or -1 for none. Replicated
+        /// because the board and the morning screen read it; what the event *does* happened on the host
+        /// the evening before, when the day's cargo was packed.
+        /// </summary>
+        private readonly SyncVar<short> _newsToday = new SyncVar<short>(-1);
+
+        /// <summary>Host only: the event the next pallet was packed under, announced when that day begins.</summary>
+        private short _newsTomorrow = -1;
+
         /// <summary>One planned visit to the window. The day is the list of these.</summary>
         private struct PlannedClient
         {
@@ -318,6 +328,8 @@ namespace BoxCo.Gameplay
         public IEnumerable<PalletRecord> Pallets => _pallets;
         public IEnumerable<PuddleRecord> Puddles => _puddles;
         public int KitsLeft => _kitsLeft.Value;
+
+        public WorldEventDefinition TodayNews => _registry != null ? _registry.EventAt(_newsToday.Value) : null;
 
         public IReadOnlyList<EquipmentRecord> EquipmentRecords => _equipment;
 
@@ -829,6 +841,9 @@ namespace BoxCo.Gameplay
             _events.Clear();
             _report.Value = new ShiftReport { DayNumber = 1, MoneyAfter = _money.Value };
 
+            _newsTomorrow = PickNews(1);
+            _newsToday.Value = _newsTomorrow;
+
             SpawnPalletForDay(1);
             PromoteTomorrowPlan();
             _kitsLeft.Value = Mathf.Max(0, _registry.Balance.startingKits);
@@ -845,6 +860,10 @@ namespace BoxCo.Gameplay
         private void StartEvening()
         {
             _clientsLeft.Value = 0;
+
+            // Tomorrow's news is decided now, because it can change how much tomorrow's pallet carries.
+            // The crew read it in the morning, as the reason the day is the size it is (§01, §09).
+            _newsTomorrow = PickNews(_dayNumber.Value + 1);
 
             // Packed while the vehicle is still out on the street, so it rides in on the bed and the
             // crew watch it arrive - which is the whole of "the vehicle brings the pallet" (§01 v2.2).
@@ -929,6 +948,7 @@ namespace BoxCo.Gameplay
             _report.Value = new ShiftReport { DayNumber = _dayNumber.Value, MoneyAfter = _money.Value };
 
             // Kits are not refilled: what is on the shelf is what was bought (§03).
+            _newsToday.Value = _newsTomorrow;
             PromoteTomorrowPlan();
             SetPhase(ShiftPhase.Morning);
             Debug.Log($"[BOXCO] Day {_dayNumber.Value}: {_todayPlan.Count} clients coming.");
@@ -1721,9 +1741,62 @@ namespace BoxCo.Gameplay
             int crew = Mathf.Clamp(ServerManager.Clients.Count, 1, 4);
             float t = (crew - 1) / 3f;
             float dayOne = Mathf.Lerp(balance.parcelsDayOneSolo, balance.parcelsDayOneFourPlayers, t);
-            return Mathf.Min(balance.parcelsPerDayMax,
+            int size = Mathf.Min(balance.parcelsPerDayMax,
                 Mathf.RoundToInt(dayOne) + balance.parcelsPerDayGrowth * (day - 1));
+
+            // The news the pallet is packed under. Always a smaller day, never a harder one: fewer clients
+            // is less money, not a punishment the crew could not have avoided (§09, and the second law).
+            WorldEventDefinition news = _registry.EventAt(_newsTomorrow);
+            if (news != null && news.Effect == WorldEventEffect.FewerClients)
+            {
+                size = Mathf.Max(1, Mathf.RoundToInt(size * Mathf.Clamp01(news.Magnitude)));
+            }
+
+            return size;
         }
+
+        /// <summary>
+        /// Host side: a weighted draw over the world events for the given day. Only news, and at most a
+        /// quieter day, can come of it - an event that costs the crew something would be randomness
+        /// leading to a penalty. Day one never draws an event that changes anything.
+        /// </summary>
+        private short PickNews(int day)
+        {
+            IReadOnlyList<WorldEventDefinition> events = _registry.WorldEvents;
+            int total = 0;
+            for (int i = 0; i < events.Count; i++)
+            {
+                if (CanBeNews(events[i], day))
+                {
+                    total += events[i].Weight;
+                }
+            }
+
+            if (total <= 0)
+            {
+                return -1;
+            }
+
+            int roll = Random.Range(0, total);
+            for (int i = 0; i < events.Count; i++)
+            {
+                if (!CanBeNews(events[i], day))
+                {
+                    continue;
+                }
+
+                roll -= events[i].Weight;
+                if (roll < 0)
+                {
+                    return (short)i;
+                }
+            }
+
+            return -1;
+        }
+
+        private static bool CanBeNews(WorldEventDefinition definition, int day) =>
+            definition != null && definition.Weight > 0 && (day > 1 || definition.AllowedOnDayOne);
 
         private ParcelSize RollSize(BalanceConfig balance)
         {
