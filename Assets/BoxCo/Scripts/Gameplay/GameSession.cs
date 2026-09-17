@@ -122,7 +122,7 @@ namespace BoxCo.Gameplay
         /// <summary>One planned visit to the window. The day is the list of these.</summary>
         private struct PlannedClient
         {
-            public bool Bringer;
+            public CustomerErrand Errand;
             public int ParcelObjectId;
             public short Zone;
             public short Number;
@@ -1657,7 +1657,7 @@ namespace BoxCo.Gameplay
 
                 _tomorrowPlan.Add(new PlannedClient
                 {
-                    Bringer = false,
+                    Errand = CustomerErrand.Collect,
                     ParcelObjectId = parcel.ObjectId,
                     Zone = (short)parcel.Zone,
                     Number = parcel.CodeNumber
@@ -1679,9 +1679,26 @@ namespace BoxCo.Gameplay
             {
                 _tomorrowPlan.Add(new PlannedClient
                 {
-                    Bringer = true,
+                    Errand = CustomerErrand.Bring,
                     ParcelObjectId = -1,
                     BringCount = Random.Range(1, Mathf.Max(1, balance.bringerParcelsMax) + 1)
+                });
+            }
+
+            // Planned the evening before, so the threshold is read against the progress the crew had
+            // when the vehicle came - the day that crosses it is the last one without senders.
+            if (_progress.Value < balance.shipmentsUnlockProgress)
+            {
+                return;
+            }
+
+            for (int i = 0; i < Mathf.Max(0, balance.shippersPerDay); i++)
+            {
+                _tomorrowPlan.Add(new PlannedClient
+                {
+                    Errand = CustomerErrand.Ship,
+                    ParcelObjectId = -1,
+                    BringCount = Random.Range(1, Mathf.Max(1, balance.shipperParcelsMax) + 1)
                 });
             }
         }
@@ -1842,7 +1859,7 @@ namespace BoxCo.Gameplay
             _todayPlan.RemoveAt(0);
 
             // A collector whose parcel is somehow gone is a plan entry, not a person - skip it.
-            if (!plan.Bringer && SurfaceRegistry.FindParcel(plan.ParcelObjectId) == null)
+            if (plan.Errand == CustomerErrand.Collect && SurfaceRegistry.FindParcel(plan.ParcelObjectId) == null)
             {
                 Debug.LogError("[BOXCO] A planned client's parcel does not exist; skipping them.", this);
                 return;
@@ -1858,7 +1875,7 @@ namespace BoxCo.Gameplay
             }
 
             customer.ServerInitialize(
-                plan.Bringer ? CustomerErrand.Bring : CustomerErrand.Collect,
+                plan.Errand,
                 windowIndex: 0,
                 queueSlot: _queue.Count,
                 parcelObjectId: plan.ParcelObjectId,
@@ -1866,17 +1883,25 @@ namespace BoxCo.Gameplay
                 number: plan.Number,
                 bringCount: plan.BringCount);
 
-            if (plan.Bringer)
+            if (plan.Errand != CustomerErrand.Collect)
             {
+                BalanceConfig balance = _registry.Balance;
                 int zones = ZonesInUse;
+
+                // A sender's box is their own and arrives sealed, so it can be anything a pallet box can
+                // be - under the same content gates. Returns stay plain, as they always were.
+                bool own = plan.Errand == CustomerErrand.Ship;
 
                 for (int i = 0; i < plan.BringCount; i++)
                 {
                     customer.Undropped.Add(new ParcelSpec
                     {
-                        Size = RollSize(_registry.Balance),
-                        Storage = StorageKind.Normal,
-                        Fragile = Random.value < _registry.Balance.fragileChance,
+                        Size = RollSize(balance),
+                        Storage = own && HasFridge && Random.value < balance.coldChance
+                            ? StorageKind.Cold
+                            : StorageKind.Normal,
+                        Fragile = Random.value < balance.fragileChance,
+                        Heavy = own && HasScales && Random.value < balance.heavyChance,
                         Zone = (short)Random.Range(0, zones),
                         Outbound = true
                     });
@@ -1886,8 +1911,8 @@ namespace BoxCo.Gameplay
             InstanceFinder.ServerManager.Spawn(instance);
             _queue.Add(customer);
 
-            Debug.Log(plan.Bringer
-                ? $"[BOXCO] A client is bringing {plan.BringCount} returns."
+            Debug.Log(plan.Errand == CustomerErrand.Bring ? $"[BOXCO] A client is bringing {plan.BringCount} returns."
+                : plan.Errand == CustomerErrand.Ship ? $"[BOXCO] A client is sending {plan.BringCount} parcels."
                 : $"[BOXCO] A client is coming for {customer.WantedCode()}.");
         }
 
@@ -1906,7 +1931,7 @@ namespace BoxCo.Gameplay
                 StorageSurface counter = _counters[w];
                 Customer customer = HeadOfQueue(w);
 
-                if (customer != null && customer.Errand == CustomerErrand.Bring)
+                if (customer != null && customer.BringsParcels)
                 {
                     ServeBringer(customer, counter);
                     continue;
@@ -2275,7 +2300,7 @@ namespace BoxCo.Gameplay
             customer.ServerSay(CustomerMoment.Refused);
 
             // Sending a bringer away is not a refusal in the scored sense - nothing was asked of us.
-            if (customer.Errand == CustomerErrand.Bring)
+            if (customer.BringsParcels)
             {
                 Dismiss(customer);
                 return;

@@ -50,6 +50,16 @@ namespace BoxCo.Data
                  "hold the rest, so a big armful is a queue that stops until the counter is cleared.")]
         public int bringerParcelsMax = 3;
 
+        [Tooltip("Progress at which clients start coming to send parcels of their own (§05: 'открывается по " +
+                 "прогрессии'). Placeholder threshold, tech plan C32.")]
+        public int shipmentsUnlockProgress = 15;
+
+        [Tooltip("Clients per day who come to send a parcel, once shipments are unlocked.")]
+        public int shippersPerDay = 1;
+
+        [Tooltip("Most boxes one sender brings.")]
+        public int shipperParcelsMax = 1;
+
         [Header("Parcel generation")]
         [Tooltip("Relative chance of each size class in a pallet: Small, Medium, Large.")]
         public float[] sizeWeights = { 4f, 4f, 2f };

@@ -80,7 +80,7 @@ left — builds on its night rules.
 | M7.2 — the code, spoken ✅ | the client at the window says the code in a speech bubble over their head (a zone-coloured chip and the code; a bringer says how many returns), drawn by the hud at the head's screen point, visible from anywhere within earshot; the prompt no longer repeats it and only offers the refusal (C29) | ✅ |
 | M7.3 — replies ✅ | clients speak at seven moments - at the window, on the way to the cabin (with a dented-box variant), on the way out having kept or declined it, when refused, when their returns are taken - in the same bubble; lines are data in `CustomerLinesConfig` with `{code}`/`{count}`; the host sends only the moment and a line number; refused clients now walk out instead of vanishing (C30) | ✅ |
 | M7.4 — the pre-handover check | not built: under §02.1 the box's condition is visible to the naked eye, and §99 asks whether a separate instrument is needed at all (C31) | waits for §99 |
-| **M7.5 — a client's own shipment** | §05's third request type, unlocked by progress | next |
+| M7.5 — a client's own shipment ✅ | once progress reaches `shipmentsUnlockProgress`, each day plans `shippersPerDay` senders: a third errand, handled at the counter like returns, whose box is their own - cold/fragile/heavy under the same gates as pallet cargo - and leaves outbound on the evening vehicle; own lines, own jacket colour (C32) | ✅ |
 | M9.1 — the ledger ✅ | equipment is a replicated record list (racks, fridge, scales, cabins) built by a keeper on every machine; the ledger on the base desk sells kits by the piece and equipment by the record, at night only, host-validated; progress gates on the lines (C25); content gates — no cold without a fridge, no heavy without the scales, no zone without its rack (C4 reversed); kits are bought, never refilled (C26) | ✅ |
 | M9.2 — rearranging ✅ | night-only: aim at a rack, the fridge, the scales or a cabin, a translucent copy follows the aim on the cell grid, ПКМ turns it in quarter steps, ЛКМ sets it down where the floor is free (host-tested with the same overlap the pallet uses); the record's pose is the only thing that changes and the boxes ride along because they are parented to the shelves (C28) | ✅ |
 | M9.3 — the premises | §09 v2.2's *expanding the premises* by progress — nothing to build until the GDD says what a bigger hall is (C27) | later |
@@ -350,6 +350,14 @@ The old A1–A33 list tracked GDD v1 and is retired with it (git history keeps i
   card names the condition. A scanner reading of the same thing would be an instrument for something
   the design says needs none, so nothing is built until §99 is answered. If the answer is yes, the
   cheapest form is two more symbols on the scanner screen (`Scanner`, `StationKit`).
+- **C32. A client's own shipment.** §05: "принять личную посылку клиента, оформить и положить в
+  исходящее — открывается по прогрессии"; §04: it goes "по адресу", not to the aggregator. What
+  «оформить» means is not written, so no step is added: the sender puts the box on the counter, the
+  crew take it in, it rides the evening vehicle like any outbound box (separate address logistics are
+  post-demo in §99). Unlocked at `shipmentsUnlockProgress` (15), `shippersPerDay` (1) per day with
+  `shipperParcelsMax` (1) box each - all placeholders. Unlike returns, the box can carry hidden
+  properties under the same content gates, so the scanner and scales have a reason to be used on
+  intake. Refusing a sender is sending them away, like a client with returns: no reputation.
 - **C28. How furniture moves.** §01 says only *when* (at night) and §00 says *what it is like*
   (Supermarket Together). Placeholder: no carrying - the piece stays put with its boxes until the
   set-down is accepted, and a ghost shows where it would go. Snapped to the storage cell, turned in

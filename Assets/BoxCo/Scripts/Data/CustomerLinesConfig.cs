@@ -32,6 +32,13 @@ namespace BoxCo.Data
             "Хочу сдать обратно. {count} шт."
         };
 
+        [Tooltip("A client sending a parcel of their own has reached the window. May contain {count}.")]
+        public string[] arrivedWithShipment =
+        {
+            "Хочу отправить посылку",
+            "Примите на отправку, пожалуйста"
+        };
+
         [Header("Walking to the cabin with the box")]
         public string[] handedOver =
         {
@@ -68,7 +75,7 @@ namespace BoxCo.Data
             "Зайду в другой пункт"
         };
 
-        [Tooltip("A client with returns saw all of them taken off the counter.")]
+        [Tooltip("A client with returns or a shipment saw all of it taken off the counter.")]
         public string[] returnsTaken =
         {
             "Всё, спасибо",

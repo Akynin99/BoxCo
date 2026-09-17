@@ -49,7 +49,14 @@ namespace BoxCo.Gameplay
         Collect = 0,
 
         /// <summary>Here to hand in returns, which leave on the evening vehicle.</summary>
-        Bring = 1
+        Bring = 1,
+
+        /// <summary>
+        /// Here to send a parcel of their own (§05's third request, unlocked by progress). Handled at the
+        /// counter exactly like returns - put down, taken in, off on the evening vehicle - but the box is
+        /// the client's own, so it can be cold, fragile or heavy like anything off a pallet.
+        /// </summary>
+        Ship = 2
     }
 
     /// <summary>
@@ -118,6 +125,9 @@ namespace BoxCo.Gameplay
         private readonly List<int> _dropped = new List<int>();
 
         public CustomerErrand Errand => (CustomerErrand)_errand.Value;
+
+        /// <summary>Puts boxes on the counter rather than waiting for one: returns, or a shipment.</summary>
+        public bool BringsParcels => Errand != CustomerErrand.Collect;
 
         public int Cabin => _cabin.Value;
         public FitStep Fitting => (FitStep)_fitStep.Value;
@@ -247,7 +257,15 @@ namespace BoxCo.Gameplay
                         return null;
                     }
 
-                    return Errand == CustomerErrand.Bring ? $"Возврат, {_bringCount.Value} шт." : WantedCode();
+                    switch (Errand)
+                    {
+                        case CustomerErrand.Bring:
+                            return $"Возврат, {_bringCount.Value} шт.";
+                        case CustomerErrand.Ship:
+                            return "Отправить посылку";
+                        default:
+                            return WantedCode();
+                    }
                 }
 
                 return lines[_line.Value % lines.Length]
@@ -266,7 +284,15 @@ namespace BoxCo.Gameplay
             switch (Moment)
             {
                 case CustomerMoment.Arrived:
-                    return Errand == CustomerErrand.Bring ? config.arrivedWithReturns : config.arrived;
+                    switch (Errand)
+                    {
+                        case CustomerErrand.Bring:
+                            return config.arrivedWithReturns;
+                        case CustomerErrand.Ship:
+                            return config.arrivedWithShipment;
+                        default:
+                            return config.arrived;
+                    }
                 case CustomerMoment.HandedOver:
                     return config.handedOver;
                 case CustomerMoment.HandedOverSpoiled:
@@ -286,7 +312,7 @@ namespace BoxCo.Gameplay
 
         /// <summary>The zone the spoken code belongs to, for the colour chip; -1 when no code is being said.</summary>
         public int SpokenZone =>
-            Errand == CustomerErrand.Bring || Moment != CustomerMoment.Arrived ? -1 : _zone.Value;
+            BringsParcels || Moment != CustomerMoment.Arrived ? -1 : _zone.Value;
 
         /// <summary>Host side: which parcel this client is owed, or null once it has gone.</summary>
         public Parcel Wanted => SurfaceRegistry.FindParcel(_parcelObjectId.Value);
@@ -449,6 +475,12 @@ namespace BoxCo.Gameplay
             if (Errand == CustomerErrand.Bring)
             {
                 prompt = "Сдаёт возвраты на стойку     [E] Выпроводить";
+                return true;
+            }
+
+            if (Errand == CustomerErrand.Ship)
+            {
+                prompt = "Сдаёт посылку на отправку     [E] Выпроводить";
                 return true;
             }
 

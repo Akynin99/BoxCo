@@ -137,7 +137,7 @@ answers — extend its screen to show the box's *condition* (a drop icon for dam
 crushed) so the check is "put it on the scanner before the counter". No new object. C31. §05 also
 says this blocks the returns system — note only.
 
-**M7.5 — a client's own shipment by progression.** §05 third request type: «Отправление —
+**M7.5 — a client's own shipment by progression. ✅ Done — see C32. The stamp-before-loading idea below was dropped: «оформить» is not defined, so no step was invented.** §05 third request type: «Отправление —
 принять личную посылку клиента, оформить и положить в исходящее — открывается по прогрессии».
 Bringers with returns already exist (`plan.Bringer`, `BringCount`, `Undropped` specs with
 `Outbound = true`). A shipment is the same flow with one difference: the box is *new* (no owner

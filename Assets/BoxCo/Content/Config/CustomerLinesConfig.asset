@@ -19,6 +19,9 @@ MonoBehaviour:
   arrivedWithReturns:
   - "Возврат, {count} шт."
   - "Хочу сдать обратно. {count} шт."
+  arrivedWithShipment:
+  - "Хочу отправить посылку"
+  - "Примите на отправку, пожалуйста"
   handedOver:
   - "Спасибо, сейчас примерю"
   - "О, моя!"

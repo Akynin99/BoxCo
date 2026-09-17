@@ -22,6 +22,9 @@ MonoBehaviour:
   bringersDayOne: 2
   bringersGrowthDays: 3
   bringerParcelsMax: 3
+  shipmentsUnlockProgress: 15
+  shippersPerDay: 1
+  shipperParcelsMax: 1
   sizeWeights:
   - 4
   - 4

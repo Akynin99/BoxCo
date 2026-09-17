@@ -17,6 +17,7 @@ namespace BoxCo.Gameplay
     {
         private static readonly Color CollectTint = new Color(0.78f, 0.68f, 0.44f);
         private static readonly Color BringTint = new Color(0.40f, 0.56f, 0.72f);
+        private static readonly Color ShipTint = new Color(0.52f, 0.70f, 0.50f);
 
         public static void Build(Transform parent, CustomerErrand errand)
         {
@@ -46,10 +47,10 @@ namespace BoxCo.Gameplay
             int seed = Mathf.Abs(parent.GetInstanceID());
             Color jacket = Color.Lerp(
                 VisualTheme.Pick(theme.outfit, seed, CollectTint),
-                errand == CustomerErrand.Bring ? BringTint : CollectTint,
+                errand == CustomerErrand.Bring ? BringTint : errand == CustomerErrand.Ship ? ShipTint : CollectTint,
                 0.65f);
 
-            CharacterKit.Build(parent, theme, height, jacket, seed, cap: errand == CustomerErrand.Bring);
+            CharacterKit.Build(parent, theme, height, jacket, seed, cap: errand != CustomerErrand.Collect);
         }
     }
 }
