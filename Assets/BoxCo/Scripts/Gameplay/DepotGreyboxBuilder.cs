@@ -72,6 +72,9 @@ namespace BoxCo.Gameplay
                 float bayCentreX = -(config.hallSize.x * 0.5f + config.truckBaySize.x * 0.5f);
                 ToolRackBuilder.BuildJack(root, config, toolTheme,
                     new Vector3(bayCentreX + config.jackHomeOffset.x, 0f, config.jackHomeOffset.y));
+
+                RubbishBinBuilder.Build(root, config, toolTheme,
+                    new Vector3(bayCentreX + config.rubbishBinOffset.x, 0f, config.rubbishBinOffset.y));
             }
 
             IntakeBuilder.Build(root, config, balance,
@@ -89,6 +92,11 @@ namespace BoxCo.Gameplay
             var pallets = new GameObject("Pallets");
             pallets.transform.SetParent(root, false);
             pallets.AddComponent<PalletKeeper>();
+
+            // And the film that comes off them, which lies about until somebody bins it.
+            var rubbish = new GameObject("Rubbish");
+            rubbish.transform.SetParent(root, false);
+            rubbish.AddComponent<RubbishKeeper>();
 
             BuildDaylight(root, config, hallHalfX, hallHalfZ);
             BuildFloorMarkings(root, config, balance);

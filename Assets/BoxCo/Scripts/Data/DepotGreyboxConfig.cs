@@ -244,6 +244,13 @@ namespace BoxCo.Data
                  "vehicle and go wherever the crew roll them.")]
         public Vector2 firstPalletOffset = new Vector2(1.5f, 0f);
 
+        [Header("Rubbish")]
+        [Tooltip("Where the bin stands in the bay, from the bay's middle.")]
+        public Vector2 rubbishBinOffset = new Vector2(-1.5f, -4.2f);
+
+        [Tooltip("Where a carried heap of film sits in the hands.")]
+        public Vector3 rubbishHandOffset = new Vector3(0f, -0.2f, 0.1f);
+
         [Header("The pallet jack")]
         [Tooltip("Where the jack is parked in the bay, from the bay's middle.")]
         public Vector2 jackHomeOffset = new Vector2(-1.5f, 3.5f);

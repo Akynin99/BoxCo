@@ -97,6 +97,8 @@ MonoBehaviour:
   fittingCabinColor: {r: 0.46, g: 0.42, b: 0.45, a: 1}
   fittingDoorColor: {r: 0.34, g: 0.31, b: 0.34, a: 1}
   fittingReturnOffset: {x: 1.6, y: 0.9}
+  rubbishBinOffset: {x: -1.5, y: -4.2}
+  rubbishHandOffset: {x: 0, y: -0.2, z: 0.1}
   firstPalletOffset: {x: 1.5, y: 0}
   jackHomeOffset: {x: -1.5, y: 3.5}
   jackHomeYaw: 90

@@ -265,13 +265,13 @@ namespace BoxCo.Gameplay
             return !IsCarrying && !HoldingTool && parcel != null && parcel.CanBeTaken(out string _);
         }
 
-        /// <summary>True while a mop or another tool is occupying these hands.</summary>
+        /// <summary>True while a tool or a heap of rubbish is occupying these hands.</summary>
         public bool HoldingTool
         {
             get
             {
                 _tools ??= GetComponent<ToolBelt>();
-                return _tools != null && _tools.HasTool;
+                return _tools != null && (_tools.HasTool || _tools.HasRubbish);
             }
         }
 

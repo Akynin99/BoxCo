@@ -79,7 +79,7 @@ namespace BoxCo.Gameplay
                 return true;
             }
 
-            if (interactor.Carrier.IsCarrying || interactor.HoldingTool)
+            if (interactor.Carrier.IsCarrying || interactor.HandsBusy)
             {
                 prompt = "Планшет — нужны свободные руки";
                 return true;
@@ -96,7 +96,7 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            if (!interactor.Carrier.IsCarrying && !interactor.HoldingTool)
+            if (!interactor.Carrier.IsCarrying && !interactor.HandsBusy)
             {
                 StampEditor.Ensure(interactor.gameObject).Open(this);
             }

@@ -81,6 +81,27 @@ namespace BoxCo.Gameplay
         /// <summary>Which tool, if any.</summary>
         public ToolKind? HeldTool => Belt != null ? Belt.Held : null;
 
+        /// <summary>A tool or rubbish in the hands: nothing else can be picked up.</summary>
+        public bool HandsBusy => HoldingTool || (Belt != null && Belt.HasRubbish);
+
+        /// <summary>The heap of film this player is carrying, or null.</summary>
+        public Rubbish CarriedRubbish
+        {
+            get
+            {
+                GameSession session = GameSession.Instance;
+                RubbishKeeper keeper = RubbishKeeper.Instance;
+                NetworkPlayer me = NetworkPlayer.Local;
+                if (session == null || keeper == null || me == null)
+                {
+                    return null;
+                }
+
+                int number = session.RubbishCarriedBy(me.OwnerId);
+                return number >= 0 ? keeper.Find((ushort)number) : null;
+            }
+        }
+
         /// <summary>The pallet riding this player's jack, or null.</summary>
         public Pallet CarriedPallet
         {
@@ -377,6 +398,10 @@ namespace BoxCo.Gameplay
                     ? "[ЛКМ] Поставить паллет здесь"
                     : "Здесь паллет не встанет";
             }
+            else if (_target == null && CarriedRubbish != null)
+            {
+                Prompt = HasPlacePoint ? "[ЛКМ] Бросить плёнку здесь" : "Плёнка в руках — к контейнеру";
+            }
             else if (_target == null && HoldingTool)
             {
                 Prompt = $"[ЛКМ] Повесить на место: {SharedTool.NameOf(HeldTool.Value)}";
@@ -524,6 +549,19 @@ namespace BoxCo.Gameplay
                 if (HasPlacePoint)
                 {
                     GameSession.Instance?.RequestDropPallet(carried.Number, PlacePoint, transform.eulerAngles.y);
+                }
+
+                return;
+            }
+
+            // Rubbish goes down where the player is looking. It has no home, and that is the point of
+            // it: dropped anywhere but the bin, it stays anywhere but the bin.
+            Rubbish rubbish = CarriedRubbish;
+            if (rubbish != null)
+            {
+                if (HasPlacePoint)
+                {
+                    GameSession.Instance?.RequestDropRubbish(rubbish.Number, PlacePoint, transform.eulerAngles.y);
                 }
 
                 return;

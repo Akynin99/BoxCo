@@ -99,6 +99,11 @@ namespace BoxCo.Gameplay
         /// </summary>
         private readonly List<(byte slot, byte[] mask)> _drawings = new List<(byte, byte[])>();
 
+        /// <summary>The film off every pallet that was ever cut and not yet binned.</summary>
+        private readonly SyncList<RubbishRecord> _rubbish = new SyncList<RubbishRecord>();
+
+        private ushort _rubbishCounter;
+
         /// <summary>Every puddle on the floor. Same idea as the pallets: a record, not a GameObject.</summary>
         private readonly SyncList<PuddleRecord> _puddles = new SyncList<PuddleRecord>();
 
@@ -241,8 +246,7 @@ namespace BoxCo.Gameplay
 
             // One thing in the hands at a time (§10). Checked here as well as on the client, because
             // the client's check is a prediction and this one is the rule.
-            NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
-            if (player == null || (player.Carrier != null && player.Carrier.Carried != null))
+            if (!HandsFree(sender.ClientId))
             {
                 return;
             }
@@ -262,6 +266,8 @@ namespace BoxCo.Gameplay
         /// <summary>Host side: hangs every tool this player was holding back on its bracket.</summary>
         internal void ServerReleaseToolsOf(int clientId)
         {
+            ServerDropRubbishOf(clientId);
+
             for (int i = 0; i < _toolHolders.Count; i++)
             {
                 if (_toolHolders[i] == clientId)
@@ -979,6 +985,184 @@ namespace BoxCo.Gameplay
             DepotGreyboxConfig greybox = _registry.Greybox;
             float bayCentreX = -(greybox.hallSize.x * 0.5f + greybox.truckBaySize.x * 0.5f);
             return new Vector3(bayCentreX + greybox.firstPalletOffset.x, 0f, greybox.firstPalletOffset.y);
+        }
+
+        public IEnumerable<RubbishRecord> RubbishRecords => _rubbish;
+
+        public bool HasRubbish(ushort number)
+        {
+            foreach (RubbishRecord record in _rubbish)
+            {
+                if (record.Number == number)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The film this player is carrying, if any, as its record number; -1 for none.</summary>
+        public int RubbishCarriedBy(int clientId)
+        {
+            foreach (RubbishRecord record in _rubbish)
+            {
+                if (record.Carrier == clientId)
+                {
+                    return record.Number;
+                }
+            }
+
+            return -1;
+        }
+
+        // -------------------------------------------------------------------------------------------------
+        // Rubbish. Picked up, put down, thrown away: three requests, one rule about hands.
+        // -------------------------------------------------------------------------------------------------
+
+        public void RequestTakeRubbish(ushort number) => ServerRequestTakeRubbish(number);
+
+        public void RequestDropRubbish(ushort number, Vector3 at, float yaw) =>
+            ServerRequestDropRubbish(number, at, yaw);
+
+        public void RequestBinRubbish(ushort number) => ServerRequestBinRubbish(number);
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestTakeRubbish(ushort number, NetworkConnection sender = null)
+        {
+            if (sender == null || !HandsFree(sender.ClientId))
+            {
+                return;
+            }
+
+            for (int i = 0; i < _rubbish.Count; i++)
+            {
+                RubbishRecord record = _rubbish[i];
+                if (record.Number != number || record.IsCarried)
+                {
+                    continue;
+                }
+
+                Rubbish heap = RubbishKeeper.Instance != null ? RubbishKeeper.Instance.Find(number) : null;
+                NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
+                if (heap == null || player == null)
+                {
+                    return;
+                }
+
+                Vector3 gap = heap.transform.position - player.transform.position;
+                gap.y = 0f;
+                if (gap.magnitude > _registry.Balance.interactReach + 0.6f)
+                {
+                    player.Notice("Слишком далеко");
+                    return;
+                }
+
+                record.Carrier = sender.ClientId;
+                _rubbish[i] = record;
+                return;
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestDropRubbish(ushort number, Vector3 at, float yaw, NetworkConnection sender = null)
+        {
+            if (sender == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _rubbish.Count; i++)
+            {
+                RubbishRecord record = _rubbish[i];
+                if (record.Number != number || record.Carrier != sender.ClientId)
+                {
+                    continue;
+                }
+
+                NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
+                if (player == null)
+                {
+                    return;
+                }
+
+                Vector3 gap = at - player.transform.position;
+                gap.y = 0f;
+                if (gap.magnitude > _registry.Balance.interactReach + 0.6f)
+                {
+                    player.Notice("Слишком далеко");
+                    return;
+                }
+
+                record.Carrier = -1;
+                record.X = at.x;
+                record.Z = at.z;
+                record.Yaw = yaw;
+                _rubbish[i] = record;
+                return;
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestBinRubbish(ushort number, NetworkConnection sender = null)
+        {
+            if (sender == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _rubbish.Count; i++)
+            {
+                if (_rubbish[i].Number == number && _rubbish[i].Carrier == sender.ClientId)
+                {
+                    _rubbish.RemoveAt(i);
+                    return;
+                }
+            }
+        }
+
+        /// <summary>Host side: the film a leaving player was carrying lands where they stood.</summary>
+        private void ServerDropRubbishOf(int clientId)
+        {
+            for (int i = 0; i < _rubbish.Count; i++)
+            {
+                RubbishRecord record = _rubbish[i];
+                if (record.Carrier != clientId)
+                {
+                    continue;
+                }
+
+                NetworkPlayer player = NetworkPlayer.Find(clientId);
+                Vector3 at = player != null ? player.transform.position : Vector3.zero;
+                record.Carrier = -1;
+                record.X = at.x;
+                record.Z = at.z;
+                record.Yaw = 0f;
+                _rubbish[i] = record;
+            }
+        }
+
+        /// <summary>
+        /// Whether this player's hands are empty: no box, no tool, no rubbish. The one rule of §10,
+        /// asked here by the host for everything a client can only predict.
+        /// </summary>
+        private bool HandsFree(int clientId)
+        {
+            NetworkPlayer player = NetworkPlayer.Find(clientId);
+            if (player == null || (player.Carrier != null && player.Carrier.Carried != null))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < _toolHolders.Count; i++)
+            {
+                if (_toolHolders[i] == clientId)
+                {
+                    return false;
+                }
+            }
+
+            return RubbishCarriedBy(clientId) < 0;
         }
 
         /// <summary>Whether any pallet is still on the vehicle's bed. The bed and the button both ask.</summary>
@@ -1970,6 +2154,24 @@ namespace BoxCo.Gameplay
                 PalletRecord record = _pallets[i];
                 record.Cut = 1;
                 _pallets[i] = record;
+
+                // The film does not vanish: it lands beside the pallet, and from there it is the
+                // crew's to carry to the bin or to trip over (§04 v2.2).
+                Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(number) : null;
+                Vector3 beside = pallet != null
+                    ? pallet.transform.position + pallet.transform.right * (pallet.Footprint.x * 0.5f + 0.6f)
+                    : new Vector3(record.X + 1.2f, 0f, record.Z);
+
+                _rubbishCounter++;
+                _rubbish.Add(new RubbishRecord
+                {
+                    Number = _rubbishCounter,
+                    Carrier = -1,
+                    X = beside.x,
+                    Z = beside.z,
+                    Yaw = record.Yaw + 35f
+                });
+
                 return;
             }
         }

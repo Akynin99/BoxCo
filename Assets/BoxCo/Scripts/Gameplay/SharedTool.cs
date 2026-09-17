@@ -179,7 +179,7 @@ namespace BoxCo.Gameplay
                 return true;
             }
 
-            if (interactor.Carrier.IsCarrying)
+            if (interactor.Carrier.IsCarrying || interactor.HandsBusy)
             {
                 prompt = $"{name} — сначала освободить руки";
                 return true;
@@ -191,7 +191,7 @@ namespace BoxCo.Gameplay
 
         public void Interact(PlayerInteractor interactor)
         {
-            if (Holder < 0 && !interactor.Carrier.IsCarrying)
+            if (Holder < 0 && !interactor.Carrier.IsCarrying && !interactor.HandsBusy)
             {
                 GameSession.Instance?.RequestTakeTool((byte)_kind);
             }
@@ -247,6 +247,11 @@ namespace BoxCo.Gameplay
         }
 
         public bool HasTool => Held.HasValue;
+
+        /// <summary>A heap of film in these hands. Not a tool, but it fills them just the same.</summary>
+        public bool HasRubbish =>
+            GameSession.Instance != null && _player != null
+            && GameSession.Instance.RubbishCarriedBy(_player.OwnerId) >= 0;
 
         public bool IsHolding(ToolKind kind) => Held == kind;
 

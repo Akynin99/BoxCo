@@ -103,6 +103,39 @@ namespace BoxCo.Visual
             return root;
         }
 
+        /// <summary>
+        /// A heap of cut film: a few crumpled translucent lumps, seeded so no two heaps are the same
+        /// heap. Low and wide, the way plastic lies once it has been pulled off something.
+        /// </summary>
+        public static Transform FilmHeap(Transform parent, VisualTheme theme, Color filmColor, int seed)
+        {
+            var root = new GameObject("FilmHeap").transform;
+            root.SetParent(parent, false);
+
+            Material film = MaterialKit.Translucent(filmColor);
+            var rng = new System.Random(seed * 131 + 7);
+
+            for (int i = 0; i < 7; i++)
+            {
+                float x = (float)(rng.NextDouble() - 0.5) * 0.7f;
+                float z = (float)(rng.NextDouble() - 0.5) * 0.6f;
+                float size = 0.16f + (float)rng.NextDouble() * 0.16f;
+                GameObject lump = PartKit.Box(root, "Lump", new Vector3(x, size * 0.4f, z),
+                    new Vector3(size * 1.3f, size * 0.7f, size), film, size * 0.2f);
+                lump.transform.localRotation = Quaternion.Euler(
+                    (float)rng.NextDouble() * 30f - 15f,
+                    (float)rng.NextDouble() * 360f,
+                    (float)rng.NextDouble() * 30f - 15f);
+            }
+
+            // Solid but low: a pallet cannot be set down on it, a person steps over it.
+            var probe = root.gameObject.AddComponent<BoxCollider>();
+            probe.center = new Vector3(0f, 0.11f, 0f);
+            probe.size = new Vector3(0.95f, 0.22f, 0.85f);
+
+            return root;
+        }
+
         /// <summary>A box knife: a handle with a stub of blade out of it.</summary>
         public static Transform Knife(Transform parent, VisualTheme theme)
         {

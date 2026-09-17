@@ -1228,6 +1228,12 @@ namespace BoxCo.Gameplay
                     return true;
             }
 
+            if (interactor.HandsBusy)
+            {
+                prompt = "Руки заняты";
+                return true;
+            }
+
             if (!CanBeTaken(out string reason))
             {
                 prompt = reason;
@@ -1256,6 +1262,11 @@ namespace BoxCo.Gameplay
 
                 case not null:
                     return;
+            }
+
+            if (interactor.HandsBusy)
+            {
+                return;
             }
 
             interactor.Carrier.RequestPickUp(this);
