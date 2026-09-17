@@ -54,9 +54,14 @@ namespace BoxCo.Gameplay
 
             BuildTruckBay(root, config, balance, hallHalfX);
             BuildCustomerRoom(root, config, balance, hallHalfZ);
-            FittingRoomBuilder.Build(root, config, balance);
-            BuildRacks(root, config, balance);
-            BuildFridge(root, config, balance, hallHalfZ);
+
+            // Racks, the fridge, the scales and the cabins are not scenery: they are what the depot
+            // owns, and the session's equipment list says which of them exist and where. The keeper
+            // builds them from that list on every machine, purchases included.
+            var equipment = new GameObject("Equipment");
+            equipment.transform.SetParent(root, false);
+            equipment.AddComponent<EquipmentKeeper>();
+
             BuildPackingBench(root, config, balance, hallHalfZ);
             VisualTheme toolTheme = GameContext.Instance != null && GameContext.Instance.Registry != null
                 ? GameContext.Instance.Registry.Theme
@@ -790,70 +795,6 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// The fridge: the only place cold cargo survives the night.
-        ///
-        /// Built like a rack because it is one - the same shelves and the same grid - with two flags on
-        /// its surfaces. That is the whole of the cold chain: a shelf that keeps, and a stripe on a lid
-        /// that says which boxes need one.
-        /// </summary>
-        private static void BuildFridge(
-            Transform root, DepotGreyboxConfig config, BalanceConfig balance, float hallHalfZ)
-        {
-            float cell = balance.cellSize;
-            int shelves = Mathf.Max(1, config.fridgeShelfCount);
-            int cellsWide = Mathf.Max(1, config.fridgeCells.x);
-            int cellsDeep = Mathf.Max(1, config.fridgeCells.y);
-            int headroom = Mathf.Max(1, config.shelfHeadroomCells);
-
-            float width = cellsWide * cell;
-            float depth = cellsDeep * cell;
-            float spacing = headroom * cell + config.rackShelfThickness;
-            float topShelfY = config.rackFirstShelfHeight + (shelves - 1) * spacing;
-            float bodyHeight = topShelfY + spacing;
-
-            var body = new GameObject("Fridge").transform;
-            body.SetParent(root, false);
-            body.localPosition = new Vector3(config.fridgeOffsetX, 0f, hallHalfZ - depth * 0.5f - 0.4f);
-
-            // A back and two sides, so it reads as a cabinet rather than as a blue rack.
-            CreateBox(body, "Back",
-                new Vector3(0f, bodyHeight * 0.5f, depth * 0.5f),
-                new Vector3(width + 0.12f, bodyHeight, 0.1f), config.fridgeColor);
-
-            CreateBox(body, "Side_Left",
-                new Vector3(-(width + 0.1f) * 0.5f, bodyHeight * 0.5f, 0f),
-                new Vector3(0.1f, bodyHeight, depth + 0.1f), config.fridgeColor);
-
-            CreateBox(body, "Side_Right",
-                new Vector3((width + 0.1f) * 0.5f, bodyHeight * 0.5f, 0f),
-                new Vector3(0.1f, bodyHeight, depth + 0.1f), config.fridgeColor);
-
-            CreateBox(body, "Top",
-                new Vector3(0f, bodyHeight + 0.05f, 0f),
-                new Vector3(width + 0.12f, 0.1f, depth + 0.1f), config.fridgeColor * 1.15f);
-
-            for (int shelf = 0; shelf < shelves; shelf++)
-            {
-                float shelfY = config.rackFirstShelfHeight + shelf * spacing;
-
-                var anchor = new GameObject($"Shelf_{shelf}").transform;
-                anchor.SetParent(body, false);
-                anchor.localPosition = new Vector3(
-                    -width * 0.5f, shelfY + config.rackShelfThickness * 0.5f, -depth * 0.5f);
-                anchor.localRotation = Quaternion.identity;
-
-                CreateBox(anchor, "Board",
-                    new Vector3(width * 0.5f, -config.rackShelfThickness * 0.5f, depth * 0.5f),
-                    new Vector3(width, config.rackShelfThickness, depth), config.fridgeColor * 0.85f);
-
-                var surface = anchor.gameObject.AddComponent<StorageSurface>();
-                surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, "холодильник");
-                surface.AssignShelfId(SurfaceIds.Fridge + shelf);
-                surface.KeepsCold = true;
-            }
-        }
-
-        /// <summary>
         /// The packing bench, and the day's kits laid out on the shelf under it.
         ///
         /// The kits are objects rather than a counter in the corner of the screen, because "two repairs
@@ -901,7 +842,7 @@ namespace BoxCo.Gameplay
                 new Vector3(width + 0.12f, 0.06f, 0.3f), config.benchColor * 0.9f);
 
             var kits = new List<Transform>();
-            int capacity = Mathf.Max(1, balance.restorationKitsPerDay);
+            int capacity = Mathf.Max(1, config.kitShelfCapacity);
             for (int i = 0; i < capacity; i++)
             {
                 float x = -width * 0.5f + (i + 0.5f) * (width / capacity);
@@ -1081,34 +1022,6 @@ namespace BoxCo.Gameplay
             float x = WindowOffsetX(config, config.customerRoomSize.x, windowIndex);
             float z = wallZ + config.customerStandOffset + queueSlot * config.customerQueueSpacing;
             return new Vector3(x, 0f, z);
-        }
-
-        /// <summary>
-        /// One rack per zone, in two facing rows. Rack ids stay tied to the zone index rather than the
-        /// position in a row, so rearranging the rows can never renumber a shelf.
-        /// </summary>
-        private static void BuildRacks(Transform root, DepotGreyboxConfig config, BalanceConfig balance)
-        {
-            int zones = config.rackZones != null ? config.rackZones.Length : 0;
-            if (zones == 0)
-            {
-                Debug.LogWarning("[BOXCO] No zones authored, so the hall has no racks.");
-                return;
-            }
-
-            int southCount = (zones + 1) / 2;
-            int northCount = zones / 2;
-
-            for (int zone = 0; zone < zones; zone++)
-            {
-                bool south = zone % 2 == 0;
-                int count = south ? southCount : northCount;
-                int position = zone / 2;
-
-                float x = -(count - 1) * config.rackSpacing * 0.5f + position * config.rackSpacing;
-                float z = south ? config.rackRowSouthZ : config.rackRowNorthZ;
-                RackBuilder.Build(config, balance, zone, new Vector3(x, 0f, z), root);
-            }
         }
 
         private static void BuildFloor(

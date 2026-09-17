@@ -114,7 +114,7 @@ namespace BoxCo.Gameplay
 
             // Cycle through the sizes and zones so the row exercises the whole generator, not one box.
             int zones = registry.Greybox != null && registry.Greybox.rackZones != null
-                ? Mathf.Max(1, registry.Greybox.rackZones.Length)
+                ? Mathf.Clamp(registry.Greybox.startingRacks, 1, Mathf.Max(1, registry.Greybox.rackZones.Length))
                 : 1;
 
             for (int i = 0; i < sampleParcelCount; i++)

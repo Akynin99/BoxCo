@@ -221,8 +221,8 @@ namespace BoxCo.Gameplay
         {
             float cell = balance.cellSize;
 
+            // The scanner alone: the scales are equipment, bought and stood by the keeper.
             BuildScanner(root, config, balance, at, cell);
-            BuildScales(root, config, balance, at + new Vector3(0f, 0f, config.intakeSpacing), cell);
         }
 
         private static void BuildScanner(
@@ -285,16 +285,16 @@ namespace BoxCo.Gameplay
                 config.scannerScreenIdle, config.scannerScreenLive);
         }
 
-        private static void BuildScales(
-            Transform root, DepotGreyboxConfig config, BalanceConfig balance, Vector3 at, float cell)
+        /// <summary>Builds the scales at the root's origin; the equipment keeper stands them.</summary>
+        public static Transform BuildScales(Transform root, DepotGreyboxConfig config, BalanceConfig balance)
         {
+            float cell = balance.cellSize;
             int cells = Mathf.Max(1, config.scalesCells);
             float width = cells * cell;
             float height = config.scalesHeight;
 
             var station = new GameObject("Scales").transform;
             station.SetParent(root, false);
-            station.localPosition = at;
 
             Material shell = GreyboxMaterials.Shared(config.scalesColor);
 
@@ -329,6 +329,7 @@ namespace BoxCo.Gameplay
                 GreyboxMaterials.Shared(config.scalesNeedleColor));
 
             station.gameObject.AddComponent<Scales>().Configure(surface, needle);
+            return station;
         }
 
         private static void CreateBox(Transform parent, string name, Vector3 centre, Vector3 size, Material material)

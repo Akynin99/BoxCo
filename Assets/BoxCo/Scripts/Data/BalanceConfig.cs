@@ -72,9 +72,9 @@ namespace BoxCo.Data
         public int heavyCrushLayers = 2;
 
         [Header("Damage")]
-        [Tooltip("Packing kits laid out on the bench each morning. Finite on purpose: three kits is " +
-                 "three repairs, and choosing which box gets one is the whole point of the shortage.")]
-        public int restorationKitsPerDay = 3;
+        [Tooltip("Packing kits on the bench shelf on the first morning. Nothing refills them: every " +
+                 "kit after these is bought from the ledger at night (GDD v2.2 §03, §04).")]
+        public int startingKits = 3;
 
         [Tooltip("Charged the moment a parcel is spoiled by us. This is a buyout, not a fine: the " +
                  "aggregator will not take back what we broke, so we pay for it and it becomes ours.")]
@@ -245,6 +245,18 @@ namespace BoxCo.Data
         [Tooltip("Edge of one storage cell in metres. Boxes are cubes of 1, 2 and 3 cells (placeholder " +
                  "B3: the GDD's 25/40/60 cm rounds to whole cells so the grid stays honest).")]
         public float cellSize = 0.25f;
+
+        [Header("The shop (the ledger on the base desk, at night; GDD v2.2 §04: kits always, at a fixed price)")]
+        [Tooltip("Every line the ledger offers, in ledger order. The network sends the index; ids are for " +
+                 "saves. Prices and thresholds are placeholders (tech plan C25).")]
+        public ShopEntry[] shop =
+        {
+            new ShopEntry { id = "kit", title = "Набор для перепаковки", kind = EquipmentKind.PackingKit, price = 25, progressRequired = 0, maxOwned = 0 },
+            new ShopEntry { id = "rack", title = "Стеллаж", kind = EquipmentKind.Rack, price = 120, progressRequired = 0, maxOwned = 4 },
+            new ShopEntry { id = "scales", title = "Весы", kind = EquipmentKind.Scales, price = 180, progressRequired = 6, maxOwned = 1 },
+            new ShopEntry { id = "fridge", title = "Холодильник", kind = EquipmentKind.Fridge, price = 300, progressRequired = 12, maxOwned = 1 },
+            new ShopEntry { id = "cabin", title = "Вторая примерочная", kind = EquipmentKind.FittingCabin, price = 220, progressRequired = 18, maxOwned = 2 },
+        };
 
         /// <summary>Cube edge in cells for a size class. The enum value is the edge minus one.</summary>
         public int GetParcelEdgeCells(ParcelSize size) => (int)size + 1;

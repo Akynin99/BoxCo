@@ -25,7 +25,10 @@ namespace BoxCo.Gameplay
         Utilised = 6,
 
         /// <summary>A broken parcel handed over anyway. The client took it and remembered.</summary>
-        HandedOverSpoiled = 7
+        HandedOverSpoiled = 7,
+
+        /// <summary>Something bought from the ledger at night. Amount is what it cost, negative.</summary>
+        Purchased = 8
     }
 
     /// <summary>

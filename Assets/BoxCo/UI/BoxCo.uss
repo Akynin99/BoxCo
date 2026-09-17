@@ -525,3 +525,44 @@
     border-radius: 8px;
     padding: 14px 16px;
 }
+
+/* The ledger: one row per line for sale. */
+.shop-list {
+    margin-bottom: 6px;
+}
+
+.shop-row {
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 4px;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--boxco-panel-border);
+}
+
+.shop-name {
+    width: 220px;
+    font-size: 14px;
+    color: var(--boxco-text);
+}
+
+.shop-status {
+    flex-grow: 1;
+    font-size: 12px;
+    color: var(--boxco-text-faint);
+    white-space: normal;
+    margin-left: 8px;
+    margin-right: 8px;
+}
+
+.shop-price {
+    width: 64px;
+    font-size: 14px;
+    -unity-text-align: middle-right;
+    color: var(--boxco-accent);
+    margin-right: 10px;
+}
+
+.shop-buy {
+    width: 110px;
+    margin: 0;
+}

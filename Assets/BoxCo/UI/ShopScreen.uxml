@@ -1,0 +1,11 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:VisualElement name="shop-overlay" class="menu-overlay">
+        <ui:VisualElement class="menu-panel menu-panel--wide">
+            <ui:Label text="Журнал закупок" class="menu-title" />
+            <ui:Label name="shop-wallet" text="" class="menu-subtitle" />
+            <ui:VisualElement name="shop-list" class="shop-list" />
+            <ui:Label name="shop-note" text="" class="menu-note" />
+            <ui:Button name="shop-close" text="Закрыть" class="menu-button" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

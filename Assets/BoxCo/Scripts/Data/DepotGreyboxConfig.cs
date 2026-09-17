@@ -189,12 +189,20 @@ namespace BoxCo.Data
         public int fridgeShelfCount = 2;
         public Color fridgeColor = new Color(0.42f, 0.62f, 0.78f);
 
+        [Tooltip("Whether the depot owns a fridge on day one. Without one no cold cargo arrives (§03's " +
+                 "content gate), which is what makes buying it a decision rather than a chore.")]
+        public bool startsWithFridge = false;
+
         [Header("The packing bench (spoiled cargo is restored here, one kit at a time)")]
         public float benchOffsetX = 4.5f;
         public Vector2Int benchCells = new Vector2Int(6, 4);
         public int benchHeadroomCells = 6;
         public float benchHeight = 0.75f;
         public Color benchColor = new Color(0.52f, 0.44f, 0.3f);
+
+        [Tooltip("How many kits fit on the shelf under the bench. Kits are bought by the piece and stay " +
+                 "until spent, so this is the only cap on stockpiling them.")]
+        public int kitShelfCapacity = 6;
         public Color kitColor = new Color(0.8f, 0.72f, 0.45f);
 
         [Tooltip("The ink the stamp prints in, and the colour a rubbed-off mark leaves behind.")]
@@ -223,9 +231,9 @@ namespace BoxCo.Data
         public Vector3 stampFocusOffset = new Vector3(0.04f, -0.08f, 0.3f);
 
         [Header("Fitting cabins (GDD v2.1 §05)")]
-        [Tooltip("How many cabins the depot starts with. The second one is a purchase in M9, and the " +
+        [Tooltip("How many cabins the depot starts with. The next one is bought from the ledger, and the " +
                  "whole point of the first being alone is that the crew want the second.")]
-        public int fittingCabinCount = 1;
+        public int startingCabins = 1;
 
         public Vector3 fittingCabinSize = new Vector3(1.4f, 2.2f, 1.4f);
         public float fittingCabinSpacing = 1.7f;
@@ -284,6 +292,9 @@ namespace BoxCo.Data
         [Tooltip("Distance between the two instruments along the wall.")]
         public float intakeSpacing = 2f;
 
+        [Tooltip("Whether the depot owns the scales on day one. Without them no heavy cargo arrives.")]
+        public bool startsWithScales = false;
+
         [Tooltip("Cells of the scanner's bed. Three takes an L box, which is the point of it.")]
         public int scannerCells = 3;
 
@@ -329,6 +340,10 @@ namespace BoxCo.Data
 
         public float rackRowNorthZ = 3.4f;
         public float rackSpacing = 5.4f;
+
+        [Tooltip("Racks the depot opens with, zone 0 upwards. The rest of the zones are bought, and cargo " +
+                 "is only ever addressed to a zone that has a rack.")]
+        public int startingRacks = 2;
         public int rackShelfCount = 2;
         public int shelfCellsWide = 8;
         public int shelfCellsDeep = 3;

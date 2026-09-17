@@ -41,6 +41,11 @@ namespace BoxCo.Gameplay
 
         public int UtilisedPay;
 
+        /// <summary>Lines bought from the ledger during the night, and what they cost together.</summary>
+        public int PurchaseCount;
+
+        public int PurchaseSpend;
+
         /// <summary>Parcels handed to a client in a state we would rather they had not seen.</summary>
         public int HandedOverSpoiledCount;
 
@@ -52,6 +57,6 @@ namespace BoxCo.Gameplay
 
         public int MoneyAfter;
 
-        public int Net => DeliveredPay + ShippedPay + UtilisedPay - SpoiledPenalty;
+        public int Net => DeliveredPay + ShippedPay + UtilisedPay - SpoiledPenalty - PurchaseSpend;
     }
 }

@@ -323,6 +323,20 @@ namespace BoxCo.Gameplay
             BuildTool(desk, ToolKind.Rag, new Vector3(-0.15f, top + 0.03f, 0.02f), config, theme, balance);
             BuildTool(desk, ToolKind.Knife, new Vector3(0.1f, top + 0.03f, -0.12f), config, theme, balance);
 
+            // The ledger: a closed book at the other end of the desk, where the money goes at night.
+            var ledger = new GameObject("Ledger").transform;
+            ledger.SetParent(desk, false);
+            ledger.localPosition = new Vector3(-0.42f, top + 0.03f, 0.02f);
+            ledger.localRotation = Quaternion.Euler(0f, -8f, 0f);
+            PartKit.Box(ledger, "Cover", new Vector3(0f, 0.02f, 0f), new Vector3(0.24f, 0.04f, 0.32f),
+                MaterialKit.Matte(theme.cardboardDark), 0.004f);
+            PartKit.Box(ledger, "Pages", new Vector3(0.01f, 0.02f, 0f), new Vector3(0.22f, 0.03f, 0.3f),
+                MaterialKit.Matte(theme.label));
+            var ledgerProbe = ledger.gameObject.AddComponent<BoxCollider>();
+            ledgerProbe.center = new Vector3(0f, 0.03f, 0f);
+            ledgerProbe.size = new Vector3(0.28f, 0.08f, 0.36f);
+            ledger.gameObject.AddComponent<ShopLedger>();
+
             // Added last, when everything it is handed already exists.
             tablet.gameObject.AddComponent<BaseDesk>()
                 .Configure(rig, panels, field, pencil, doneTab, viewPose);

@@ -83,13 +83,15 @@ MonoBehaviour:
   fridgeCells: {x: 8, y: 3}
   fridgeShelfCount: 2
   fridgeColor: {r: 0.42, g: 0.62, b: 0.78, a: 1}
+  startsWithFridge: 0
   benchOffsetX: 4.5
   benchCells: {x: 6, y: 4}
   benchHeadroomCells: 6
   benchHeight: 0.75
   benchColor: {r: 0.52, g: 0.44, b: 0.3, a: 1}
+  kitShelfCapacity: 6
   kitColor: {r: 0.8, g: 0.72, b: 0.45, a: 1}
-  fittingCabinCount: 1
+  startingCabins: 1
   fittingCabinSize: {x: 1.4, y: 2.2, z: 1.4}
   fittingCabinSpacing: 1.7
   fittingRowOffset: {x: -4.5, y: 1.2}
@@ -120,6 +122,7 @@ MonoBehaviour:
   mopHandAngles: {x: -22, y: 0, z: 14}
   intakeOffset: {x: 2.2, y: -1.6}
   intakeSpacing: 2
+  startsWithScales: 0
   scannerCells: 3
   scannerHeadroomCells: 4
   scannerHeight: 0.8
@@ -143,6 +146,7 @@ MonoBehaviour:
   rackRowSouthZ: -3.4
   rackRowNorthZ: 3.4
   rackSpacing: 5.4
+  startingRacks: 2
   rackShelfCount: 2
   shelfCellsWide: 8
   shelfCellsDeep: 3

@@ -228,7 +228,7 @@ namespace BoxCo.UI
                 ShiftPhase.TruckArriving => "машина подъезжает",
                 ShiftPhase.Evening => "вечер  ·  погрузка исходящего",
                 ShiftPhase.TruckLeaving => "машина уезжает",
-                ShiftPhase.Night => "ночь  ·  «Открыться» — у окна выдачи",
+                ShiftPhase.Night => "ночь  ·  закупки — журнал на столе базы  ·  «Открыться» — у окна",
                 ShiftPhase.Summary => "сводка",
                 _ => ""
             };
@@ -386,6 +386,7 @@ namespace BoxCo.UI
 
             AddLine("Восстановлено", report.RestoredCount, 0);
             AddLine("Утилизировано", report.UtilisedCount, report.UtilisedPay);
+            AddLine("Закуплено", report.PurchaseCount, -report.PurchaseSpend);
 
             VisualElement handed = AddLine("Выдано испорченным", report.HandedOverSpoiledCount, 0);
             if (report.HandedOverSpoiledCount > 0)

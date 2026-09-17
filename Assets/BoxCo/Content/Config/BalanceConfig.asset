@@ -30,7 +30,7 @@ MonoBehaviour:
   coldChance: 0.18
   heavyChance: 0.22
   heavyCrushLayers: 2
-  restorationKitsPerDay: 3
+  startingKits: 3
   penaltySpoiled: 40
   utiliserPay: 3
   reputationSpoiledHandover: 2
@@ -76,3 +76,34 @@ MonoBehaviour:
   stackThrowInherit: 0.45
   stackThrowScatter: 1.6
   cellSize: 0.25
+  shop:
+  - id: kit
+    title: "Набор для перепаковки"
+    kind: 0
+    price: 25
+    progressRequired: 0
+    maxOwned: 0
+  - id: rack
+    title: "Стеллаж"
+    kind: 1
+    price: 120
+    progressRequired: 0
+    maxOwned: 4
+  - id: scales
+    title: "Весы"
+    kind: 3
+    price: 180
+    progressRequired: 6
+    maxOwned: 1
+  - id: fridge
+    title: "Холодильник"
+    kind: 2
+    price: 300
+    progressRequired: 12
+    maxOwned: 1
+  - id: cabin
+    title: "Вторая примерочная"
+    kind: 4
+    price: 220
+    progressRequired: 18
+    maxOwned: 2

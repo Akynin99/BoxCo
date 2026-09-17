@@ -78,7 +78,9 @@ left — builds on its night rules.
 | M6.6a — the evening v2: the truck and the jack ✅ | the pallet arrives *on the bed* and the crew roll it off with a pallet jack (рохля) to any floor they can find — no spots, the geometry is the limit; the vehicle leaves only once the bed is clear; the film is cut with a knife from the tool area (the knife is in); shelves take spoiled boxes and boxes stack on them (§04 v2.2) — `IntactOnly` stays on the bed alone | ✅ |
 | M6.6b — the film as rubbish ✅ | the cut film lands beside the pallet as a heap that fills the hands like a tool does, is dropped where the player looks or thrown in the bin in the bay, and lying on the floor is solid enough to stop a pallet being set down on it (C16) | ✅ |
 | M7 — the window, the rest | replies; how the code is spoken; the pre-handover state check; a client's own shipment by progression. Странные клиенты: decided *not* to exist (C18) | later |
-| **M9 — night** | shop (kits always purchasable at a fixed price, shelves, cabins, stations); the rest of the base desk — money, purchases, upgrades; furniture rearrangement (grid, night-only); progress unlocks; content gates (cold only once there is a fridge, heavy only once there are scales); §09 v2.2 adds *expanding the premises* to what progress buys | |
+| M9.1 — the ledger ✅ | equipment is a replicated record list (racks, fridge, scales, cabins) built by a keeper on every machine; the ledger on the base desk sells kits by the piece and equipment by the record, at night only, host-validated; progress gates on the lines (C25); content gates — no cold without a fridge, no heavy without the scales, no zone without its rack (C4 reversed); kits are bought, never refilled (C26) | ✅ |
+| **M9.2 — rearranging** | night-only furniture moves on the cell grid: lift a rack or a cabin with its boxes, carry a ghost, set it down where the floor is free; the record's pose is the only thing that changes | |
+| M9.3 — the premises | §09 v2.2's *expanding the premises* by progress — nothing to build until the GDD says what a bigger hall is (C27) | later |
 | M10 — world | morning news, event catalog (mostly post-demo), full svodka spec, garage-sale poster | → демка |
 | M4 (floating) | Steam, four players, audio re-test | waits for people |
 
@@ -185,9 +187,10 @@ happens, load and all. Broken boxes live on the floor, in the way, which is the 
 `KeepsCold` is the fridge's other flag and the whole of the cold chain.
 
 **Restoration is a place, not a number.** The packing bench mends whatever spoiled box is put on it,
-spending one kit off the shelf beneath it. Kits are objects, laid out fresh each morning, so "two
-repairs left" is something the crew can see across the hall and argue about — and the day's second
-finite resource after floor space. The shop that sells them is M9; until then the morning refills them.
+spending one kit off the shelf beneath it. Kits are objects on that shelf, so "two repairs left" is
+something the crew can see across the hall and argue about — and the day's second finite resource
+after floor space. Nothing refills them: the ledger on the base desk sells them at night (M9.1), by
+the piece, and the shelf's length is the only cap on stockpiling.
 
 **The buyout.** Spoiling charges `penaltySpoiled` on the spot, and the wording matters: the aggregator
 will not take back what we broke, so we buy the item and it becomes ours. That is what makes the
@@ -310,11 +313,27 @@ The old A1–A33 list tracked GDD v1 and is retired with it (git history keeps i
 - **C23. A pallet's pose on the wire.** Five numbers on the record - on the bed, who is wheeling it,
   x, z, yaw. While it is on the jack its position is not sent at all: the holder's avatar already
   moves, the jack follows the avatar, the pallet sits on the jack's forks. Only the set-down writes.
+- **C24. What is bought and what comes with the walls.** §09 says the point opens "с нуля" and §07's
+  purchase tree is unwritten. Placeholder: the depot starts with `startingRacks` racks (2), one cabin,
+  the scanner, the bench, the base desk, the counter and every tool; the fridge, the scales, more racks
+  and the second cabin are bought. The scanner is never bought because it gates nothing. The pallet
+  jack, the knife and the mop are not for sale either — the evening cannot happen without them.
+- **C25. Prices and thresholds.** §07 has chosen no numbers. The ledger's lines live in
+  `BalanceConfig.shop` — id, title, kind, price, progress needed, how many may be owned — and the
+  numbers there are placeholders to be argued over with the svodka in hand. Progress gates a line
+  rather than unlocking it as a reward, because §07's "заметное открытие" is not designed yet.
+- **C26. Kits are stock, not a daily ration.** §03 says kits are bought at night and spent one at a
+  time; nothing says they reset. So they do not: `startingKits` on day one, then only what is bought,
+  capped by the length of the bench shelf (`kitShelfCapacity`).
+- **C27. Expanding the premises.** §09 v2.2 says progress grows the room. The hall is one config
+  rectangle; growing it is a rebuild of the greybox, not a record. Nothing built until the GDD says
+  what a larger point looks like.
 - **C3. Money for outbound.** §07's table leaves the money cell blank for «исходящее отгружено» while
   progress is earned «за каждую выданную и отправленную». Today shipping pays `shippingPay`.
   Placeholder: unchanged until the cell is filled in.
-- **C4. Heavy before the scales.** Settled for now as written below; the scanner and the scales both
-  stand in the depot from the first day, so nothing arrives before the instrument that reads it.
+- **C4. Heavy before the scales → built (M9.1).** The gate is real now: no heavy cargo until the scales
+  are bought, no cold until the fridge is, and no box addressed to a zone whose rack is not there. The
+  scanner still stands from day one — every box has a label to read, so it gates nothing (C24).
 - **C4a. Reading the weight of a whole tower.** §03 crushes "все коробки в площади опоры", but a box
   in this game rests on exactly one surface - a shelf, or one other box's top face, which it must fit
   inside. So a contact layer is always one box, and the rule collapses to "the box underneath". If

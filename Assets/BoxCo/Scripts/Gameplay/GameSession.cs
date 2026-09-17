@@ -110,6 +110,15 @@ namespace BoxCo.Gameplay
         /// <summary>Packing kits left on the bench today. Finite, and visibly so.</summary>
         private readonly SyncVar<int> _kitsLeft = new SyncVar<int>(0);
 
+        /// <summary>
+        /// What the depot owns and where it stands - racks, the fridge, the scales, the cabins. Every
+        /// machine builds its depot from this list, so a purchase is one record added and a late
+        /// joiner walks into the same shop floor as everybody else.
+        /// </summary>
+        private readonly SyncList<EquipmentRecord> _equipment = new SyncList<EquipmentRecord>();
+
+        private ushort _equipmentCounter;
+
         /// <summary>One planned visit to the window. The day is the list of these.</summary>
         private struct PlannedClient
         {
@@ -305,6 +314,36 @@ namespace BoxCo.Gameplay
         public IEnumerable<PuddleRecord> Puddles => _puddles;
         public int KitsLeft => _kitsLeft.Value;
 
+        public IReadOnlyList<EquipmentRecord> EquipmentRecords => _equipment;
+
+        public int Owned(EquipmentKind kind)
+        {
+            int count = 0;
+            foreach (EquipmentRecord record in _equipment)
+            {
+                if (record.Kind == (byte)kind)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        public int RackCount => Owned(EquipmentKind.Rack);
+        public bool HasFridge => Owned(EquipmentKind.Fridge) > 0;
+        public bool HasScales => Owned(EquipmentKind.Scales) > 0;
+
+        /// <summary>
+        /// Zones cargo may be addressed to: one per rack the depot owns. §03's content gate, read for
+        /// shelves - a box for a rack that does not exist would have nowhere to go.
+        /// </summary>
+        private int ZonesInUse => Mathf.Max(1, RackCount);
+
+        public int KitShelfCapacity => _registry != null && _registry.Greybox != null
+            ? Mathf.Max(1, _registry.Greybox.kitShelfCapacity)
+            : 1;
+
         public bool HasPuddle(ushort number)
         {
             foreach (PuddleRecord record in _puddles)
@@ -449,6 +488,8 @@ namespace BoxCo.Gameplay
             {
                 _toolHolders.Add(-1);
             }
+
+            SeedStartingEquipment();
 
             // The day does not start with the session. Everyone waits aboard the car until somebody
             // presses the button, which is the entire point of having a car.
@@ -785,7 +826,7 @@ namespace BoxCo.Gameplay
 
             SpawnPalletForDay(1);
             PromoteTomorrowPlan();
-            _kitsLeft.Value = Mathf.Max(0, _registry.Balance.restorationKitsPerDay);
+            _kitsLeft.Value = Mathf.Max(0, _registry.Balance.startingKits);
             Debug.Log($"[BOXCO] Day 1 prepared: {_todayPlan.Count} clients coming.");
         }
 
@@ -882,8 +923,8 @@ namespace BoxCo.Gameplay
             _events.Clear();
             _report.Value = new ShiftReport { DayNumber = _dayNumber.Value, MoneyAfter = _money.Value };
 
+            // Kits are not refilled: what is on the shelf is what was bought (§03).
             PromoteTomorrowPlan();
-            _kitsLeft.Value = Mathf.Max(0, _registry.Balance.restorationKitsPerDay);
             SetPhase(ShiftPhase.Morning);
             Debug.Log($"[BOXCO] Day {_dayNumber.Value}: {_todayPlan.Count} clients coming.");
         }
@@ -923,18 +964,21 @@ namespace BoxCo.Gameplay
 
             // Specs first, boxes later: the record has to exist before a single parcel can be parked.
             var specs = new List<ParcelSpec>(target);
-            int zones = _registry.Greybox != null && _registry.Greybox.rackZones != null
-                ? Mathf.Max(1, _registry.Greybox.rackZones.Length)
-                : 1;
+            // §03's content gate: special cargo does not arrive before the thing that handles it.
+            // No fridge, no cold; no scales, no heavy; and a box is only ever addressed to a rack
+            // that stands in the hall.
+            int zones = ZonesInUse;
+            bool cold = HasFridge;
+            bool heavy = HasScales;
 
             for (int i = 0; i < target; i++)
             {
                 specs.Add(new ParcelSpec
                 {
                     Size = RollSize(balance),
-                    Storage = Random.value < balance.coldChance ? StorageKind.Cold : StorageKind.Normal,
+                    Storage = cold && Random.value < balance.coldChance ? StorageKind.Cold : StorageKind.Normal,
                     Fragile = Random.value < balance.fragileChance,
-                    Heavy = Random.value < balance.heavyChance,
+                    Heavy = heavy && Random.value < balance.heavyChance,
                     Zone = (short)Random.Range(0, zones),
                     Outbound = false
                 });
@@ -1328,6 +1372,137 @@ namespace BoxCo.Gameplay
             _bed?.SetPlacementLocked(PalletOnBed ? "Сначала выгрузить паллет" : null);
         }
 
+        // -------------------------------------------------------------------------------------------------
+        // The shop. The ledger on the base desk, read at night: kits by the piece, equipment by the
+        // record. Everything here is the host's decision; a client's copy of CanBuy only decides which
+        // lines are worth pressing, and it refuses for the same words the host will.
+        // -------------------------------------------------------------------------------------------------
+
+        /// <summary>How many of a line may be owned. Racks are also capped by the zones that exist.</summary>
+        public int LimitOf(ShopEntry entry)
+        {
+            if (entry.kind == EquipmentKind.Rack)
+            {
+                int zones = _registry != null && _registry.Greybox != null && _registry.Greybox.rackZones != null
+                    ? _registry.Greybox.rackZones.Length
+                    : 0;
+                return Mathf.Min(entry.maxOwned, zones);
+            }
+
+            return entry.maxOwned;
+        }
+
+        public bool CanBuy(int index, out string reason)
+        {
+            reason = null;
+            if (_registry == null || _registry.Balance == null || _registry.Balance.shop == null
+                || index < 0 || index >= _registry.Balance.shop.Length)
+            {
+                reason = "Такого в журнале нет";
+                return false;
+            }
+
+            ShopEntry entry = _registry.Balance.shop[index];
+            if (_phase.Value != ShiftPhase.Night)
+            {
+                reason = "Только ночью";
+                return false;
+            }
+
+            if (_progress.Value < entry.progressRequired)
+            {
+                reason = $"Откроется при прогрессе {entry.progressRequired}";
+                return false;
+            }
+
+            if (entry.kind == EquipmentKind.PackingKit)
+            {
+                if (_kitsLeft.Value >= KitShelfCapacity)
+                {
+                    reason = "На полке верстака нет места";
+                    return false;
+                }
+            }
+            else
+            {
+                int limit = LimitOf(entry);
+                if (Owned(entry.kind) >= limit)
+                {
+                    reason = limit <= 1 ? "Уже есть" : "Больше не поместится";
+                    return false;
+                }
+            }
+
+            if (_money.Value < entry.price)
+            {
+                reason = "Не хватает денег";
+                return false;
+            }
+
+            return true;
+        }
+
+        public void RequestBuy(int index) => ServerRequestBuy((byte)index);
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestBuy(byte index, NetworkConnection sender = null)
+        {
+            if (sender == null)
+            {
+                return;
+            }
+
+            if (!CanBuy(index, out string reason))
+            {
+                Notify(sender.ClientId, reason);
+                return;
+            }
+
+            ShopEntry entry = _registry.Balance.shop[index];
+            _money.Value -= entry.price;
+
+            if (entry.kind == EquipmentKind.PackingKit)
+            {
+                _kitsLeft.Value += 1;
+            }
+            else
+            {
+                // The next of its kind, on the spot the greybox would have built it: zone n for the
+                // n-th rack, cabin n for the n-th cabin. Moving it is M9.2's business.
+                _equipmentCounter++;
+                _equipment.Add(EquipmentKeeper.Make(
+                    _equipmentCounter, entry.kind, Owned(entry.kind), _registry.Greybox, _registry.Balance));
+            }
+
+            ShiftReport report = _report.Value;
+            report.PurchaseCount++;
+            report.PurchaseSpend += entry.price;
+            _report.Value = report;
+
+            Log(ShiftEventKind.Purchased, sender.ClientId, -entry.price, 0);
+            Notify(sender.ClientId, $"Куплено: {entry.title}");
+            Debug.Log($"[BOXCO] Bought {entry.id} for ${entry.price}.");
+        }
+
+        /// <summary>What the depot opens with, from the config. The keeper on every machine builds it.</summary>
+        private void SeedStartingEquipment()
+        {
+            _equipment.Clear();
+            if (_registry == null || _registry.Greybox == null || _registry.Balance == null)
+            {
+                return;
+            }
+
+            var starting = new List<EquipmentRecord>();
+            EquipmentKeeper.StartingRecords(_registry.Greybox, _registry.Balance, starting);
+            foreach (EquipmentRecord record in starting)
+            {
+                _equipment.Add(record);
+            }
+
+            _equipmentCounter = (ushort)starting.Count;
+        }
+
         private struct Tower
         {
             public Parcel Top;
@@ -1621,9 +1796,7 @@ namespace BoxCo.Gameplay
 
             if (plan.Bringer)
             {
-                int zones = _registry.Greybox != null && _registry.Greybox.rackZones != null
-                    ? Mathf.Max(1, _registry.Greybox.rackZones.Length)
-                    : 1;
+                int zones = ZonesInUse;
 
                 for (int i = 0; i < plan.BringCount; i++)
                 {
