@@ -2,8 +2,8 @@
 
 Co-op parcel-pickup-point (ПВЗ) simulator. Unity 6000.3.19f1, URP. Design source: the GDD v2 chapter
 set in `Docs/GDD/` (owned by the game designer; the old single-file draft is retired). Engineering
-plan: `Docs/TECH_PLAN.md`. Current milestone: **M5 — the ПВЗ core** (new parcel model, the timerless
-day, the pallet, owner-born clients).
+plan: `Docs/TECH_PLAN.md`. What is left, in order, with enough of the code's shape to start each
+item: `Docs/HANDOFF.md` — read it before choosing work. Static checks: `python Tools/check.py`.
 
 Two design laws worth repeating because code keeps wanting to violate them: **no timers anywhere**
 (phases end by event or button, never by countdown) and **no randomness that leads to a penalty**.

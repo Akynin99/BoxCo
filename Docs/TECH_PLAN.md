@@ -79,10 +79,12 @@ left — builds on its night rules.
 | M6.6b — the film as rubbish ✅ | the cut film lands beside the pallet as a heap that fills the hands like a tool does, is dropped where the player looks or thrown in the bin in the bay, and lying on the floor is solid enough to stop a pallet being set down on it (C16) | ✅ |
 | M7 — the window, the rest | replies; how the code is spoken; the pre-handover state check; a client's own shipment by progression. Странные клиенты: decided *not* to exist (C18) | later |
 | M9.1 — the ledger ✅ | equipment is a replicated record list (racks, fridge, scales, cabins) built by a keeper on every machine; the ledger on the base desk sells kits by the piece and equipment by the record, at night only, host-validated; progress gates on the lines (C25); content gates — no cold without a fridge, no heavy without the scales, no zone without its rack (C4 reversed); kits are bought, never refilled (C26) | ✅ |
-| **M9.2 — rearranging** | night-only furniture moves on the cell grid: lift a rack or a cabin with its boxes, carry a ghost, set it down where the floor is free; the record's pose is the only thing that changes | |
+| M9.2 — rearranging ✅ | night-only: aim at a rack, the fridge, the scales or a cabin, a translucent copy follows the aim on the cell grid, ПКМ turns it in quarter steps, ЛКМ sets it down where the floor is free (host-tested with the same overlap the pallet uses); the record's pose is the only thing that changes and the boxes ride along because they are parented to the shelves (C28) | ✅ |
 | M9.3 — the premises | §09 v2.2's *expanding the premises* by progress — nothing to build until the GDD says what a bigger hall is (C27) | later |
 | M10 — world | morning news, event catalog (mostly post-demo), full svodka spec, garage-sale poster | → демка |
 | M4 (floating) | Steam, four players, audio re-test | waits for people |
+
+What is left and in what order, written for the next pass: `Docs/HANDOFF.md`.
 
 Post-demo backlog (designer's own list, §99): garage sale event, тетрис-погрузка, bubble wrap as a
 consumable, extra storage conditions and odd shapes, competitors/diversions/meta-events, easter eggs,
@@ -325,6 +327,12 @@ The old A1–A33 list tracked GDD v1 and is retired with it (git history keeps i
 - **C26. Kits are stock, not a daily ration.** §03 says kits are bought at night and spent one at a
   time; nothing says they reset. So they do not: `startingKits` on day one, then only what is bought,
   capped by the length of the bench shelf (`kitShelfCapacity`).
+- **C28. How furniture moves.** §01 says only *when* (at night) and §00 says *what it is like*
+  (Supermarket Together). Placeholder: no carrying - the piece stays put with its boxes until the
+  set-down is accepted, and a ghost shows where it would go. Snapped to the storage cell, turned in
+  90° steps, placed within `furnitureReach` of the player, refused where anything but people and
+  tools stands. Grabbed by its uprights, walls or sign - a shelf answers as a shelf. A purchase lands
+  on its default spot regardless of what stands there, and is moved from there.
 - **C27. Expanding the premises.** §09 v2.2 says progress grows the room. The hall is one config
   rectangle; growing it is a rebuild of the greybox, not a record. Nothing built until the GDD says
   what a larger point looks like.
