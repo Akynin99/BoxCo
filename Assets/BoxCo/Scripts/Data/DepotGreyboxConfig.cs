@@ -131,6 +131,13 @@ namespace BoxCo.Data
         [Tooltip("How far beyond the back of the queue a client appears and starts walking in from.")]
         public float customerApproachDistance = 6f;
 
+        [Tooltip("Where over a client's feet their speech bubble hangs, in metres.")]
+        public float customerSpeechHeight = 2.05f;
+
+        [Tooltip("How far from the camera a client can still be heard - past this the bubble is not drawn, " +
+                 "so a street full of people does not become a wall of codes.")]
+        public float customerSpeechDistance = 9f;
+
         [Header("Open button (green, beside the service window, inside)")]
         public float openButtonHeight = 1.3f;
         public Vector3 openButtonSize = new Vector3(0.5f, 0.5f, 0.12f);

@@ -171,6 +171,32 @@ namespace BoxCo.Gameplay
         public int WindowIndex => _windowIndex.Value;
         public int QueueSlot => _queueSlot.Value;
 
+        /// <summary>
+        /// What this client is saying out loud right now, or null when they are saying nothing: still
+        /// walking in, further back in the queue, or off to a cabin. Derived on every machine from the
+        /// errand and the slot that already replicate, so what is said needs nothing on the wire.
+        ///
+        /// The code is said rather than printed in a prompt (tech plan C29): it is the client's line, and
+        /// the player hears it from anywhere near the window, not only while aiming at them.
+        /// </summary>
+        public string SpokenLine
+        {
+            get
+            {
+                if (_queueSlot.Value != 0 || IsFitting || !HasArrived)
+                {
+                    return null;
+                }
+
+                return Errand == CustomerErrand.Bring
+                    ? $"Возврат, {_bringCount.Value} шт."
+                    : WantedCode();
+            }
+        }
+
+        /// <summary>The zone the spoken code belongs to, for the colour chip; -1 when there is no code.</summary>
+        public int SpokenZone => Errand == CustomerErrand.Bring ? -1 : _zone.Value;
+
         /// <summary>Host side: which parcel this client is owed, or null once it has gone.</summary>
         public Parcel Wanted => SurfaceRegistry.FindParcel(_parcelObjectId.Value);
 
@@ -182,7 +208,8 @@ namespace BoxCo.Gameplay
         /// countdown, which is the one thing GDD v2 forbids outright.
         ///
         /// Derived from the position every machine already computes for itself rather than replicated:
-        /// only the host reads it, to decide when to send the next person out.
+        /// the host reads it to decide when to send the next person out, every machine to decide when the
+        /// client starts speaking.
         /// </summary>
         public bool HasArrived
         {
@@ -329,19 +356,19 @@ namespace BoxCo.Gameplay
 
             if (Errand == CustomerErrand.Bring)
             {
-                prompt = $"Сдаёт возвраты: {_bringCount.Value} шт.     [E] Выпроводить";
+                prompt = "Сдаёт возвраты на стойку     [E] Выпроводить";
                 return true;
             }
 
             if (_parcelGone.Value)
             {
-                prompt = $"Ждёт {WantedCode()} — этой посылки в депо нет     [E] Отказать (репутация)";
+                prompt = "Этой посылки в депо нет     [E] Отказать (репутация)";
                 return true;
             }
 
             // The only thing to press is the one that admits defeat. Collecting is settled by what lands on
-            // the counter; all this can do is name what would settle it, or refuse them.
-            prompt = $"Ждёт {WantedCode()}     [E] Отказать (репутация)";
+            // the counter, and the code is in the client's own speech bubble; all this adds is the refusal.
+            prompt = "Ждёт свою посылку     [E] Отказать (репутация)";
             return true;
         }
 

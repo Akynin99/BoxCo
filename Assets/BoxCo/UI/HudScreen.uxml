@@ -1,5 +1,6 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <ui:VisualElement name="hud-root" class="hud-root">
+        <ui:VisualElement name="speech-layer" class="speech-layer" />
         <ui:VisualElement name="crosshair" class="crosshair" />
         <ui:Label name="shift-banner" class="shift-banner" />
         <ui:VisualElement class="hud-corner">

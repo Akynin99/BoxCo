@@ -41,7 +41,7 @@ Working habits that carried the work, worth keeping:
   adding the BOM when the file has Cyrillic; normalise CRLF→LF on read because git autocrlf
   rewrites files). `Tools/check.py` is the verification pass; run it after every change.
 - Hand-authored assets use fixed GUIDs: scripts `b0c000NN…`, assets `b0c100NN…`, folders
-  `b0c300NN…`. Next free: script `b0c00067`, asset `b0c10029`.
+  `b0c300NN…`. Next free: script `b0c00068`, asset `b0c10029`.
 - New scene objects are never authored in the scene: `DepotGreyboxBuilder.Build` assembles the
   depot from config at load, and anything that depends on replicated state is a **keeper** —
   `PalletKeeper`, `PuddleKeeper`, `RubbishKeeper`, `EquipmentKeeper` — that reconciles local
@@ -115,7 +115,7 @@ in `InteractionHud`.
 
 Sub-items, each its own stage and commit:
 
-**M7.2 — how the code is spoken (C8).** Today the prompt says «Ждёт АД-0123». §02 doubts the code
+**M7.2 — how the code is spoken (C8). ✅ Done — see C29; `Customer.SpokenLine` + `UI/SpeechBubbles.cs`.** Today the prompt says «Ждёт АД-0123». §02 doubts the code
 is needed at all; §05 lists "голосом, текстовой репликой или через интерфейс" as open. Do not
 resolve the doubt — keep codes, but make the delivery a *line* rather than a prompt: a speech
 bubble/label over the customer (world-space, built by a kit like `StationKit`) that shows the code

@@ -48,6 +48,8 @@ MonoBehaviour:
   customerStandOffset: 1.1
   customerQueueSpacing: 1.3
   customerApproachDistance: 6
+  customerSpeechHeight: 2.05
+  customerSpeechDistance: 9
   openButtonHeight: 1.3
   openButtonSize: {x: 0.5, y: 0.5, z: 0.12}
   openButtonColor: {r: 0.35, g: 0.6, b: 0.38, a: 1}

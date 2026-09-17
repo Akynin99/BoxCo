@@ -35,6 +35,8 @@ namespace BoxCo.UI
         private const float FpsSampleSeconds = 0.5f;
 
         private PlayerInteractor _interactor;
+        private Camera _camera;
+        private SpeechBubbles _speech;
         private GameObject _uiHost;
 
         private VisualElement _root;
@@ -76,6 +78,7 @@ namespace BoxCo.UI
         private void Awake()
         {
             _interactor = GetComponent<PlayerInteractor>();
+            _camera = GetComponentInChildren<Camera>(true);
         }
 
         private void Start()
@@ -133,6 +136,7 @@ namespace BoxCo.UI
             _root = MenuScreens.Mount(root, catalog.HudScreen);
             _root.pickingMode = PickingMode.Ignore;
 
+            _speech = new SpeechBubbles(_root.Q<VisualElement>("speech-layer"));
             _crosshair = _root.Q<VisualElement>("crosshair");
             _banner = _root.Q<Label>("shift-banner");
             _fps = _root.Q<Label>("fps");
@@ -177,6 +181,9 @@ namespace BoxCo.UI
             UpdatePrompt();
             UpdateAddressCard();
             UpdateReport();
+
+            DefinitionRegistry registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
+            _speech?.Update(_camera, registry != null ? registry.Greybox : null);
         }
 
         /// <summary>

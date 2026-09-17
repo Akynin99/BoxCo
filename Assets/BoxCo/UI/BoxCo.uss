@@ -566,3 +566,45 @@
     width: 110px;
     margin: 0;
 }
+
+/* Clients' speech: a bubble over the head of whoever is at the window. The layer covers the screen and
+   takes no clicks; each bubble is placed by code at the head's screen point and hangs above it. */
+.speech-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.speech-bubble {
+    position: absolute;
+    flex-direction: row;
+    align-items: center;
+    translate: -50% -100%;
+    background-color: var(--boxco-hud-card);
+    border-radius: 12px;
+    padding: 5px 12px 5px 6px;
+}
+
+.speech-chip {
+    min-width: 30px;
+    height: 24px;
+    border-radius: 4px;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+    margin-right: 8px;
+}
+
+.speech-chip-text {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: var(--boxco-on-accent);
+}
+
+.speech-text {
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: var(--boxco-text);
+}
