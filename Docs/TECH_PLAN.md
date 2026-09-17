@@ -78,7 +78,9 @@ left — builds on its night rules.
 | M6.6a — the evening v2: the truck and the jack ✅ | the pallet arrives *on the bed* and the crew roll it off with a pallet jack (рохля) to any floor they can find — no spots, the geometry is the limit; the vehicle leaves only once the bed is clear; the film is cut with a knife from the tool area (the knife is in); shelves take spoiled boxes and boxes stack on them (§04 v2.2) — `IntactOnly` stays on the bed alone | ✅ |
 | M6.6b — the film as rubbish ✅ | the cut film lands beside the pallet as a heap that fills the hands like a tool does, is dropped where the player looks or thrown in the bin in the bay, and lying on the floor is solid enough to stop a pallet being set down on it (C16) | ✅ |
 | M7.2 — the code, spoken ✅ | the client at the window says the code in a speech bubble over their head (a zone-coloured chip and the code; a bringer says how many returns), drawn by the hud at the head's screen point, visible from anywhere within earshot; the prompt no longer repeats it and only offers the refusal (C29) | ✅ |
-| **M7 — the window, the rest** | M7.3 replies; M7.4 the pre-handover state check; M7.5 a client's own shipment by progression. Странные клиенты: decided *not* to exist (C18) | next |
+| M7.3 — replies ✅ | clients speak at seven moments - at the window, on the way to the cabin (with a dented-box variant), on the way out having kept or declined it, when refused, when their returns are taken - in the same bubble; lines are data in `CustomerLinesConfig` with `{code}`/`{count}`; the host sends only the moment and a line number; refused clients now walk out instead of vanishing (C30) | ✅ |
+| M7.4 — the pre-handover check | not built: under §02.1 the box's condition is visible to the naked eye, and §99 asks whether a separate instrument is needed at all (C31) | waits for §99 |
+| **M7.5 — a client's own shipment** | §05's third request type, unlocked by progress | next |
 | M9.1 — the ledger ✅ | equipment is a replicated record list (racks, fridge, scales, cabins) built by a keeper on every machine; the ledger on the base desk sells kits by the piece and equipment by the record, at night only, host-validated; progress gates on the lines (C25); content gates — no cold without a fridge, no heavy without the scales, no zone without its rack (C4 reversed); kits are bought, never refilled (C26) | ✅ |
 | M9.2 — rearranging ✅ | night-only: aim at a rack, the fridge, the scales or a cabin, a translucent copy follows the aim on the cell grid, ПКМ turns it in quarter steps, ЛКМ sets it down where the floor is free (host-tested with the same overlap the pallet uses); the record's pose is the only thing that changes and the boxes ride along because they are parented to the shelves (C28) | ✅ |
 | M9.3 — the premises | §09 v2.2's *expanding the premises* by progress — nothing to build until the GDD says what a bigger hall is (C27) | later |
@@ -333,6 +335,21 @@ The old A1–A33 list tracked GDD v1 and is retired with it (git history keeps i
   carrying the zone chip and the code, readable within `customerSpeechDistance` (9 m) of the camera
   and not blocked by walls. No voice. The code itself stays (C8). The bubble is part of the hud, not
   text in the world, because the game has no world-space text and its interface is UI Toolkit.
+- **C30. Replies.** §05: "Формат, объём и тон реплик и претензий — не проработано". Placeholder: one
+  short line per moment, picked by the host at random among the authored lines (cosmetic, so the
+  no-penalising-randomness law is untouched), shown in the C29 bubble for as long as that stretch of
+  the visit lasts. Seven moments, two or three placeholder lines each, all to be rewritten by the
+  designer in `Content/Config/CustomerLinesConfig.asset`. No скандалящие клиенты, no memory, no
+  archetypes. A refused client used to disappear at the counter; they now walk out like a client
+  leaving a cabin, so the refusal has a face - the day still ends only once they are gone.
+- **C31. The pre-handover state check.** §05 lists "инструмент проверки состояния посылки перед
+  выдачей: журнал, сканер или индикатор" as not worked out, and §99 asks whether one is needed at all.
+  Meanwhile §02.1 puts the external state - intact, damp, crushed, opened - among what is seen
+  *without* instruments, and §03 has the player notice damage "по модели, пятнам, каплям, смятым
+  граням". Already true in code: `ParcelView` deforms and stains damp and crushed boxes, and the HUD
+  card names the condition. A scanner reading of the same thing would be an instrument for something
+  the design says needs none, so nothing is built until §99 is answered. If the answer is yes, the
+  cheapest form is two more symbols on the scanner screen (`Scanner`, `StationKit`).
 - **C28. How furniture moves.** §01 says only *when* (at night) and §00 says *what it is like*
   (Supermarket Together). Placeholder: no carrying - the piece stays put with its boxes until the
   set-down is accepted, and a ghost shows where it would go. Snapped to the storage cell, turned in

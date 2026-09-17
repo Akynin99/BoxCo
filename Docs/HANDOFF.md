@@ -41,7 +41,7 @@ Working habits that carried the work, worth keeping:
   adding the BOM when the file has Cyrillic; normalise CRLF→LF on read because git autocrlf
   rewrites files). `Tools/check.py` is the verification pass; run it after every change.
 - Hand-authored assets use fixed GUIDs: scripts `b0c000NN…`, assets `b0c100NN…`, folders
-  `b0c300NN…`. Next free: script `b0c00068`, asset `b0c10029`.
+  `b0c300NN…`. Next free: script `b0c00069`, asset `b0c1002a`.
 - New scene objects are never authored in the scene: `DepotGreyboxBuilder.Build` assembles the
   depot from config at load, and anything that depends on replicated state is a **keeper** —
   `PalletKeeper`, `PuddleKeeper`, `RubbishKeeper`, `EquipmentKeeper` — that reconciles local
@@ -122,7 +122,7 @@ bubble/label over the customer (world-space, built by a kit like `StationKit`) t
 while they are at the window, plus a HUD line. Keep the E-refuse prompt. Record the placeholder as
 C29.
 
-**M7.3 — replies.** §05: "Формат, объём и тон реплик — не проработано". Build the *pipe*, not the
+**M7.3 — replies. ✅ Done — see C30; `CustomerLinesConfig`, `Customer.ServerSay/SpokenLine`.** §05: "Формат, объём и тон реплик — не проработано". Build the *pipe*, not the
 content: a `ReplyLine` table as data (start with `string[]` arrays in a new `CustomerLinesConfig`
 ScriptableObject in `Content/Config`, wired into `DefinitionRegistry` like the other configs), keyed
 by moment — arrived, got the box, kept it, left it on the counter, refused, spoiled handed over.
@@ -130,7 +130,7 @@ Chosen by a seeded index on the host and sent as a byte so every machine shows t
 Shown in the bubble from M7.2. Two or three placeholder lines per moment, in Russian, flagged as
 placeholders (C30). Rule 2 of CLAUDE.md: the designer adds lines without a programmer.
 
-**M7.4 — the pre-handover state check.** §05's fork has «Целая?» before handing over and lists
+**M7.4 — the pre-handover state check. ⏸ Not built — see C31: §02.1 makes condition visible without instruments and §99 asks whether a tool is needed; the plan below was a guess and contradicts §02.1.** §05's fork has «Целая?» before handing over and lists
 the instrument as open: "журнал, сканер или индикатор". Today the crew can see damp/crushed on the
 box itself (M6) and hidden properties on the scanner (M8.2). Placeholder: the scanner already
 answers — extend its screen to show the box's *condition* (a drop icon for damp, a crack for
