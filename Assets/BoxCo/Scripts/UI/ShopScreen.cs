@@ -75,8 +75,8 @@ namespace BoxCo.UI
 
             _open = true;
             SetPlayerEnabled(false);
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
+            UnityEngine.Cursor.lockState = CursorLockMode.None;
+            UnityEngine.Cursor.visible = true;
             MenuScreens.SetVisible(_screen, true);
             Refresh(GameSession.Instance);
         }

@@ -23,10 +23,17 @@ Read `CLAUDE.md` first. The rules that bite most often, restated in one line eac
 
 ## 0. How the last nine stages were made (and why that matters now)
 
+**Update, 17 Sep (end of M9.2 session).** A batchmode compile found two errors, both fixed: a
+missing `using BoxCo.Net;` in `PlayerInteractor` (master had not compiled since M6.6a) and an ambiguous
+`Cursor` in `ShopScreen`. After that the project compiled, FishNet codegen passed, `UiCatalog.asset` was
+regenerated with `shopScreen`, and one development player build succeeded. Nothing has been *played*.
+**Do not launch Unity or builds yourself** — the user builds and playtests; edit files and run
+`python Tools/check.py` only.
+
 Everything from M6.5 through M9.2 — nine stages, ~30 files — was written and checked **only
 statically**: bracket balance, BOM, `.meta` coverage, GUID uniqueness, config field parity,
-numeric checks of geometry. **Nothing since M6.5 has been run in the editor and no player build
-has ever been made.** That is the first item below, and it is not optional.
+numeric checks of geometry, then compiled once (above). **Nothing since M6.5 has been played.**
+The user does that pass (§1); fix what they report.
 
 Working habits that carried the work, worth keeping:
 
@@ -43,7 +50,7 @@ Working habits that carried the work, worth keeping:
   slots). Content lists as assets (`DefinitionRegistry` used to carry them) were slimmed away in
   M5 and come back only when a list is actually needed (M10 events are the first candidate).
 
-## 1. FIRST: the verification pass and the first build
+## 1. FIRST: the verification pass (done by the user)
 
 **Goal.** Depot scene runs; two instances play a full day; a player build boots and runs the same.
 Fix what breaks; nothing new until this is green.
@@ -56,8 +63,8 @@ Fix what breaks; nothing new until this is green.
    `FittingRoom.cs`, `SharedTool.cs`, `ToolKit.cs`). FishNet's codegen must accept the new
    SyncList structs (`PalletRecord`, `RubbishRecord`, `PuddleRecord`, `EquipmentRecord`,
    `StampPrint`) — plain fields of byte/ushort/int/float only, no properties with setters.
-2. `UiCatalog` is incomplete (M9.1 added `shopScreen`). `UiAssetBootstrap.EnsureBuilt` rebuilds it
-   on the first editor delay-call; if menus are missing, **BOXCO > Rebuild UI Catalog**.
+2. `UiCatalog.asset` already carries `shopScreen`; if menus are ever missing,
+   **BOXCO > Rebuild UI Catalog**.
 3. **Press Play in `Depot`** (host-if-you-can path; must never need the main menu). Watch the
    console for `[BOXCO]` errors. Then Multiplayer Play Mode with a second virtual player.
 4. **Press Play in `Boot`**: main menu → create → waiting room → shift.
