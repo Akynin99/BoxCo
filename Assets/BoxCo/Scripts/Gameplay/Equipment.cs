@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using BoxCo.Core;
 using BoxCo.Data;
+using BoxCo.Net;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -26,6 +27,81 @@ namespace BoxCo.Gameplay
         public float Yaw;
 
         public EquipmentKind KindOf => (EquipmentKind)Kind;
+    }
+
+    /// <summary>
+    /// One built piece, as something to aim at: at night, with free hands, it can be moved. The
+    /// footprint is measured off its own meshes when it is built, boxes excluded, so the floor test
+    /// and the ghost both know how big it is without any builder saying so.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class EquipmentPiece : MonoBehaviour, IInteractable
+    {
+        public ushort Number { get; private set; }
+
+        public EquipmentKind Kind { get; private set; }
+
+        /// <summary>Local-space bounds of the piece itself, measured at build time.</summary>
+        public Bounds Footprint { get; private set; }
+
+        public void Configure(ushort number, EquipmentKind kind, Bounds footprint)
+        {
+            Number = number;
+            Kind = kind;
+            Footprint = footprint;
+        }
+
+        public string Title
+        {
+            get
+            {
+                switch (Kind)
+                {
+                    case EquipmentKind.Rack: return "стеллаж";
+                    case EquipmentKind.Fridge: return "холодильник";
+                    case EquipmentKind.Scales: return "весы";
+                    case EquipmentKind.FittingCabin: return "примерочную";
+                    default: return "это";
+                }
+            }
+        }
+
+        public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
+        {
+            GameSession session = GameSession.Instance;
+            if (session == null)
+            {
+                prompt = null;
+                return false;
+            }
+
+            if (session.Phase != ShiftPhase.Night)
+            {
+                prompt = "Переставлять — только ночью";
+                return true;
+            }
+
+            if (interactor.Carrier.IsCarrying || interactor.HandsBusy)
+            {
+                prompt = "Передвинуть — нужны свободные руки";
+                return true;
+            }
+
+            prompt = $"[ЛКМ] Передвинуть {Title}";
+            return true;
+        }
+
+        public void Interact(PlayerInteractor interactor)
+        {
+            GameSession session = GameSession.Instance;
+            if (session == null || session.Phase != ShiftPhase.Night
+                || interactor.Carrier.IsCarrying || interactor.HandsBusy)
+            {
+                return;
+            }
+
+            FurnitureMover.Ensure(interactor.gameObject).Begin(this);
+        }
     }
 
     /// <summary>
@@ -118,6 +194,49 @@ namespace BoxCo.Gameplay
 
         public Transform Find(ushort number) => _built.TryGetValue(number, out Transform built) ? built : null;
 
+        public EquipmentPiece FindPiece(ushort number)
+        {
+            Transform built = Find(number);
+            return built != null ? built.GetComponent<EquipmentPiece>() : null;
+        }
+
+        /// <summary>
+        /// Whether a piece would stand clear at a pose: its own footprint, shrunk a little so it can go
+        /// snugly beside a neighbour and lifted off the floor so the floor is not a hit. Ignores itself
+        /// and the boxes on it, people, and tools - the same list a pallet ignores. The walls are
+        /// colliders, so the room's shape needs no rule of its own (§04: geometry is the limit).
+        /// </summary>
+        public static bool IsFloorFree(EquipmentPiece piece, Vector3 at, float yaw)
+        {
+            if (piece == null)
+            {
+                return false;
+            }
+
+            Bounds footprint = piece.Footprint;
+            Quaternion rotation = Quaternion.Euler(0f, yaw, 0f);
+            Vector3 centre = at + rotation * footprint.center + Vector3.up * 0.03f;
+            Vector3 half = footprint.extents * 0.96f;
+
+            Collider[] hits = Physics.OverlapBox(centre, half, rotation, ~0, QueryTriggerInteraction.Ignore);
+            foreach (Collider hit in hits)
+            {
+                if (hit == null || hit.transform.IsChildOf(piece.transform))
+                {
+                    continue;
+                }
+
+                if (hit.GetComponentInParent<NetworkPlayer>() != null || hit.GetComponentInParent<SharedTool>() != null)
+                {
+                    continue;
+                }
+
+                return false;
+            }
+
+            return true;
+        }
+
         /// <summary>
         /// What a depot owns on its first morning: a few racks, one cabin, and whatever the config
         /// says it starts with. Both the host's seed and the offline door read this, so they agree.
@@ -199,6 +318,9 @@ namespace BoxCo.Gameplay
                         continue;
                     }
 
+                    // Measured before it is posed: built at the origin, so world bounds are local bounds.
+                    built.gameObject.AddComponent<EquipmentPiece>()
+                        .Configure(record.Number, record.KindOf, MeasureFootprint(built));
                     _built[record.Number] = built;
                 }
 
@@ -226,6 +348,31 @@ namespace BoxCo.Gameplay
                     Destroy(built.gameObject);
                 }
             }
+        }
+
+        private static Bounds MeasureFootprint(Transform built)
+        {
+            var bounds = new Bounds(Vector3.zero, Vector3.zero);
+            bool any = false;
+            foreach (Renderer renderer in built.GetComponentsInChildren<Renderer>())
+            {
+                if (renderer == null || renderer.GetComponentInParent<Parcel>() != null)
+                {
+                    continue;
+                }
+
+                if (!any)
+                {
+                    bounds = renderer.bounds;
+                    any = true;
+                }
+                else
+                {
+                    bounds.Encapsulate(renderer.bounds);
+                }
+            }
+
+            return bounds;
         }
 
         private static bool Has(IReadOnlyList<EquipmentRecord> records, ushort number)

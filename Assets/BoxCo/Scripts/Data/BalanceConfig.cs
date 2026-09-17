@@ -203,6 +203,10 @@ namespace BoxCo.Data
         [Tooltip("How far the player can reach, in metres.")]
         public float interactReach = 1.8f;
 
+        [Tooltip("How far away a piece of furniture may be set down while it is being moved at night. " +
+                 "Longer than an arm: a rack is placed from across the aisle, not from a metre away.")]
+        public float furnitureReach = 4f;
+
         [Header("Throwing (GDD v2.1 §10.1)")]
         [Tooltip("How long the throw key is held to reach full power, in seconds.")]
         public float throwChargeSeconds = 0.85f;

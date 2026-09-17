@@ -1484,6 +1484,73 @@ namespace BoxCo.Gameplay
             Debug.Log($"[BOXCO] Bought {entry.id} for ${entry.price}.");
         }
 
+        public void RequestMoveEquipment(ushort number, Vector3 at, float yaw) =>
+            ServerRequestMoveEquipment(number, at, yaw);
+
+        /// <summary>
+        /// Rearranging (GDD v2.2 §01: night only). The pose is the only thing that changes; the boxes on
+        /// the piece are parented to its shelves and come along on every machine by themselves.
+        /// </summary>
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestMoveEquipment(ushort number, Vector3 at, float yaw, NetworkConnection sender = null)
+        {
+            if (sender == null || _registry == null || _registry.Balance == null)
+            {
+                return;
+            }
+
+            if (_phase.Value != ShiftPhase.Night)
+            {
+                Notify(sender.ClientId, "Переставлять — только ночью");
+                return;
+            }
+
+            if (!HandsFree(sender.ClientId))
+            {
+                return;
+            }
+
+            for (int i = 0; i < _equipment.Count; i++)
+            {
+                EquipmentRecord record = _equipment[i];
+                if (record.Number != number)
+                {
+                    continue;
+                }
+
+                NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
+                EquipmentPiece piece = EquipmentKeeper.Instance != null ? EquipmentKeeper.Instance.FindPiece(number) : null;
+                if (player == null || piece == null)
+                {
+                    return;
+                }
+
+                Vector3 gap = at - player.transform.position;
+                gap.y = 0f;
+                Bounds footprint = piece.Footprint;
+                float reach = _registry.Balance.furnitureReach + Mathf.Max(footprint.size.x, footprint.size.z);
+                if (gap.magnitude > reach)
+                {
+                    player.Notice("Слишком далеко");
+                    return;
+                }
+
+                yaw = Mathf.Repeat(Mathf.Round(yaw / 90f) * 90f, 360f);
+                at.y = 0f;
+                if (!EquipmentKeeper.IsFloorFree(piece, at, yaw))
+                {
+                    player.Notice("Здесь не встанет");
+                    return;
+                }
+
+                record.X = at.x;
+                record.Z = at.z;
+                record.Yaw = yaw;
+                _equipment[i] = record;
+                return;
+            }
+        }
+
         /// <summary>What the depot opens with, from the config. The keeper on every machine builds it.</summary>
         private void SeedStartingEquipment()
         {

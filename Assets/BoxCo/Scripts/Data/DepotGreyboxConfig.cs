@@ -75,6 +75,10 @@ namespace BoxCo.Data
                  "of how much work is left, not a wall.")]
         public Color palletFilmColor = new Color(0.75f, 0.8f, 0.85f, 0.35f);
 
+        [Header("Moving furniture (night; the ghost that shows where a piece would go)")]
+        public Color furnitureGhostFree = new Color(0.45f, 0.85f, 0.5f, 0.35f);
+        public Color furnitureGhostBlocked = new Color(0.9f, 0.35f, 0.3f, 0.35f);
+
         [Header("The vehicle (parked in the bay, open end facing the hall)")]
         [Tooltip("The cargo bed, in storage cells. It only accepts outbound-flagged cargo, and its area " +
                  "is the evening's shipping capacity (placeholder B8: what does not fit ships tomorrow).")]

@@ -32,6 +32,7 @@ namespace BoxCo.Gameplay
         private readonly RaycastHit[] _hits = new RaycastHit[16];
 
         private BalanceConfig _balance;
+        private FurnitureMover _mover;
         private ToolBelt _tools;
         private SharedTool _stamp;
         private bool _rollingDrum;
@@ -56,6 +57,13 @@ namespace BoxCo.Gameplay
         public Parcel Focus { get; private set; }
 
         /// <summary>Where the aim ray met the world this frame; the far end when it hit nothing.</summary>
+        /// <summary>Where the aim comes from - lent to the furniture mover, which casts its own ray.</summary>
+        public Transform AimSource => aimSource;
+
+        public InputAction InteractAction => _interactAction;
+        public InputAction DropAction => _releaseAction;
+        public InputAction InspectAction => _inspectAction;
+
         public Vector3 AimPoint { get; private set; }
 
         /// <summary>Which way the surface under the crosshair faces. A stamp needs it to find the face.</summary>
@@ -146,6 +154,7 @@ namespace BoxCo.Gameplay
             }
 
             _ghost = PlacementGhost.Create();
+            _mover = FurnitureMover.Ensure(gameObject);
         }
 
         private void OnEnable()
@@ -195,6 +204,16 @@ namespace BoxCo.Gameplay
 
         private void Update()
         {
+            // Furniture in the hands, so to speak: while the ghost is out it takes the aim and the keys,
+            // and nothing else in the world is a target until it is set down or let go.
+            if (_mover != null && _mover.IsMoving)
+            {
+                _target = null;
+                _mover.Tick();
+                Prompt = _mover.Prompt;
+                return;
+            }
+
             UpdateInspect();
             UpdateTarget();
 

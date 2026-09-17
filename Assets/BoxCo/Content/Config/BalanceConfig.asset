@@ -68,6 +68,7 @@ MonoBehaviour:
   walkSpeedCarryingLarge: 2
   sprintSpeed: 4.2
   interactReach: 1.8
+  furnitureReach: 4
   throwChargeSeconds: 0.85
   throwSpeedMin: 2.5
   throwSpeedMax: 9

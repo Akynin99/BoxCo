@@ -23,6 +23,8 @@ MonoBehaviour:
   palletBaseHeight: 0.12
   palletBaseColor: {r: 0.5, g: 0.4, b: 0.24, a: 1}
   palletFilmColor: {r: 0.75, g: 0.8, b: 0.85, a: 0.35}
+  furnitureGhostFree: {r: 0.45, g: 0.85, b: 0.5, a: 0.35}
+  furnitureGhostBlocked: {r: 0.9, g: 0.35, b: 0.3, a: 0.35}
   truckBedCells: {x: 12, y: 10}
   truckBedHeadroomCells: 10
   truckBedHeight: 0.25
