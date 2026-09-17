@@ -75,8 +75,9 @@ left — builds on its night rules.
 | M8.4 — the stamp and the rag ✅ | one shared stamp with a drum of player drawings, rolled on ПКМ and read off the tool itself; ЛКМ prints on the aimed face at the aimed spot; prints are replicated per parcel (slot, revision, face, u, v) and survive carrying, stacking and late join; redrawing a slot leaves old prints alone, because a print remembers its revision; the solvent rag turns a print into a smudge; a repack takes prints and smudges with the old cardboard | ✅ |
 | M8.5 — the stamp editor ✅ | the base desk, with the stamp's holder, the rag and the tablet; pressing it unrolls the drum onto the desk as a strip of paper and moves the camera onto it — the fifth hand state, "режим станции"; ЛКМ picks a frame, the pencil draws and ПКМ turns it over to rub out, the «Готово» tab finishes and Esc does the same; a finished drawing goes to the host as 128 bytes and comes back to everybody as a new revision, so prints already made keep the symbol they were stamped with; a joiner is handed every drawing ever made, in order | ✅ |
 | M7.1 — the fitting room ✅ | cabins on the customer side, each with a door that shuts and a shelf the box waits on; a served client leaves the queue and goes in, so the window keeps working (§05); a shut door is the pressure that makes a second cabin worth buying; the rustle from inside and the pleased "mmm" that says they will keep it; the box comes out with its flaps up; kept → commission and progress, returned → on the counter, opened and outbound | ✅ |
-| **M7 — the window** | странные клиенты (document checks, reputation up for a correct refusal); replies; how the code is spoken; the pre-handover state check | **next** |
-| M9 — night | shop (kits always purchasable at a fixed price, shelves, cabins, stations); the rest of the base desk — money, purchases, upgrades; furniture rearrangement (grid, night-only); progress unlocks; content gates (cold only once there is a fridge, heavy only once there are scales) | |
+| **M6.6 — the evening v2: the truck, the jack and the knife** | the pallet arrives *on the bed* and the crew roll it off with a pallet jack (рохля) to any floor they can find — no spots, the geometry is the limit; the vehicle leaves only once the bed is clear; the film is cut with a knife from the tool area and becomes rubbish to carry to the bin or leave underfoot; shelves take spoiled boxes and boxes stack on them (§04 v2.2, §06 emptied) — `IntactOnly` stays on the bed alone | **next** |
+| M7 — the window, the rest | replies; how the code is spoken; the pre-handover state check. *Странные клиенты are off the list*: §05 v2.2 has not decided whether a wrong handover is even possible, and building it either way is guessing | blocked on §05 |
+| M9 — night | shop (kits always purchasable at a fixed price, shelves, cabins, stations); the rest of the base desk — money, purchases, upgrades; furniture rearrangement (grid, night-only); progress unlocks; content gates (cold only once there is a fridge, heavy only once there are scales); §09 v2.2 adds *expanding the premises* to what progress buys | |
 | M10 — world | morning news, event catalog (mostly post-demo), full svodka spec, garage-sale poster | → демка |
 | M4 (floating) | Steam, four players, audio re-test | waits for people |
 
@@ -277,6 +278,28 @@ The old A1–A33 list tracked GDD v1 and is retired with it (git history keeps i
   itself marks the link between delivery and the day cycle as needing its own discussion. Placeholder:
   no gate — pallets pile up as today, because that is the visible pressure §04 wants. Blocks the day
   cycle; the designer decides.
+- **C2 → answered by v2.2.** There is no gate on unpacking at all; the one gate the evening has is
+  that the vehicle will not leave with the pallet still on its bed. Pallets that nobody unpacks pile up
+  where they were rolled to, which is §01's fourth source of pressure and the whole reason the jack
+  exists.
+- **C15. Where a rolled-off pallet may stand.** §01/§04 v2.2 say "any physically free floor". The jack
+  is a moving platform the pallet rides on, so a pallet's position is replicated as the jack's - and
+  "free" is a physics answer (the pallet's footprint overlaps nothing), never a list of spots.
+  `palletMaxCount` and `palletSpotSpacing` go.
+- **C16. The film as rubbish.** §04 v2.2 makes the cut film a physical thing to carry to a bin or to
+  leave on the floor, and hands hold one thing (§10). The film is therefore a carried item like a box
+  but not a parcel - the first of those. Placeholder: it takes the parcel's placement path with no
+  cells (it lies where it is put), and the bin is a surface that swallows it.
+- **C17. Spoiled boxes on shelves.** §04 v2.2's «Обращение с испорченными коробками» lets a spoiled
+  box be shelved and stacked on, and §06 is now blank; §03 already said a shelf gives no immunity.
+  So `IntactOnly` comes off racks and the fridge and stays only on the vehicle bed, where it enforces
+  «целое грузим, сломанное оставляем» - the one rule about brak that survived.
+- **C18. Strange clients.** §05 v2.2 replaces «Странные клиенты» with an explicit fork - the client
+  refuses a wrong box (mistake impossible) *or* the player can hand one over (mistake punished) - and
+  says the choice comes with the next pass on clients. Not built until it does.
+- **C19. Returns in the early days.** §04/§05 v2.2 mark returns, shipments and full loading as
+  "not confirmed for the early cycle". The bringers from M5 stay as they are until the designer says
+  otherwise; removing them would be guessing in the other direction.
 - **C3. Money for outbound.** §07's table leaves the money cell blank for «исходящее отгружено» while
   progress is earned «за каждую выданную и отправленную». Today shipping pays `shippingPay`.
   Placeholder: unchanged until the cell is filled in.
@@ -355,3 +378,32 @@ and §10.1 (handling). Rules the game currently gets wrong or lacks, chapter by 
   detach with a smaller random-scattered impulse; mass sets range.
 - **§01 / §99.** Unchanged frame. Open questions that block: the level metric and start layout (§06),
   the delivery-to-day-cycle link (C2), the check-before-handover tool (§05).
+
+## 9. GDD v2.2 (17 September 2026) — what changed against the code
+
+Seven chapters reissued: §00, §01, §04, §05, §06, §09, §99. Against the game as built:
+
+- **§01 / §04 — the evening.** The vehicle now brings the pallet *on its bed*, and the crew take it
+  off with a **pallet jack** the depot has from day one: roll under it, pull it out, find floor for it,
+  clear the bed. There are no pallet spots; if the aisles are full the crew clear them first, "a
+  physical consequence of mess, not a rule". The vehicle leaves only once the bed is empty, and the
+  evening ends then. Opening and unpacking before the next day is optional. Today the pallet appears
+  on a fixed spot in the bay by itself and the vehicle leaves on the button - all of that changes.
+- **§04 — the knife and the film.** Cutting the film needs a **knife** from the tool area (a
+  `ToolKind`), one stroke top to bottom; the cut film is **rubbish** - carried to a bin or left on the
+  floor as clutter. Today the cut is a free-handed click and the film vanishes.
+- **§04 — spoiled boxes are full boxes.** They can be shelved, stacked, stacked on, carried and
+  thrown, keep their properties, and keep acting at night. §06, which said the opposite, is now
+  empty. `IntactOnly` on racks and the fridge is wrong; on the bed it is still right.
+- **§05 — the strange-client fork is open.** The document check, the reputation for a correct
+  refusal and the table of mismatches are gone, replaced by "not decided". M7's second half stops
+  here. The fitting room text is unchanged and M7.1 stands.
+- **§05 / §04 — returns unconfirmed.** Whether returns and shipments exist in the early days is now
+  an open question rather than a rule.
+- **§09.** BoxCo starts as a small point the player opens from nothing and grows the premises with
+  progress; the diversion question is sharpened into "may a random breakage be the one exception to
+  the attentive-player principle?" Nothing to build yet.
+- **§99.** Now only cross-cutting questions. New ones that touch code: the order of unloading a
+  pallet and loading outbound into one vehicle; whether a wrong handover is physically possible;
+  what the base desk does from the start.
+- **§00.** Shorter; a one-line core loop; the glossary and anti-goals are no longer in this chapter.
