@@ -15,7 +15,12 @@ namespace BoxCo.Gameplay
     {
         Mop = 0,
         Stamp = 1,
-        Rag = 2
+        Rag = 2,
+
+        /// <summary>The pallet jack. Pushed along the floor rather than held, but it is still "in hand".</summary>
+        Jack = 3,
+
+        Knife = 4
     }
 
     /// <summary>
@@ -43,6 +48,7 @@ namespace BoxCo.Gameplay
         private int _drumFaces;
         private int _shownHolder = -2;
         private float _focus;
+        private bool _grounded;
 
         /// <summary>
         /// Brought up in front of the face to be fiddled with - the drum of a stamp, say. Set by
@@ -64,6 +70,15 @@ namespace BoxCo.Gameplay
             _handAngles = handAngles;
             _focusOffset = handOffset;
             _collider = GetComponentInChildren<Collider>();
+        }
+
+        /// <summary>
+        /// A tool that stays on the floor - the jack - follows the holder's feet rather than their hand,
+        /// so it rolls along in front of them instead of floating at chest height.
+        /// </summary>
+        public void ConfigureGrounded()
+        {
+            _grounded = true;
         }
 
         /// <summary>A tool with something to read on it: where it goes when it is brought up close.</summary>
@@ -92,7 +107,7 @@ namespace BoxCo.Gameplay
                 Reparent(holder);
             }
 
-            if (holder < 0)
+            if (holder < 0 || _grounded)
             {
                 Focused = false;
                 _focus = 0f;
@@ -111,6 +126,10 @@ namespace BoxCo.Gameplay
         {
             NetworkPlayer owner = holder >= 0 ? NetworkPlayer.Find(holder) : null;
             Transform hand = owner != null && owner.Carrier != null ? owner.Carrier.Hand : null;
+            if (_grounded && owner != null)
+            {
+                hand = owner.transform;
+            }
 
             if (hand != null)
             {
@@ -156,7 +175,7 @@ namespace BoxCo.Gameplay
             {
                 prompt = holder == (NetworkPlayer.Local != null ? NetworkPlayer.Local.OwnerId : -2)
                     ? $"{name} — в руках"
-                    : $"{name} — занята: {NetworkPlayer.NameFor(holder)}";
+                    : $"{name} — занято: {NetworkPlayer.NameFor(holder)}";
                 return true;
             }
 
@@ -183,6 +202,8 @@ namespace BoxCo.Gameplay
             ToolKind.Mop => "швабра",
             ToolKind.Stamp => "штамп",
             ToolKind.Rag => "тряпочка",
+            ToolKind.Jack => "рохля",
+            ToolKind.Knife => "нож",
             _ => "инструмент"
         };
     }
@@ -295,6 +316,7 @@ namespace BoxCo.Gameplay
 
             BuildTool(desk, ToolKind.Stamp, new Vector3(-0.45f, top + 0.03f, 0f), config, theme, balance);
             BuildTool(desk, ToolKind.Rag, new Vector3(-0.15f, top + 0.03f, 0.02f), config, theme, balance);
+            BuildTool(desk, ToolKind.Knife, new Vector3(0.1f, top + 0.03f, -0.12f), config, theme, balance);
 
             // Added last, when everything it is handed already exists.
             tablet.gameObject.AddComponent<BaseDesk>()
@@ -399,13 +421,19 @@ namespace BoxCo.Gameplay
 
             Transform tool;
             Transform drum = null;
-            if (kind == ToolKind.Stamp)
+            switch (kind)
             {
-                tool = ToolKit.Stamp(home, theme, config.stampInkColor, balance.stampSlots, out drum);
-            }
-            else
-            {
-                tool = ToolKit.Rag(home, theme);
+                case ToolKind.Stamp:
+                    tool = ToolKit.Stamp(home, theme, config.stampInkColor, balance.stampSlots, out drum);
+                    break;
+
+                case ToolKind.Knife:
+                    tool = ToolKit.Knife(home, theme);
+                    break;
+
+                default:
+                    tool = ToolKit.Rag(home, theme);
+                    break;
             }
 
             var shared = tool.gameObject.AddComponent<SharedTool>();
@@ -414,6 +442,26 @@ namespace BoxCo.Gameplay
             {
                 shared.ConfigureFocus(config.stampFocusOffset, drum, balance.stampSlots);
             }
+        }
+
+        /// <summary>
+        /// The pallet jack, parked against the bay wall. It is the one tool with no hook: it stands on
+        /// the floor, and "in its place" is a painted rectangle.
+        /// </summary>
+        public static void BuildJack(Transform root, DepotGreyboxConfig config, VisualTheme theme, Vector3 at)
+        {
+            var home = new GameObject("JackHome").transform;
+            home.SetParent(root, false);
+            home.localPosition = at;
+            home.localRotation = Quaternion.Euler(0f, config.jackHomeYaw, 0f);
+
+            PartKit.Box(home, "Mark", new Vector3(0f, 0.004f, 0.6f), new Vector3(0.9f, 0.006f, 1.6f),
+                MaterialKit.Matte(theme.hazard));
+
+            Transform jack = ToolKit.Jack(home, theme);
+            var shared = jack.gameObject.AddComponent<SharedTool>();
+            shared.Configure(ToolKind.Jack, home, config.jackHandOffset, Vector3.zero);
+            shared.ConfigureGrounded();
         }
 
         public static void Build(Transform root, DepotGreyboxConfig config, VisualTheme theme, Vector3 at)

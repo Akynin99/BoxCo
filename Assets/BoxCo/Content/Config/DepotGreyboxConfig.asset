@@ -20,7 +20,6 @@ MonoBehaviour:
   skylightSize: {x: 7, y: 4.5}
   skylightOffset: {x: 0, y: 0}
   truckBaySize: {x: 12, y: 12}
-  palletSpotSpacing: 3.8
   palletBaseHeight: 0.12
   palletBaseColor: {r: 0.5, g: 0.4, b: 0.24, a: 1}
   palletFilmColor: {r: 0.75, g: 0.8, b: 0.85, a: 0.35}
@@ -98,6 +97,11 @@ MonoBehaviour:
   fittingCabinColor: {r: 0.46, g: 0.42, b: 0.45, a: 1}
   fittingDoorColor: {r: 0.34, g: 0.31, b: 0.34, a: 1}
   fittingReturnOffset: {x: 1.6, y: 0.9}
+  firstPalletOffset: {x: 1.5, y: 0}
+  jackHomeOffset: {x: -1.5, y: 3.5}
+  jackHomeYaw: 90
+  jackHandOffset: {x: 0, y: 0, z: 0.55}
+  jackForkOffset: {x: 0, y: 0.06, z: 0.95}
   stampInkColor: {r: 0.16, g: 0.17, b: 0.2, a: 1}
   baseDeskOffset: {x: 2.4, y: 1.8}
   baseDeskHeight: 0.8

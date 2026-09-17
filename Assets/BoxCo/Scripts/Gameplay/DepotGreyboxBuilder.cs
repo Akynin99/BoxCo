@@ -68,6 +68,10 @@ namespace BoxCo.Gameplay
 
                 ToolRackBuilder.BuildBaseDesk(root, config, balance, toolTheme,
                     new Vector3(-hallHalfX + config.baseDeskOffset.x, 0f, config.baseDeskOffset.y));
+
+                float bayCentreX = -(config.hallSize.x * 0.5f + config.truckBaySize.x * 0.5f);
+                ToolRackBuilder.BuildJack(root, config, toolTheme,
+                    new Vector3(bayCentreX + config.jackHomeOffset.x, 0f, config.jackHomeOffset.y));
             }
 
             IntakeBuilder.Build(root, config, balance,
@@ -837,7 +841,6 @@ namespace BoxCo.Gameplay
                 var surface = anchor.gameObject.AddComponent<StorageSurface>();
                 surface.Configure(new Vector2Int(cellsWide, cellsDeep), headroom, cell, "холодильник");
                 surface.AssignShelfId(SurfaceIds.Fridge + shelf);
-                surface.IntactOnly = true;
                 surface.KeepsCold = true;
             }
         }

@@ -75,8 +75,9 @@ left — builds on its night rules.
 | M8.4 — the stamp and the rag ✅ | one shared stamp with a drum of player drawings, rolled on ПКМ and read off the tool itself; ЛКМ prints on the aimed face at the aimed spot; prints are replicated per parcel (slot, revision, face, u, v) and survive carrying, stacking and late join; redrawing a slot leaves old prints alone, because a print remembers its revision; the solvent rag turns a print into a smudge; a repack takes prints and smudges with the old cardboard | ✅ |
 | M8.5 — the stamp editor ✅ | the base desk, with the stamp's holder, the rag and the tablet; pressing it unrolls the drum onto the desk as a strip of paper and moves the camera onto it — the fifth hand state, "режим станции"; ЛКМ picks a frame, the pencil draws and ПКМ turns it over to rub out, the «Готово» tab finishes and Esc does the same; a finished drawing goes to the host as 128 bytes and comes back to everybody as a new revision, so prints already made keep the symbol they were stamped with; a joiner is handed every drawing ever made, in order | ✅ |
 | M7.1 — the fitting room ✅ | cabins on the customer side, each with a door that shuts and a shelf the box waits on; a served client leaves the queue and goes in, so the window keeps working (§05); a shut door is the pressure that makes a second cabin worth buying; the rustle from inside and the pleased "mmm" that says they will keep it; the box comes out with its flaps up; kept → commission and progress, returned → on the counter, opened and outbound | ✅ |
-| **M6.6 — the evening v2: the truck, the jack and the knife** | the pallet arrives *on the bed* and the crew roll it off with a pallet jack (рохля) to any floor they can find — no spots, the geometry is the limit; the vehicle leaves only once the bed is clear; the film is cut with a knife from the tool area and becomes rubbish to carry to the bin or leave underfoot; shelves take spoiled boxes and boxes stack on them (§04 v2.2, §06 emptied) — `IntactOnly` stays on the bed alone | **next** |
-| M7 — the window, the rest | replies; how the code is spoken; the pre-handover state check. *Странные клиенты are off the list*: §05 v2.2 has not decided whether a wrong handover is even possible, and building it either way is guessing | blocked on §05 |
+| M6.6a — the evening v2: the truck and the jack ✅ | the pallet arrives *on the bed* and the crew roll it off with a pallet jack (рохля) to any floor they can find — no spots, the geometry is the limit; the vehicle leaves only once the bed is clear; the film is cut with a knife from the tool area (the knife is in); shelves take spoiled boxes and boxes stack on them (§04 v2.2) — `IntactOnly` stays on the bed alone | ✅ |
+| **M6.6b — the film as rubbish** | the cut film becomes a carried thing - the first that is not a parcel - taken to a bin or left on the floor as clutter (C16) | **next** |
+| M7 — the window, the rest | replies; how the code is spoken; the pre-handover state check; a client's own shipment by progression. Странные клиенты: decided *not* to exist (C18) | later |
 | M9 — night | shop (kits always purchasable at a fixed price, shelves, cabins, stations); the rest of the base desk — money, purchases, upgrades; furniture rearrangement (grid, night-only); progress unlocks; content gates (cold only once there is a fridge, heavy only once there are scales); §09 v2.2 adds *expanding the premises* to what progress buys | |
 | M10 — world | morning news, event catalog (mostly post-demo), full svodka spec, garage-sale poster | → демка |
 | M4 (floating) | Steam, four players, audio re-test | waits for people |
@@ -294,12 +295,21 @@ The old A1–A33 list tracked GDD v1 and is retired with it (git history keeps i
   box be shelved and stacked on, and §06 is now blank; §03 already said a shelf gives no immunity.
   So `IntactOnly` comes off racks and the fridge and stays only on the vehicle bed, where it enforces
   «целое грузим, сломанное оставляем» - the one rule about brak that survived.
-- **C18. Strange clients.** §05 v2.2 replaces «Странные клиенты» with an explicit fork - the client
-  refuses a wrong box (mistake impossible) *or* the player can hand one over (mistake punished) - and
-  says the choice comes with the next pass on clients. Not built until it does.
-- **C19. Returns in the early days.** §04/§05 v2.2 mark returns, shipments and full loading as
-  "not confirmed for the early cycle". The bringers from M5 stay as they are until the designer says
-  otherwise; removing them would be guessing in the other direction.
+- **C18 → answered (17 Sep).** The client does not accept a wrong box - as built. There is no
+  strange-client mechanic to make: a mismatched code simply never hands over.
+- **C19 → answered (17 Sep).** Returns and shipments are in the demo. Bringers stay; a client's own
+  shipment (§05's third request) comes with progression, as its own stage.
+- **C20 → answered (17 Sep).** One vehicle, one bed, one order: the pallet comes off first, then
+  outbound goes on. The bed refuses cargo while the pallet is still on it.
+- **C21. §06 is blank because it is being rewritten**, not because its rules are gone. «Полка не
+  защищает от луж» is already §03's, and stays; «испорченное на полку не ставится» is contradicted by
+  the newer §04 and goes.
+- **C22. Day one's pallet.** §04 asks whether the first day starts with a pallet already delivered.
+  It does: there was no evening for a vehicle to bring it in, so it stands on the bay floor at
+  `firstPalletOffset`. Every later pallet arrives on the bed.
+- **C23. A pallet's pose on the wire.** Five numbers on the record - on the bed, who is wheeling it,
+  x, z, yaw. While it is on the jack its position is not sent at all: the holder's avatar already
+  moves, the jack follows the avatar, the pallet sits on the jack's forks. Only the set-down writes.
 - **C3. Money for outbound.** §07's table leaves the money cell blank for «исходящее отгружено» while
   progress is earned «за каждую выданную и отправленную». Today shipping pays `shippingPay`.
   Placeholder: unchanged until the cell is filled in.

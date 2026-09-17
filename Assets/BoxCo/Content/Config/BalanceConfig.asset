@@ -51,7 +51,6 @@ MonoBehaviour:
   trainDepartAcceleration: 3.5
   palletCells: 6
   palletHeightCells: 9
-  palletMaxCount: 3
   maxActiveParcels: 150
   floorStackMaxCells: 6
   stackTiltBreakDegrees: 25

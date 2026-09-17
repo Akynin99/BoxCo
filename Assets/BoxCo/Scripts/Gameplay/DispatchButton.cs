@@ -29,7 +29,9 @@ namespace BoxCo.Gameplay
                     return true;
 
                 case ShiftPhase.Evening:
-                    prompt = "[ЛКМ] Отправить машину";
+                    prompt = session.PalletOnBed
+                        ? "Сначала выгрузить паллет"
+                        : "[ЛКМ] Отправить машину";
                     return true;
 
                 case ShiftPhase.TruckLeaving:
@@ -44,7 +46,7 @@ namespace BoxCo.Gameplay
         public void Interact(PlayerInteractor interactor)
         {
             GameSession session = GameSession.Instance;
-            if (session != null && session.Phase == ShiftPhase.Evening)
+            if (session != null && session.Phase == ShiftPhase.Evening && !session.PalletOnBed)
             {
                 // Only when the press does something. A click on a button that refuses is the interface
                 // telling the player it worked, which is worse than saying nothing.

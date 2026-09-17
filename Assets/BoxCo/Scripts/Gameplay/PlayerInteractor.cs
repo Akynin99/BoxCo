@@ -81,6 +81,31 @@ namespace BoxCo.Gameplay
         /// <summary>Which tool, if any.</summary>
         public ToolKind? HeldTool => Belt != null ? Belt.Held : null;
 
+        /// <summary>The pallet riding this player's jack, or null.</summary>
+        public Pallet CarriedPallet
+        {
+            get
+            {
+                GameSession session = GameSession.Instance;
+                PalletKeeper keeper = PalletKeeper.Instance;
+                NetworkPlayer me = NetworkPlayer.Local;
+                if (session == null || keeper == null || me == null)
+                {
+                    return null;
+                }
+
+                foreach (PalletRecord record in session.Pallets)
+                {
+                    if (record.Carrier == me.OwnerId)
+                    {
+                        return keeper.Find(record.Number);
+                    }
+                }
+
+                return null;
+            }
+        }
+
         private ToolBelt Belt => _tools ??= GetComponent<ToolBelt>();
 
         /// <summary>What the on-screen prompt should say, or null when there is nothing to offer.</summary>
@@ -345,6 +370,13 @@ namespace BoxCo.Gameplay
             {
                 Prompt = $"Отпустить {InputNames.KeyFor("Drop")} — бросок     [ЛКМ] Отменить и поставить";
             }
+            else if (_target == null && CarriedPallet != null)
+            {
+                Prompt = HasPlacePoint && PalletKeeper.IsFloorFree(
+                    CarriedPallet.Footprint, PlacePoint, transform.eulerAngles.y, CarriedPallet)
+                    ? "[ЛКМ] Поставить паллет здесь"
+                    : "Здесь паллет не встанет";
+            }
             else if (_target == null && HoldingTool)
             {
                 Prompt = $"[ЛКМ] Повесить на место: {SharedTool.NameOf(HeldTool.Value)}";
@@ -482,6 +514,18 @@ namespace BoxCo.Gameplay
             if (_target != null)
             {
                 _target.Interact(this);
+                return;
+            }
+
+            // A pallet on the jack goes down where the player is looking, if there is floor for it.
+            Pallet carried = CarriedPallet;
+            if (carried != null)
+            {
+                if (HasPlacePoint)
+                {
+                    GameSession.Instance?.RequestDropPallet(carried.Number, PlacePoint, transform.eulerAngles.y);
+                }
+
                 return;
             }
 

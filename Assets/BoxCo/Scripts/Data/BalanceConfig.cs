@@ -140,10 +140,6 @@ namespace BoxCo.Data
                  "pallet a player can see over the top of.")]
         public int palletHeightCells = 9;
 
-        [Tooltip("Pallet spots in the bay. A day whose pallet was never unpacked leaves it standing; " +
-                 "past this many, the oldest spot is reused (placeholder B9 - the mess is the point).")]
-        public int palletMaxCount = 3;
-
         [Header("Performance")]
         [Tooltip("Hard cap on parcels alive in the world at once.")]
         public int maxActiveParcels = 150;

@@ -273,10 +273,18 @@ namespace BoxCo.Gameplay
 
         private void ServerSetToolHolder(int kind, int clientId)
         {
-            if (IsServerStarted)
+            if (!IsServerStarted)
             {
-                _toolHolders[kind] = clientId;
+                return;
             }
+
+            // Whoever had the jack puts down whatever was on it, where it is, before the jack goes.
+            if (kind == (int)ToolKind.Jack && clientId < 0 && _toolHolders[kind] >= 0)
+            {
+                ServerDropPalletOf(_toolHolders[kind]);
+            }
+
+            _toolHolders[kind] = clientId;
         }
 
         public ShiftPhase Phase => _phase.Value;
@@ -482,6 +490,7 @@ namespace BoxCo.Gameplay
             // Every machine, host included: a vehicle that is not docked must not accept cargo, and the
             // bed is the only thing standing between a player and loading one that has already gone.
             _bed.enabled = _phase.Value == ShiftPhase.Evening;
+            RefreshBedLock();
 
             if (!IsServerStarted)
             {
@@ -539,9 +548,6 @@ namespace BoxCo.Gameplay
                 case ShiftPhase.TruckArriving:
                     if (SecondsInPhase >= _registry.Balance.truckArrivalSeconds)
                     {
-                        // The vehicle is docked; the driver has rolled tomorrow's pallet off. Packing it
-                        // now rather than during the drive keeps the materialisation off-screen.
-                        SpawnPalletForDay(_dayNumber.Value + 1);
                         SetPhase(ShiftPhase.Evening);
                     }
 
@@ -718,7 +724,7 @@ namespace BoxCo.Gameplay
         [ServerRpc(RequireOwnership = false)]
         public void ServerRequestDispatch(NetworkConnection sender = null)
         {
-            if (_phase.Value != ShiftPhase.Evening)
+            if (_phase.Value != ShiftPhase.Evening || PalletOnBed)
             {
                 return;
             }
@@ -787,6 +793,10 @@ namespace BoxCo.Gameplay
         private void StartEvening()
         {
             _clientsLeft.Value = 0;
+
+            // Packed while the vehicle is still out on the street, so it rides in on the bed and the
+            // crew watch it arrive - which is the whole of "the vehicle brings the pallet" (§01 v2.2).
+            SpawnPalletForDay(_dayNumber.Value + 1);
             SetPhase(ShiftPhase.TruckArriving);
         }
 
@@ -928,12 +938,20 @@ namespace BoxCo.Gameplay
             // at least as wide as itself. Any tower comes apart from any box up, once the film is cut.
             specs.Sort((a, b) => b.Size.CompareTo(a.Size));
 
+            // Day one's pallet is already on the floor when the crew walk in - there was no evening
+            // for it to arrive in (tech plan C22). Every later one arrives on the vehicle's bed and is
+            // the crew's to get off it.
+            Vector3 firstSpot = FirstPalletSpot();
             _palletCounter++;
             var record = new PalletRecord
             {
                 Number = _palletCounter,
-                Spot = (byte)((_palletCounter - 1) % Mathf.Max(1, balance.palletMaxCount)),
-                Cut = 0
+                Cut = 0,
+                OnBed = (byte)(day == 1 ? 0 : 1),
+                Carrier = -1,
+                X = firstSpot.x,
+                Z = firstSpot.z,
+                Yaw = 0f
             };
 
             _pallets.Add(record);
@@ -953,6 +971,177 @@ namespace BoxCo.Gameplay
 
             PlanBringers(balance, day);
             ShufflePlan(_tomorrowPlan);
+        }
+
+        /// <summary>Where the first day's pallet stands: in the bay, clear of the vehicle's run.</summary>
+        private Vector3 FirstPalletSpot()
+        {
+            DepotGreyboxConfig greybox = _registry.Greybox;
+            float bayCentreX = -(greybox.hallSize.x * 0.5f + greybox.truckBaySize.x * 0.5f);
+            return new Vector3(bayCentreX + greybox.firstPalletOffset.x, 0f, greybox.firstPalletOffset.y);
+        }
+
+        /// <summary>Whether any pallet is still on the vehicle's bed. The bed and the button both ask.</summary>
+        public bool PalletOnBed
+        {
+            get
+            {
+                foreach (PalletRecord record in _pallets)
+                {
+                    if (record.IsOnBed)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        // -------------------------------------------------------------------------------------------------
+        // The jack. Lifting and setting down are the host's decisions, like everything that moves cargo.
+        // -------------------------------------------------------------------------------------------------
+
+        public void RequestLiftPallet(ushort number) => ServerRequestLiftPallet(number);
+
+        public void RequestDropPallet(ushort number, Vector3 at, float yaw) =>
+            ServerRequestDropPallet(number, at, yaw);
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestLiftPallet(ushort number, NetworkConnection sender = null)
+        {
+            if (sender == null || HolderOf(ToolKind.Jack) != sender.ClientId)
+            {
+                return;
+            }
+
+            // One pallet per jack, and a pallet only from where it stands.
+            for (int i = 0; i < _pallets.Count; i++)
+            {
+                if (_pallets[i].Carrier == sender.ClientId)
+                {
+                    return;
+                }
+            }
+
+            for (int i = 0; i < _pallets.Count; i++)
+            {
+                PalletRecord record = _pallets[i];
+                if (record.Number != number || record.IsCarried)
+                {
+                    continue;
+                }
+
+                if (!WithinReachOfPallet(sender.ClientId, number))
+                {
+                    NetworkPlayer.Find(sender.ClientId)?.Notice("Слишком далеко");
+                    return;
+                }
+
+                record.Carrier = sender.ClientId;
+                record.OnBed = 0;
+                _pallets[i] = record;
+                RefreshBedLock();
+                return;
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestDropPallet(ushort number, Vector3 at, float yaw, NetworkConnection sender = null)
+        {
+            if (sender == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < _pallets.Count; i++)
+            {
+                PalletRecord record = _pallets[i];
+                if (record.Number != number || record.Carrier != sender.ClientId)
+                {
+                    continue;
+                }
+
+                NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
+                Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(number) : null;
+                if (player == null || pallet == null)
+                {
+                    return;
+                }
+
+                // Within reach of the person, and on floor that is actually free - the geometry of the
+                // depot is the only limit on where a pallet goes (§04), so it is the geometry that is
+                // asked. A refused drop leaves the pallet on the jack; nothing is lost by trying.
+                Vector3 gap = at - player.transform.position;
+                gap.y = 0f;
+                float reach = _registry.Balance.interactReach + pallet.Footprint.z;
+                if (gap.magnitude > reach)
+                {
+                    player.Notice("Слишком далеко");
+                    return;
+                }
+
+                if (!PalletKeeper.IsFloorFree(pallet.Footprint, at, yaw, pallet))
+                {
+                    player.Notice("Здесь паллет не встанет");
+                    return;
+                }
+
+                record.Carrier = -1;
+                record.X = at.x;
+                record.Z = at.z;
+                record.Yaw = yaw;
+                _pallets[i] = record;
+                return;
+            }
+        }
+
+        private bool WithinReachOfPallet(int clientId, ushort number)
+        {
+            NetworkPlayer player = NetworkPlayer.Find(clientId);
+            Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(number) : null;
+            if (player == null || pallet == null)
+            {
+                return false;
+            }
+
+            Vector3 gap = pallet.transform.position - player.transform.position;
+            gap.y = 0f;
+            return gap.magnitude <= _registry.Balance.interactReach + pallet.Footprint.z;
+        }
+
+        /// <summary>
+        /// Host side: a pallet on somebody's jack goes down where they stand when they let go of the
+        /// jack for any reason - putting it back, or leaving the session.
+        /// </summary>
+        private void ServerDropPalletOf(int clientId)
+        {
+            for (int i = 0; i < _pallets.Count; i++)
+            {
+                PalletRecord record = _pallets[i];
+                if (record.Carrier != clientId)
+                {
+                    continue;
+                }
+
+                Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(record.Number) : null;
+                Vector3 at = pallet != null ? pallet.transform.position : Vector3.zero;
+                record.Carrier = -1;
+                record.X = at.x;
+                record.Z = at.z;
+                record.Yaw = pallet != null ? pallet.transform.eulerAngles.y : 0f;
+                _pallets[i] = record;
+            }
+        }
+
+        /// <summary>
+        /// The bed takes no outbound while a pallet is on it: the pallet comes off first, then loading
+        /// (C20). The lock is a reason string on the surface, the same mechanism the pallet's own base
+        /// uses, so a client's prediction refuses it for the same words the host will.
+        /// </summary>
+        private void RefreshBedLock()
+        {
+            _bed?.SetPlacementLocked(PalletOnBed ? "Сначала выгрузить паллет" : null);
         }
 
         private struct Tower

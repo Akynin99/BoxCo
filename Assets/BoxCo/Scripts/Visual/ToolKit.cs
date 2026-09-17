@@ -68,6 +68,59 @@ namespace BoxCo.Visual
             return root;
         }
 
+        /// <summary>
+        /// The pallet jack: two forks on wheels and a tiller. Modelled with the forks along +Z, so a
+        /// pallet on it sits at the fork offset straight ahead of whoever is pushing.
+        /// </summary>
+        public static Transform Jack(Transform parent, VisualTheme theme)
+        {
+            var root = new GameObject("Jack").transform;
+            root.SetParent(parent, false);
+
+            Material paint = MaterialKit.Matte(theme.paintRed);
+            Material steel = MaterialKit.Matte(theme.metal);
+            Material rubber = MaterialKit.Matte(theme.rubber);
+
+            foreach (int s in new[] { -1, 1 })
+            {
+                PartKit.Box(root, "Fork", new Vector3(s * 0.27f, 0.055f, 0.85f), new Vector3(0.16f, 0.06f, 1.2f), paint, 0.01f);
+                PartKit.Cylinder(root, "Wheel", new Vector3(s * 0.27f, 0.045f, 1.35f), 0.045f, 0.1f, rubber, 8)
+                    .transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            }
+
+            PartKit.Box(root, "Carriage", new Vector3(0f, 0.16f, 0.22f), new Vector3(0.7f, 0.3f, 0.2f), paint, 0.015f);
+            PartKit.Cylinder(root, "Wheel_Rear", new Vector3(0f, 0.09f, 0.1f), 0.09f, 0.16f, rubber, 8)
+                .transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+
+            GameObject tiller = PartKit.Cylinder(root, "Tiller", new Vector3(0f, 0.7f, -0.12f), 0.025f, 1.05f, steel, 6);
+            tiller.transform.localRotation = Quaternion.Euler(-28f, 0f, 0f);
+            PartKit.Box(root, "Handle", new Vector3(0f, 1.15f, -0.38f), new Vector3(0.42f, 0.05f, 0.05f), rubber, 0.01f);
+
+            var probe = root.gameObject.AddComponent<BoxCollider>();
+            probe.center = new Vector3(0f, 0.4f, 0.5f);
+            probe.size = new Vector3(0.9f, 0.9f, 1.9f);
+
+            return root;
+        }
+
+        /// <summary>A box knife: a handle with a stub of blade out of it.</summary>
+        public static Transform Knife(Transform parent, VisualTheme theme)
+        {
+            var root = new GameObject("Knife").transform;
+            root.SetParent(parent, false);
+
+            PartKit.Box(root, "Handle", new Vector3(0f, 0.015f, 0f), new Vector3(0.03f, 0.03f, 0.14f),
+                MaterialKit.Matte(theme.paintYellow), 0.006f);
+            PartKit.Box(root, "Blade", new Vector3(0f, 0.018f, 0.1f), new Vector3(0.004f, 0.02f, 0.06f),
+                MaterialKit.Matte(theme.metal));
+
+            var probe = root.gameObject.AddComponent<BoxCollider>();
+            probe.center = new Vector3(0f, 0.03f, 0.03f);
+            probe.size = new Vector3(0.12f, 0.1f, 0.24f);
+
+            return root;
+        }
+
         /// <summary>The solvent rag: a folded cloth and the little bottle it is damp with.</summary>
         public static Transform Rag(Transform parent, VisualTheme theme)
         {

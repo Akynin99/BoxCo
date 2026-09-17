@@ -1,35 +1,56 @@
 ﻿using BoxCo.Core;
 using BoxCo.Data;
+using BoxCo.Net;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// One pallet's existence, as the network sees it: which spot it stands on, and whether the film
-    /// has been cut. What is *on* it replicates parcel by parcel through ordinary placements - towers
-    /// of boxes standing on the base and on each other - so this stays three numbers.
+    /// One pallet's existence, as the network sees it: whether the film is cut, and where it is - on
+    /// the vehicle's bed, on somebody's jack, or standing on the floor at a pose of the crew's choosing.
+    ///
+    /// The pose is the crew's because GDD v2.2 §01/§04 give the pallet no spot of its own: it goes
+    /// wherever there is floor for it, and finding that floor is the evening's work. What is *on* the
+    /// pallet replicates parcel by parcel through ordinary placements on its base, so this stays small.
     /// </summary>
     public struct PalletRecord
     {
         public ushort Number;
-        public byte Spot;
 
         /// <summary>Non-zero once somebody has cut the film. Never goes back.</summary>
         public byte Cut;
 
+        /// <summary>Still on the vehicle's bed, where it arrived. Cleared the moment a jack takes it.</summary>
+        public byte OnBed;
+
+        /// <summary>Client id of whoever is wheeling it about on the jack, or -1.</summary>
+        public int Carrier;
+
+        /// <summary>Where it stands when it is on the floor.</summary>
+        public float X;
+
+        public float Z;
+        public float Yaw;
+
         public bool IsCut => Cut != 0;
+        public bool IsOnBed => OnBed != 0;
+        public bool IsCarried => Carrier >= 0;
     }
 
     /// <summary>
-    /// The pallet standing in the bay: local scenery over replicated truth.
+    /// The pallet: local scenery over replicated truth.
     ///
     /// The base board, its one storage surface and the film are built by every machine from the
     /// record; the boxes are networked parcels parked on the base and stacked on each other like
     /// anywhere else, which is what lets the crew take any bottom box with its tower and is why late
     /// join is free. The film is the only thing with a life of its own: sealed until one cut, then gone.
+    ///
+    /// Where the whole thing stands is decided every frame from the record by the keeper, the way a
+    /// client's position is decided from their queue slot: nothing about the pose is animated on the
+    /// wire, only stated.
     /// </summary>
     [DisallowMultipleComponent]
-    public sealed class Pallet : MonoBehaviour
+    public sealed class Pallet : MonoBehaviour, IInteractable
     {
         private const float CutSeconds = 0.7f;
 
@@ -46,17 +67,44 @@ namespace BoxCo.Gameplay
         /// <summary>Whether the film is off, as this machine currently shows it.</summary>
         public bool IsCut { get; private set; }
 
-        public void Configure(ushort number, StorageSurface baseSurface, Transform film, float baseTop, float filmHeight)
+        /// <summary>The footprint on the floor, for the "is there room" question.</summary>
+        public Vector3 Footprint { get; private set; }
+
+        public void Configure(
+            ushort number, StorageSurface baseSurface, Transform film, float baseTop, float filmHeight,
+            Vector3 footprint)
         {
             Number = number;
             Base = baseSurface;
             _film = film;
             _baseTop = baseTop;
             _filmHeight = filmHeight;
+            Footprint = footprint;
         }
 
         /// <summary>Anything at all still standing on the base. Towers count through their root.</summary>
         public bool IsEmpty => Base == null || Base.Grid.IsEmpty;
+
+        /// <summary>This pallet's record on the session, or default if it has already gone.</summary>
+        public PalletRecord Record
+        {
+            get
+            {
+                GameSession session = GameSession.Instance;
+                if (session != null)
+                {
+                    foreach (PalletRecord record in session.Pallets)
+                    {
+                        if (record.Number == Number)
+                        {
+                            return record;
+                        }
+                    }
+                }
+
+                return default;
+            }
+        }
 
         /// <summary>
         /// Takes the film off. Animated when it happens in front of somebody; instant for a machine that
@@ -122,6 +170,48 @@ namespace BoxCo.Gameplay
                 _cutStartedAt = -1f;
             }
         }
+
+        // -------------------------------------------------------------------------------------------------
+        // The jack. Aiming at the pallet itself - its base or its film - is how it is picked up.
+        // -------------------------------------------------------------------------------------------------
+
+        public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
+        {
+            PalletRecord record = Record;
+
+            if (record.IsCarried)
+            {
+                prompt = record.Carrier == LocalClientId
+                    ? "Паллет на рохле — [ЛКМ] по полу, чтобы поставить"
+                    : $"Паллет везёт {NetworkPlayer.NameFor(record.Carrier)}";
+                return true;
+            }
+
+            if (interactor.HeldTool != ToolKind.Jack)
+            {
+                prompt = record.IsOnBed ? "Паллет в кузове — нужна рохля" : "Паллет — нужна рохля, чтобы двигать";
+                return true;
+            }
+
+            if (interactor.CarriedPallet != null)
+            {
+                prompt = "На рохле уже паллет";
+                return true;
+            }
+
+            prompt = "[ЛКМ] Подвести рохлю";
+            return true;
+        }
+
+        public void Interact(PlayerInteractor interactor)
+        {
+            if (interactor.HeldTool == ToolKind.Jack && interactor.CarriedPallet == null && !Record.IsCarried)
+            {
+                GameSession.Instance?.RequestLiftPallet(Number);
+            }
+        }
+
+        private static int LocalClientId => NetworkPlayer.Local != null ? NetworkPlayer.Local.OwnerId : -2;
     }
 
     /// <summary>
@@ -142,10 +232,13 @@ namespace BoxCo.Gameplay
 
         /// <summary>Nothing comes off a pallet until the film has been cut.</summary>
         public bool IsSealed => Owner != null && !Owner.IsCut;
+
+        /// <summary>Nothing comes off a pallet that is being wheeled about either.</summary>
+        public bool IsMoving => Owner != null && Owner.Record.IsCarried;
     }
 
     /// <summary>
-    /// The film as something to aim at: one cut, with free hands, and the pallet is open. The cut
+    /// The film as something to aim at: one cut, with the knife, and the pallet is open. The cut
     /// itself is the host's decision, because whether a pallet is open is game state.
     /// </summary>
     [DisallowMultipleComponent]
@@ -166,15 +259,38 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            prompt = interactor.Carrier.IsCarrying
-                ? "Плёнка — нужны свободные руки"
-                : "[ЛКМ] Разрезать плёнку";
+            // With the jack in hand the film is the pallet, so the pallet answers instead.
+            if (interactor.HeldTool == ToolKind.Jack)
+            {
+                return _pallet.TryGetPrompt(interactor, out prompt);
+            }
+
+            if (_pallet.Record.IsOnBed || _pallet.Record.IsCarried)
+            {
+                prompt = "Плёнка — сначала поставить паллет на пол";
+                return true;
+            }
+
+            prompt = interactor.HeldTool == ToolKind.Knife
+                ? "[ЛКМ] Разрезать плёнку"
+                : "Плёнка — нужен нож";
             return true;
         }
 
         public void Interact(PlayerInteractor interactor)
         {
-            if (_pallet != null && !_pallet.IsCut && !interactor.Carrier.IsCarrying)
+            if (_pallet == null || _pallet.IsCut)
+            {
+                return;
+            }
+
+            if (interactor.HeldTool == ToolKind.Jack)
+            {
+                _pallet.Interact(interactor);
+                return;
+            }
+
+            if (interactor.HeldTool == ToolKind.Knife && !_pallet.Record.IsOnBed && !_pallet.Record.IsCarried)
             {
                 GameSession.Instance?.RequestCutPallet(_pallet.Number);
             }

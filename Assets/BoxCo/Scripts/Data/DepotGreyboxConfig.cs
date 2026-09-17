@@ -67,7 +67,6 @@ namespace BoxCo.Data
         public Vector2 truckBaySize = new Vector2(12f, 12f);
 
         [Tooltip("Gap between pallet spots along the bay, and how far into the bay they stand.")]
-        public float palletSpotSpacing = 3.8f;
 
         public float palletBaseHeight = 0.12f;
         public Color palletBaseColor = new Color(0.5f, 0.4f, 0.24f);
@@ -240,6 +239,22 @@ namespace BoxCo.Data
 
         [Tooltip("Where a client stands to hand the box back, beside the window and out of the queue.")]
         public Vector2 fittingReturnOffset = new Vector2(1.6f, 0.9f);
+
+        [Tooltip("Where the first day's pallet stands, from the bay's middle. Later pallets arrive on the " +
+                 "vehicle and go wherever the crew roll them.")]
+        public Vector2 firstPalletOffset = new Vector2(1.5f, 0f);
+
+        [Header("The pallet jack")]
+        [Tooltip("Where the jack is parked in the bay, from the bay's middle.")]
+        public Vector2 jackHomeOffset = new Vector2(-1.5f, 3.5f);
+
+        public float jackHomeYaw = 90f;
+
+        [Tooltip("Where the jack rolls relative to whoever is pushing it: ahead of their feet.")]
+        public Vector3 jackHandOffset = new Vector3(0f, 0f, 0.55f);
+
+        [Tooltip("Where a pallet sits on the jack, from the jack's own origin.")]
+        public Vector3 jackForkOffset = new Vector3(0f, 0.06f, 0.95f);
 
         [Header("Tools")]
         [Tooltip("Where the mop's bracket is, from the hall's south wall and along it.")]

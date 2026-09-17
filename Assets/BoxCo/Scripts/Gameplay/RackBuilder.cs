@@ -103,9 +103,9 @@ namespace BoxCo.Gameplay
                 surface.Configure(new Vector2Int(cellsWide, cellsDeep), shelfHeadroom, cell, $"стеллаж {label}");
                 surface.AssignShelfId(shelfId);
 
-                // A shelf is protection: nothing comes to harm on one, and the price is that it will not
-                // take anything already harmed. Broken boxes belong on the floor, in the way.
-                surface.IntactOnly = true;
+                // A shelf takes anything, whole or not (GDD v2.2 §04): a spoiled box is a full box that
+                // can be shelved, stacked and stacked on. What it is not is cargo the vehicle will
+                // accept - that rule lives on the bed, the one surface that still refuses it.
             }
 
             return root;

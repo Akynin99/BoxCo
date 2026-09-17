@@ -669,6 +669,12 @@ namespace BoxCo.Gameplay
             }
 
             PalletLayer layer = PalletLayer;
+            if (layer != null && layer.IsMoving)
+            {
+                reason = "Сначала поставить паллет";
+                return false;
+            }
+
             if (layer != null && layer.IsSealed)
             {
                 reason = "Сначала разрезать плёнку";

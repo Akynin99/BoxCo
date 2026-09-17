@@ -6,11 +6,14 @@ namespace BoxCo.Gameplay
     /// <summary>
     /// Builds one pallet from its record: the base board with its one storage surface, and the shrink
     /// film around the space the cargo will stand in. Deterministic - every machine that holds the same
-    /// record builds the same pallet, which is why the record can stay three numbers.
+    /// record builds the same pallet, which is why the record can stay a handful of numbers.
+    ///
+    /// Built at the origin and left there: where a pallet stands is the keeper's business, read off the
+    /// record every frame, because a pallet is never in one place for long - it arrives on the vehicle,
+    /// rides a jack, and stands wherever the crew found floor for it.
     ///
     /// The base is placement-locked: parcels come off a pallet and never go back on (GDD v2 §04), and
-    /// the lock is what enforces it on host and prediction alike. The towers of boxes on it are not
-    /// built here - they are parcels the host parks on the base and on each other.
+    /// the lock is what enforces it on host and prediction alike.
     /// </summary>
     public static class PalletBuilder
     {
@@ -29,11 +32,12 @@ namespace BoxCo.Gameplay
 
             var root = new GameObject($"Pallet_{record.Number}").transform;
             root.SetParent(parent, false);
-            root.localPosition = PalletSpot(config, balance, record.Spot);
 
             var pallet = root.gameObject.AddComponent<Pallet>();
 
-            CreateBox(root, "Base",
+            // The base keeps the primitive's collider: it is what the jack is aimed at, and what the
+            // "is there floor here" test bumps into when another pallet is set down too close.
+            GameObject baseBoard = CreateBox(root, "Base",
                 new Vector3(0f, baseTop * 0.5f, 0f),
                 new Vector3(width + 0.1f, baseTop, width + 0.1f),
                 GreyboxMaterials.Shared(config.palletBaseColor));
@@ -62,7 +66,8 @@ namespace BoxCo.Gameplay
                 GreyboxMaterials.Translucent(config.palletFilmColor);
             film.AddComponent<PalletFilm>().Configure(pallet);
 
-            pallet.Configure(record.Number, surface, film.transform, baseTop, filmHeight);
+            pallet.Configure(record.Number, surface, film.transform, baseTop, filmHeight,
+                new Vector3(width + 0.1f, baseTop + filmHeight, width + 0.1f));
 
             if (record.IsCut)
             {
@@ -75,20 +80,7 @@ namespace BoxCo.Gameplay
         /// <summary>The surface id the base replicates placements against.</summary>
         public static int BaseId(ushort palletNumber) => SurfaceIds.Pallet + palletNumber % IdSlots;
 
-        /// <summary>
-        /// Where a pallet spot is: the hall side of the bay, spread along it. Derived from the bay so
-        /// the layout question (B7) stays a config question.
-        /// </summary>
-        public static Vector3 PalletSpot(DepotGreyboxConfig config, BalanceConfig balance, int spot)
-        {
-            float bayCentreX = -(config.hallSize.x * 0.5f + config.truckBaySize.x * 0.5f);
-            float x = bayCentreX + config.truckBaySize.x * 0.28f;
-            int slots = Mathf.Max(1, balance.palletMaxCount);
-            float z = (spot - (slots - 1) * 0.5f) * config.palletSpotSpacing;
-            return new Vector3(x, 0f, z);
-        }
-
-        private static void CreateBox(Transform parent, string name, Vector3 center, Vector3 size, Material material)
+        private static GameObject CreateBox(Transform parent, string name, Vector3 center, Vector3 size, Material material)
         {
             GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
             box.name = name;
@@ -96,6 +88,7 @@ namespace BoxCo.Gameplay
             box.transform.localPosition = center;
             box.transform.localScale = size;
             box.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return box;
         }
     }
 }
