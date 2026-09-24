@@ -182,7 +182,7 @@ namespace BoxCo.Gameplay
             if (record.IsCarried)
             {
                 prompt = record.Carrier == LocalClientId
-                    ? "Паллет на рохле — [ЛКМ] по полу, чтобы поставить"
+                    ? "Паллет на рохле — [ЛКМ] опустить"
                     : $"Паллет везёт {NetworkPlayer.NameFor(record.Carrier)}";
                 return true;
             }

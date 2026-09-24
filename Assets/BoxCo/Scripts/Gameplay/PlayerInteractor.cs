@@ -114,6 +114,9 @@ namespace BoxCo.Gameplay
             }
         }
 
+        private static bool CanLowerPallet(Pallet pallet) =>
+            PalletKeeper.IsFloorFree(pallet.Footprint, pallet.transform.position, pallet.transform.eulerAngles.y, pallet);
+
         /// <summary>The pallet riding this player's jack, or null.</summary>
         public Pallet CarriedPallet
         {
@@ -409,17 +412,23 @@ namespace BoxCo.Gameplay
                 focus = hit.collider.GetComponentInParent<Parcel>();
             }
 
+            // A pallet on the jack is a wall of boxes in front of the camera: whatever the aim finds is the
+            // load itself, and the floor cannot be aimed at through it. So nothing is a target while one
+            // rides the forks, and the pallet goes down where it is - a jack is lowered, not aimed.
+            Pallet riding = CarriedPallet;
+            if (riding != null)
+            {
+                _target = null;
+                focus = null;
+                Prompt = CanLowerPallet(riding)
+                    ? "[ЛКМ] Опустить паллет"
+                    : "Здесь паллет не встанет — отвезите туда, где свободно";
+            }
+
             // Carrying something and aiming at nothing useful still has an answer, so say what it is.
-            if (Carrier.IsCharging)
+            else if (Carrier.IsCharging)
             {
                 Prompt = $"Отпустить {InputNames.KeyFor("Drop")} — бросок     [ЛКМ] Отменить и поставить";
-            }
-            else if (_target == null && CarriedPallet != null)
-            {
-                Prompt = HasPlacePoint && PalletKeeper.IsFloorFree(
-                    CarriedPallet.Footprint, PlacePoint, transform.eulerAngles.y, CarriedPallet)
-                    ? "[ЛКМ] Поставить паллет здесь"
-                    : "Здесь паллет не встанет";
             }
             else if (_target == null && CarriedRubbish != null)
             {
@@ -559,21 +568,22 @@ namespace BoxCo.Gameplay
                 Carrier.CancelCharge();
             }
 
-            if (_target != null)
-            {
-                _target.Interact(this);
-                return;
-            }
-
-            // A pallet on the jack goes down where the player is looking, if there is floor for it.
+            // A pallet on the jack goes down exactly where it is riding, if the floor under it is free.
             Pallet carried = CarriedPallet;
             if (carried != null)
             {
-                if (HasPlacePoint)
+                if (CanLowerPallet(carried))
                 {
-                    GameSession.Instance?.RequestDropPallet(carried.Number, PlacePoint, transform.eulerAngles.y);
+                    GameSession.Instance?.RequestDropPallet(
+                        carried.Number, carried.transform.position, carried.transform.eulerAngles.y);
                 }
 
+                return;
+            }
+
+            if (_target != null)
+            {
+                _target.Interact(this);
                 return;
             }
 

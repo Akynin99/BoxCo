@@ -85,6 +85,13 @@ left — builds on its night rules.
 | M9.2 — rearranging ✅ | night-only: aim at a rack, the fridge, the scales or a cabin, a translucent copy follows the aim on the cell grid, ПКМ turns it in quarter steps, ЛКМ sets it down where the floor is free (host-tested with the same overlap the pallet uses); the record's pose is the only thing that changes and the boxes ride along because they are parented to the shelves (C28) | ✅ |
 | M9.3 — the premises | §09 v2.2's *expanding the premises* by progress — nothing to build until the GDD says what a bigger hall is (C27) | later |
 | M10.1 — the news board ✅ | world events are assets (`WorldEventDefinition`: headline, body, one effect, weight) listed on the registry; the host draws tomorrow's event when tomorrow's pallet is packed and announces it in the morning; a board on the hall wall reads it, the hud shows it for the morning and while the board is aimed at; two placeholder events - a quiet day, and a competitor opening nearby that packs a smaller day (C33) | ✅ |
+| **M11.1 — the parcel is a shape** | six authored shapes with real dimensions (20³ … 80×60×40) replace the S/M/L cubes; the grid drops to 10 cm; "small/medium/large" survives only as an internal label for weights and commission; every surface, rack, station and the pallet packer re-measured in the new cells | **next** |
+| M11.2 — states are flags | wet, crushed and opened become three independent booleans instead of one condition enum; a box can be wet *and* crushed; "intact" is the absence of all three | |
+| M11.3 — placement v2 | the floor stops being a placement surface (Q drops instead); the ghost is milky white at 40% with an outline and says nothing until ЛКМ, then flashes red, shakes 2 cm and thuds on refusal; rotation is 0/90/180/270 taken from how the box is held; no support higher than 1.70 m | |
+| M11.4 — the body and the camera | height 1.8, eye 1.70; the camera turns ±80° around the body and +60/−70 in pitch, the body only turns with WASD, and the head carries the look for other players (nods and head-shakes readable) | |
+| M11.5 — the jack and the pallet v2 | an unwrapped pallet is an ordinary placement surface again (boxes go back on it); the jack cannot be freed until the pallet is empty, and no new pallet comes off the vehicle while it is busy; an empty pallet can be wheeled to the outdoor skip and thrown away | |
+| M11.6 — one box per station | the scanner and the scales take exactly one box, no stacking on it, auto-centred | |
+| M11.7 — the parcel's look | three cardboard tints, one tape strip, wet as a dark cold material with streaks, crushed as a deformed shape per form, opened flaps with paper inside, black stamp ink and the smudge a wipe leaves | |
 | M10 — world, the rest | full svodka spec (waits for §07), garage-sale poster (on top of M10.1), the rest of the event catalog (post-demo) | → демка |
 | M4 (floating) | Steam, four players, audio re-test | waits for people |
 
@@ -484,3 +491,77 @@ Seven chapters reissued: §00, §01, §04, §05, §06, §09, §99. Against the g
   pallet and loading outbound into one vehicle; whether a wrong handover is physically possible;
   what the base desk does from the start.
 - **§00.** Shorter; a one-line core loop; the glossary and anti-goals are no longer in this chapter.
+
+## 10. GDD v2.3 (24 September 2026) — what changed against the code
+
+Eight chapters landed at once, and between them they re-cut the two things everything else is measured
+against: **how big a parcel is** and **how the player puts one down**. Nothing in this section is a
+detail; the milestone table's M11 block is the work it creates. New chapters: **§02.2 Визуал посылок**
+and **§06 Пространственная метрика**; §06 replaces the blank «Хранение и пространство», §10 is now
+«Взаимодействие с миром» and §10.1 «Рохля и паллет» — both marked ГОТОВО ДЛЯ ПРОТОТИПА.
+
+- **§06 is the new home of every world number** (and the rule that a number lives in exactly one
+  chapter). Player **1.8 m**, camera **1.70 m** — we run 1.7 / 1.55. Walk 2.5, walk-with-L 2.0 and
+  reach 1.8 are unchanged. New hard rule: **nothing may be placed on a surface whose top is higher
+  than 1.70 m**, measured to the surface, not the top of the box. The grid step is **10 cm**; we use
+  25 cm (`cellSize`). Rotations are 0/90/180/270 and overhang is zero, which is what we already do.
+- **§02: the parcel is a shape, not a size class.** Six authored forms — 20×20×20, 30×20×20,
+  40×30×30, 60×30×20, 80×60×40, 60×40×70 — and «маленькая/средняя/большая» is explicitly *only* an
+  internal word: not shown, not printed, not scanned, and **never a permission**. Our `ParcelSize`
+  enum with its cube edge of `size + 1` cells is exactly the thing the chapter forbids, and it is
+  wired into the factory, the view, the racks, the stations, the pallet packer and the commission
+  table. Non-cubes also make orientation matter for the first time.
+- **§02: the states are independent.** «Мокрая», «мятая» and «вскрытая» are three flags that can
+  combine; «целая» is the absence of all of them. We keep one `ParcelCondition` enum, so a box cannot
+  currently be both wet and crushed.
+- **§02 / §03: restoration is pulled back to a draft** — «НЕ БРАТЬ В РАЗРАБОТКУ», the workplace,
+  the controls and the process are «будут разработаны отдельно». We have the packing bench, the kits
+  and a shop line that sells them (M6, M9.1). Kept running as a placeholder rather than removed (C34).
+- **§10: the floor is not a placement surface.** ЛКМ only puts things on shelves, tables, the top of
+  a box, an open pallet and station beds; to leave something on the floor the player taps Q, which
+  releases it to physics. We place on the floor through `PlacePoint` today.
+- **§10: the ghost is the only refusal.** It stays milky white and says nothing beforehand; on a
+  refused ЛКМ it goes red for 0.5 s, shakes about 2 cm twice, and a dull sound plays — **no text**.
+  Our refusals are prompt strings, which is the opposite choice.
+- **§10: Q is two verbs.** Under 0.25 s it releases the item; held, it winds up a throw. We have the
+  throw; the short tap currently places at the feet rather than dropping to physics.
+- **§10: the camera is a head.** ±80° of yaw around the body and +60/−70 of pitch, the body turning
+  only with WASD, the head carrying the look, and nods and head-shakes readable by other players.
+  We turn the body with the mouse and have no head aiming at all.
+- **§10: inspect is ПКМ-hold for every item**, with the mouse turning the box (kept on exit), rolling
+  the stamp's drum, or turning a tool. We have the drum and a box spin; the contract is now general.
+- **§10.1: the pallet is a surface again, and the jack is a commitment.** An unwrapped pallet takes
+  boxes back (our base is placement-locked with «Обратно на паллет не ставят» — that rule is gone);
+  the jack cannot be freed until the pallet is *empty*, and the next pallet cannot be taken off the
+  vehicle while it is busy; an empty pallet survives, can be reused, and can be wheeled to a skip
+  outside and thrown away. Also: «После полного извлечения паллета машина уезжает» — the vehicle
+  leaves on its own, not on our red button (C35).
+- **§02.1: one box per station.** The scanner and the scales each hold exactly one box, auto-centred,
+  with nothing stacked on it. Ours are ordinary 3×3 surfaces that would take a tower.
+- **§02.2 is new and is the whole look of a parcel**: three warm cardboard tints unrelated to
+  anything, one tape strip over the top seam, wet as a much darker cold grey-brown with streaks over
+  20–30% of the surface, crushed as a purpose-made deformed model per form, opened flaps with crumpled
+  paper inside, black stamp ink that smears when wet and leaves a dirty smudge when wiped.
+- **§03 sharpens the cascade.** Any wet box is a source whatever made it wet; each night only boxes
+  that were *already* wet before the pass wet the box under them, so exactly one new layer per night;
+  moving the original cold box does not stop the old stack, it starts a second cascade where it lands;
+  moving a heavy box onto fresh boxes restarts its two-layer count.
+- **§04 is explicitly not ready for development** and now hands the jack and pallet rules to §10.1.
+  Its open questions still include whether day one starts with a pallet already delivered (our C22).
+
+### New ambiguities
+
+- **C34. Restoration exists in code but is a draft again.** §02/§03 say the mechanic is not designed.
+  The bench, the kits and the ledger line stay as they are - removing a working loop to match a
+  document that says "not yet" would cost the crew the only answer to a spoiled box - but nothing new
+  is built on them until the chapter is written.
+- **C35. Who sends the vehicle away.** §10.1 and §04 say it leaves once the pallet is fully out;
+  §04's own open questions still ask how loading outbound shares that vehicle, and C20 settled the
+  order as unload-then-load. The red button stays until the two are reconciled: an automatic
+  departure would drive off with the evening's outbound still on the floor.
+- **C36. What a 10 cm grid does to the depot.** §06 keeps the step but leaves shelf depth, aisle
+  width and station sizes «не определены». Placeholder: keep today's rack and station footprints in
+  metres and re-express them in the new cells, so the hall keeps its shape while the boxes change.
+- **C37. Six shapes against three commissions.** §07 still pays by size class and §02 says the class
+  is internal only. Placeholder: the commission table stays indexed by the internal label, since the
+  chapter forbids showing it, not using it.
