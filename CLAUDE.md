@@ -1,8 +1,8 @@
 # BOXCO — working agreements
 
 Co-op parcel-pickup-point (ПВЗ) simulator. Unity 6000.3.19f1, URP. Design source: the GDD chapter set in
-`Docs/GDD/` (v2.3 as of 24 September 2026; owned by the game designer). Engineering
-plan: `Docs/TECH_PLAN.md`. What is left, in order, with enough of the code's shape to start each
+`Docs/GDD/` (v2.4 as of 15 October 2026; owned by the game designer). Engineering
+plan: `Docs/TECH_PLAN.md`. Current work order: `Docs/TASKS/README.md`. What is left, in order, with enough of the code's shape to start each
 item: `Docs/HANDOFF.md` — read it before choosing work. Static checks: `python Tools/check.py`.
 
 Two design laws worth repeating because code keeps wanting to violate them: **no timers anywhere**

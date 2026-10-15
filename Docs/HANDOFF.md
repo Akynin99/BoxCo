@@ -6,6 +6,10 @@ Written 17 September 2026 at the end of M9.2, for whoever (or whatever) picks th
 **what is left, in what order, and enough of the code's shape to start each item without a day of
 reading.** Where the two disagree, TECH_PLAN wins and this file is stale.
 
+> **15 October 2026: the current work order is `Docs/TASKS/`** (GDD v2.4, tasks T01–T15 with order,
+> dependencies and designer questions). The sections below describe the state before it and stay useful as
+> background; where they disagree with a task brief, the brief wins.
+
 Read `CLAUDE.md` first. The rules that bite most often, restated in one line each:
 
 - Never commit. Propose the one-line message (`type(scope): what changed`, scopes in CLAUDE.md).

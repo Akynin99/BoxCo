@@ -85,13 +85,7 @@ left — builds on its night rules.
 | M9.2 — rearranging ✅ | night-only: aim at a rack, the fridge, the scales or a cabin, a translucent copy follows the aim on the cell grid, ПКМ turns it in quarter steps, ЛКМ sets it down where the floor is free (host-tested with the same overlap the pallet uses); the record's pose is the only thing that changes and the boxes ride along because they are parented to the shelves (C28) | ✅ |
 | M9.3 — the premises | §09 v2.2's *expanding the premises* by progress — nothing to build until the GDD says what a bigger hall is (C27) | later |
 | M10.1 — the news board ✅ | world events are assets (`WorldEventDefinition`: headline, body, one effect, weight) listed on the registry; the host draws tomorrow's event when tomorrow's pallet is packed and announces it in the morning; a board on the hall wall reads it, the hud shows it for the morning and while the board is aimed at; two placeholder events - a quiet day, and a competitor opening nearby that packs a smaller day (C33) | ✅ |
-| **M11.1 — the parcel is a shape** | six authored shapes with real dimensions (20³ … 80×60×40) replace the S/M/L cubes; the grid drops to 10 cm; "small/medium/large" survives only as an internal label for weights and commission; every surface, rack, station and the pallet packer re-measured in the new cells | **next** |
-| M11.2 — states are flags | wet, crushed and opened become three independent booleans instead of one condition enum; a box can be wet *and* crushed; "intact" is the absence of all three | |
-| M11.3 — placement v2 | the floor stops being a placement surface (Q drops instead); the ghost is milky white at 40% with an outline and says nothing until ЛКМ, then flashes red, shakes 2 cm and thuds on refusal; rotation is 0/90/180/270 taken from how the box is held; no support higher than 1.70 m | |
-| M11.4 — the body and the camera | height 1.8, eye 1.70; the camera turns ±80° around the body and +60/−70 in pitch, the body only turns with WASD, and the head carries the look for other players (nods and head-shakes readable) | |
-| M11.5 — the jack and the pallet v2 | an unwrapped pallet is an ordinary placement surface again (boxes go back on it); the jack cannot be freed until the pallet is empty, and no new pallet comes off the vehicle while it is busy; an empty pallet can be wheeled to the outdoor skip and thrown away | |
-| M11.6 — one box per station | the scanner and the scales take exactly one box, no stacking on it, auto-centred | |
-| M11.7 — the parcel's look | three cardboard tints, one tape strip, wet as a dark cold material with streaks, crushed as a deformed shape per form, opened flaps with paper inside, black stamp ink and the smudge a wipe leaves | |
+| **M11 — GDD v2.4 (the task pack)** | fifteen briefs in `Docs/TASKS/` (T01–T15): six parcel shapes on a 10 cm grid, state flags, night rules v2.4, the recipient's name instead of codes and zones, placement v2, the camera as a head, held items and inspect, pallet v2, driving the jack, scales and bin on pallets, scanner v2, the parcel's look, the prototype scene, the client zone, stamp polish. Order, dependencies and designer questions Q1–Q5 in `Docs/TASKS/README.md` | **next** |
 | M10 — world, the rest | full svodka spec (waits for §07), garage-sale poster (on top of M10.1), the rest of the event catalog (post-demo) | → демка |
 | M4 (floating) | Steam, four players, audio re-test | waits for people |
 
@@ -565,3 +559,34 @@ and **§06 Пространственная метрика**; §06 replaces the 
 - **C37. Six shapes against three commissions.** §07 still pays by size class and §02 says the class
   is internal only. Placeholder: the commission table stays indexed by the internal label, since the
   chapter forbids showing it, not using it.
+
+## 11. GDD v2.4 (15 October 2026) — what changed against v2.3
+
+Eleven chapters re-sent; most are v2.3 with formatting changes. What is new:
+
+- **§10.2 «Управление рохлей и камера»** (new, ready for prototype): the jack is driven in a mode of its own -
+  enter with ЛКМ anywhere on it, a raised work camera (`+0.14 × H`, `0.20 × H` back, 10° down, look ±45° /
+  +30°…−45°), W/S push and pull, A/D steer only with W/S around a caster pivot, no turning on the spot,
+  collisions on jack + pallet + load, three mouse-wheel pumps to lift, wheel down to lower, a lever and two
+  lit arrows on the handle as the only indicator, a hidden alignment assist under the pallet (10°, 10% of its
+  width), and the remote pose of a player holding the handle with both hands.
+- **§02.1 / §02.2 — the scanner prints the recipient's name.** Boxes carry a QR code on top and nothing else;
+  the scanner is an airport-style tunnel with a belt that runs by itself, shows the properties and the
+  recipient's name on its side screen for 5 s after the box leaves, and prints the name on the box's side that
+  faces the screen. The scales take one box. This is the first identity a box has — and the reason codes and
+  zones are proposed to go (Q1 in the task pack).
+- **«Сцена прототипа»** (new): the approved starting location — street, client zone with counter, cash
+  register, queue of two plus waiting chairs, cooler and bin; warehouse with garage gates wider than the
+  truck, one shelf, repair table, jack, scanner by the door, scales on a pallet, a wall tool panel; staff room
+  with the player's desk (laptop + stamp tablet), sofa, coffee corner, news board and the mop in a bucket; a
+  large outdoor skip and a mobile rubbish bin on a pallet holding five units. Scheme in `Docs/GDD/img/`.
+- **§99** records the jack upgrade idea (3 / 2 / 1 pumps) and says only the manual jack is in the prototype.
+
+**Answers, 15 October 2026** (the user, for the designer): **Q1** — yes, the client says their name, the
+scanner prints it, codes and zones go. **Q2** — a pallet with boxes on it cannot be set down; the jack stays
+busy until it is empty. **Q3** — the truck leaves by itself once its pallet is out if no outbound is waiting,
+otherwise the red button stays (supersedes C35's "button only"). **Q4** — the mail car is removed; the crew
+start in the staff room.
+
+Everything this section and §10 describe is now in the task pack; decisions made by the executors will be
+merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
