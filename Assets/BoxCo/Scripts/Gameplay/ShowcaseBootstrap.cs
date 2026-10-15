@@ -84,19 +84,21 @@ namespace BoxCo.Gameplay
             CharacterKit.Build(Pedestal("Player", new Vector3(4.9f, 0f, 2f)), theme, 1.8f,
                 new Color(0.85f, 0.62f, 0.25f), seed: 3, cap: true);
 
-            // Parcels: every shape in the table whole, then the two spoiled faces on standard boxes.
+            // Parcels: every shape in the table whole, then the spoiled faces on standard boxes.
             int shapeCount = balance.parcelShapes != null ? balance.parcelShapes.Length : 0;
             for (int i = 0; i < shapeCount; i++)
             {
                 BuildParcelExhibit(theme, greybox, balance, balance.parcelShapes[i].shape, i,
-                    new Vector3(7f + i * 1.2f, 0f, 2f), ParcelCondition.Intact);
+                    new Vector3(7f + i * 1.2f, 0f, 2f), ParcelFlags.None);
             }
 
             float spoiledX = 7f + shapeCount * 1.2f;
             BuildParcelExhibit(theme, greybox, balance, ParcelShape.Standard, 0,
-                new Vector3(spoiledX, 0f, 2f), ParcelCondition.Damp);
+                new Vector3(spoiledX, 0f, 2f), ParcelFlags.Wet);
             BuildParcelExhibit(theme, greybox, balance, ParcelShape.Standard, 0,
-                new Vector3(spoiledX + 1.2f, 0f, 2f), ParcelCondition.Crushed);
+                new Vector3(spoiledX + 1.2f, 0f, 2f), ParcelFlags.Crushed);
+            BuildParcelExhibit(theme, greybox, balance, ParcelShape.Standard, 0,
+                new Vector3(spoiledX + 2.4f, 0f, 2f), ParcelFlags.Wet | ParcelFlags.Crushed);
 
             // Landscape, in a loose arc so the fog and the parallax pieces can be judged at depth.
             for (int i = 0; i < 6; i++)
@@ -134,26 +136,32 @@ namespace BoxCo.Gameplay
         /// <summary>A parcel's look without a parcel: no network, no collider, just the kit's output.</summary>
         private void BuildParcelExhibit(
             VisualTheme theme, DepotGreyboxConfig greybox, BalanceConfig balance,
-            ParcelShape shape, int zone, Vector3 at, ParcelCondition condition)
+            ParcelShape shape, int zone, Vector3 at, ParcelFlags flags)
         {
             Vector3 dims = balance.GetParcelDimensions(shape);
-            Transform stand = Pedestal($"Parcel_{shape}_{condition}", at + Vector3.up * (dims.y * 0.5f));
+            Transform stand = Pedestal($"Parcel_{shape}_{flags}", at + Vector3.up * (dims.y * 0.5f));
 
             MeshRenderer body = ParcelVisualKit.Build(
                 stand, theme, greybox, dims, greybox.ZoneColor(zone), out Transform visualRoot);
 
             // The same face the game pulls, applied by hand because there is no Parcel here to pull it.
             Color[] tints = greybox.conditionColors;
-            int index = (int)condition;
-            if (tints != null && index < tints.Length && condition != ParcelCondition.Intact)
+            bool wet = (flags & ParcelFlags.Wet) != 0;
+            bool crushed = (flags & ParcelFlags.Crushed) != 0;
+            int index = wet ? 1 : crushed ? 2 : 0;
+            if (tints != null && index < tints.Length && flags != ParcelFlags.None)
             {
                 var block = new MaterialPropertyBlock();
                 body.GetPropertyBlock(block);
                 block.SetColor(Shader.PropertyToID("_BaseColor"), tints[index]);
                 body.SetPropertyBlock(block);
-                visualRoot.localScale = condition == ParcelCondition.Damp
-                    ? new Vector3(1.02f, 0.9f, 1.02f)
-                    : new Vector3(0.94f, 0.88f, 1.03f);
+            }
+
+            if (wet || crushed)
+            {
+                visualRoot.localScale = crushed
+                    ? new Vector3(0.94f, 0.88f, 1.03f)
+                    : new Vector3(1.02f, 0.9f, 1.02f);
             }
         }
 

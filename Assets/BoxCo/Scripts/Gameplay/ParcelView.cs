@@ -51,7 +51,7 @@ namespace BoxCo.Gameplay
                 _greybox.ZoneColor(parcel.Zone), out _visualRoot);
 
             _rootScale = _visualRoot.localScale;
-            ApplyCondition(parcel.Condition);
+            ApplyFlags(parcel.Flags);
 
             // Late join walks into a depot whose boxes are already marked, so the marks are part of
             // building the look and not only something that happens while somebody watches.
@@ -59,18 +59,17 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// What being broken looks like, and the point is that the two kinds look *different*.
-        ///
-        /// A dark, sagging box means somebody left cold cargo out overnight; a dented one means it was
-        /// thrown or crushed. Both behave identically - the state is one state - but a player who cannot
-        /// tell them apart never learns which mistake they made, and the whole design rests on the
-        /// mistake being legible (GDD v2 §02).
+        /// Wet uses the wet tint and crushed uses the crushed silhouette, even when both apply.
         /// </summary>
-        public void ApplyCondition(ParcelCondition condition)
+        public void ApplyFlags(ParcelFlags flags)
         {
+            bool wet = (flags & ParcelFlags.Wet) != 0;
+            bool crushed = (flags & ParcelFlags.Crushed) != 0;
+            bool opened = (flags & ParcelFlags.Opened) != 0;
+
             if (_greybox != null)
             {
-                int index = (int)condition;
+                int index = wet ? 1 : crushed ? 2 : opened ? 3 : 0;
                 Color[] colors = _greybox.conditionColors;
                 _baseColor = colors != null && index >= 0 && index < colors.Length
                     ? colors[index]
@@ -81,15 +80,12 @@ namespace BoxCo.Gameplay
             {
                 // Squashed a little and unevenly, so a broken box reads from across the room by
                 // silhouette and not only by tint - the far reading distance of the three.
-                _visualRoot.localScale = condition switch
-                {
-                    ParcelCondition.Damp => Vector3.Scale(_rootScale, new Vector3(1.02f, 0.90f, 1.02f)),
-                    ParcelCondition.Crushed => Vector3.Scale(_rootScale, new Vector3(0.94f, 0.88f, 1.03f)),
-                    _ => _rootScale
-                };
+                _visualRoot.localScale = crushed
+                    ? Vector3.Scale(_rootScale, new Vector3(0.94f, 0.88f, 1.03f))
+                    : wet ? Vector3.Scale(_rootScale, new Vector3(1.02f, 0.90f, 1.02f)) : _rootScale;
             }
 
-            ApplyOpenFlaps(condition == ParcelCondition.Opened);
+            ApplyOpenFlaps(opened);
 
             Repaint();
         }
