@@ -85,6 +85,7 @@ namespace BoxCo.Net
         private Renderer[] _bodyRenderers;
         private Transform _headPivot;
         private ushort _lastSentHeadAim = ushort.MaxValue;
+        private float _nextHeadAimSendTime;
 
         private void Awake()
         {
@@ -191,8 +192,13 @@ namespace BoxCo.Net
                 if (_controller != null)
                 {
                     ushort aim = PackHeadAim(_controller.HeadYaw, _controller.HeadPitch);
-                    if (aim != _lastSentHeadAim)
+                    if (aim != _lastSentHeadAim && Time.unscaledTime >= _nextHeadAimSendTime)
                     {
+                        BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                            ? GameContext.Instance.Registry.Balance
+                            : null;
+                        float interval = balance != null ? balance.headAimSendInterval : 0.05f;
+                        _nextHeadAimSendTime = Time.unscaledTime + Mathf.Max(0.05f, interval);
                         _lastSentHeadAim = aim;
                         ServerSetHeadAim(aim);
                     }

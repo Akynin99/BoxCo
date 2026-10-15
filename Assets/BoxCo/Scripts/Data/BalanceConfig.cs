@@ -230,7 +230,7 @@ namespace BoxCo.Data
         [Tooltip("Maximum downward head pitch, in degrees.")]
         public float headPitchDown = 70f;
 
-        [Tooltip("How quickly the body faces its movement direction, in degrees per second (C90).")]
+        [Tooltip("How quickly a moving body faces the camera's horizontal heading, in degrees per second (C90).")]
         public float bodyTurnDegreesPerSecond = 540f;
 
         [Tooltip("Time for small mouse movements to settle, in seconds (C90).")]
@@ -238,6 +238,9 @@ namespace BoxCo.Data
 
         [Tooltip("Time for remote head poses to settle between network updates (C90).")]
         public float remoteHeadSmoothSeconds = 0.10f;
+
+        [Tooltip("Minimum interval between head aim updates to the host, in seconds (C91).")]
+        public float headAimSendInterval = 0.05f;
 
         [Header("Throwing (GDD v2.1 §10.1)")]
         [Tooltip("How long the throw key is held to reach full power, in seconds.")]

@@ -79,6 +79,7 @@ MonoBehaviour:
   bodyTurnDegreesPerSecond: 540
   headLookSmoothSeconds: 0.035
   remoteHeadSmoothSeconds: 0.1
+  headAimSendInterval: 0.05
   throwChargeSeconds: 0.85
   throwSpeedMin: 2.5
   throwSpeedMax: 9

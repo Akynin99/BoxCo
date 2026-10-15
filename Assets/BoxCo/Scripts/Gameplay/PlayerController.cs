@@ -162,8 +162,8 @@ namespace BoxCo.Gameplay
 
             float speed = IsSprinting() && _balance != null ? _balance.sprintSpeed : walk;
 
-            // Movement takes the view's horizontal bearing; turning the body must not pull the camera
-            // off a stationary aim unless the head reaches its relative yaw limit.
+            // Movement takes the view's horizontal bearing. The body follows that bearing rather than
+            // the movement vector, so strafing and walking backward never pull the camera sideways.
             Vector3 forward = cameraPivot != null ? cameraPivot.forward : transform.forward;
             Vector3 right = cameraPivot != null ? cameraPivot.right : transform.right;
             forward.y = 0f;
@@ -178,7 +178,7 @@ namespace BoxCo.Gameplay
                 float previousFacing = transform.eulerAngles.y;
                 float turnRate = _balance != null ? _balance.bodyTurnDegreesPerSecond : 540f;
                 transform.rotation = Quaternion.RotateTowards(transform.rotation,
-                    Quaternion.LookRotation(direction), turnRate * Time.deltaTime);
+                    Quaternion.LookRotation(forward), turnRate * Time.deltaTime);
                 float turned = Mathf.DeltaAngle(previousFacing, transform.eulerAngles.y);
                 float left = _balance != null ? _balance.headYawLeft : 80f;
                 float rightLimit = _balance != null ? _balance.headYawRight : 80f;
