@@ -93,8 +93,9 @@ namespace BoxCo.Gameplay
                         + "something else. Raise SurfaceIds.RackIdCeiling.");
                 }
 
-                // The top shelf takes less: it is over the player's head, and an L box does not go up
-                // there. Expressed as headroom rather than as geometry, so the shelf says why.
+                // The top shelf takes less: it is over the player's head, so a box goes up there alone
+                // rather than as a tower. Expressed as headroom rather than as geometry, so the shelf
+                // says why - and as cells, never as a size class, so every shape still fits.
                 int shelfHeadroom = shelf == shelves - 1
                     ? Mathf.Clamp(config.topShelfHeadroomCells, 1, headroom)
                     : headroom;

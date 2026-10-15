@@ -61,8 +61,18 @@ namespace BoxCo.Data
         public int shipperParcelsMax = 1;
 
         [Header("Parcel generation")]
-        [Tooltip("Relative chance of each size class in a pallet: Small, Medium, Large.")]
-        public float[] sizeWeights = { 4f, 4f, 2f };
+        [Tooltip("The six shapes of GDD §02: size in grid cells, internal class and share of the cargo. " +
+                 "The day's pallet is dealt by these weights, so every shape arrives once a day is big " +
+                 "enough to hold them all.")]
+        public ParcelShapeEntry[] parcelShapes =
+        {
+            new ParcelShapeEntry { id = "cube", shape = ParcelShape.CompactCube, widthCells = 2, depthCells = 2, heightCells = 2, sizeClass = ParcelSize.Small, weight = 2f },
+            new ParcelShapeEntry { id = "small", shape = ParcelShape.SmallRectangular, widthCells = 3, depthCells = 2, heightCells = 2, sizeClass = ParcelSize.Small, weight = 2f },
+            new ParcelShapeEntry { id = "standard", shape = ParcelShape.Standard, widthCells = 4, depthCells = 3, heightCells = 3, sizeClass = ParcelSize.Medium, weight = 2f },
+            new ParcelShapeEntry { id = "long", shape = ParcelShape.Long, widthCells = 6, depthCells = 3, heightCells = 2, sizeClass = ParcelSize.Medium, weight = 2f },
+            new ParcelShapeEntry { id = "wide", shape = ParcelShape.Wide, widthCells = 8, depthCells = 6, heightCells = 4, sizeClass = ParcelSize.Large, weight = 1f },
+            new ParcelShapeEntry { id = "tall", shape = ParcelShape.Tall, widthCells = 6, depthCells = 4, heightCells = 7, sizeClass = ParcelSize.Large, weight = 1f },
+        };
 
         [Tooltip("Chance a generated parcel is fragile. No consequence until M6 - the flag exists and " +
                  "shows on the card so the language is learnable before the rule arrives.")]
@@ -107,7 +117,8 @@ namespace BoxCo.Data
         public float puddleCleanSeconds = 1.6f;
 
         [Header("Money (we are a ПВЗ: commission per handed-over parcel; the only minus is a buyout)")]
-        [Tooltip("Commission per parcel a client collected, indexed by ParcelSize.")]
+        [Tooltip("Commission per parcel a client collected, indexed by the shape's internal class " +
+                 "(Small, Medium, Large). The class is never shown; paying by it is tech plan C37.")]
         public int[] commissionBySize = { 6, 9, 14 };
 
         [Tooltip("Paid per outbound parcel the evening vehicle carries away.")]
@@ -144,11 +155,11 @@ namespace BoxCo.Data
         [Header("The pallet")]
         [Tooltip("Edge of the square pallet base, in cells. The manifest is stood on it in towers, so " +
                  "this and the height together decide how much one pallet can bring.")]
-        public int palletCells = 6;
+        public int palletCells = 15;
 
-        [Tooltip("How tall the load may be, in cells - the film's height. Nine cells of 0.25 m is a " +
-                 "pallet a player can see over the top of.")]
-        public int palletHeightCells = 9;
+        [Tooltip("How tall the load may be, in cells - the film's height. Twenty-three cells of 0.1 m is " +
+                 "a pallet a player can see over the top of.")]
+        public int palletHeightCells = 23;
 
         [Header("Performance")]
         [Tooltip("Hard cap on parcels alive in the world at once.")]
@@ -157,7 +168,7 @@ namespace BoxCo.Data
         [Header("Stack stability")]
         [Tooltip("Tallest free standing stack, in cells. A parcel on the floor has no shelf above it, " +
                  "so this is what stops towers nobody could reach the top of.")]
-        public int floorStackMaxCells = 6;
+        public int floorStackMaxCells = 15;
 
         [Tooltip("Tilt of the bottom parcel, in degrees, past which a free standing stack topples.")]
         public float stackTiltBreakDegrees = 25f;
@@ -256,9 +267,9 @@ namespace BoxCo.Data
         }
 
         [Header("Storage grid")]
-        [Tooltip("Edge of one storage cell in metres. Boxes are cubes of 1, 2 and 3 cells (placeholder " +
-                 "B3: the GDD's 25/40/60 cm rounds to whole cells so the grid stays honest).")]
-        public float cellSize = 0.25f;
+        [Tooltip("Edge of one storage cell in metres - the 10 cm placement grid of GDD §06. Every shape " +
+                 "and every surface is a whole number of these.")]
+        public float cellSize = 0.1f;
 
         [Header("The shop (the ledger on the base desk, at night; GDD v2.2 §04: kits always, at a fixed price)")]
         [Tooltip("Every line the ledger offers, in ledger order. The network sends the index; ids are for " +
@@ -272,20 +283,51 @@ namespace BoxCo.Data
             new ShopEntry { id = "cabin", title = "Вторая примерочная", kind = EquipmentKind.FittingCabin, price = 220, progressRequired = 18, maxOwned = 2 },
         };
 
-        /// <summary>Cube edge in cells for a size class. The enum value is the edge minus one.</summary>
-        public int GetParcelEdgeCells(ParcelSize size) => (int)size + 1;
-
-        /// <summary>Cell footprint for a size class: an n-cube.</summary>
-        public Vector3Int GetParcelFootprint(ParcelSize size)
+        /// <summary>The table row for a shape, matched by its shape rather than by its place in the list.</summary>
+        public bool TryGetShape(ParcelShape shape, out ParcelShapeEntry entry)
         {
-            int edge = GetParcelEdgeCells(size);
-            return new Vector3Int(edge, edge, edge);
+            if (parcelShapes != null)
+            {
+                foreach (ParcelShapeEntry row in parcelShapes)
+                {
+                    if (row.shape == shape)
+                    {
+                        entry = row;
+                        return true;
+                    }
+                }
+            }
+
+            entry = default;
+            return false;
+        }
+
+        /// <summary>
+        /// Size in cells: x wide, y tall, z deep - the order a Unity box is measured in. A shape missing
+        /// from the table is one cell each way and an error, so a typo in the asset is loud but not fatal.
+        /// </summary>
+        public Vector3Int GetParcelFootprint(ParcelShape shape)
+        {
+            if (!TryGetShape(shape, out ParcelShapeEntry entry))
+            {
+                Debug.LogError($"[BOXCO] No size authored for parcel shape {shape}.", this);
+                return Vector3Int.one;
+            }
+
+            return new Vector3Int(
+                Mathf.Max(1, entry.widthCells), Mathf.Max(1, entry.heightCells), Mathf.Max(1, entry.depthCells));
         }
 
         /// <summary>Box dimensions in metres. Always derived, never authored, so nothing can disagree.</summary>
-        public Vector3 GetParcelDimensions(ParcelSize size)
+        public Vector3 GetParcelDimensions(ParcelShape shape)
         {
-            return (Vector3)GetParcelFootprint(size) * cellSize;
+            return (Vector3)GetParcelFootprint(shape) * cellSize;
+        }
+
+        /// <summary>The internal class of a shape. Only the commission and the carrying speed may ask.</summary>
+        public ParcelSize GetSizeClass(ParcelShape shape)
+        {
+            return TryGetShape(shape, out ParcelShapeEntry entry) ? entry.sizeClass : ParcelSize.Medium;
         }
 
         /// <summary>Commission for a size class, with a safe fallback if the table is short.</summary>

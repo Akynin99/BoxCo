@@ -11,7 +11,8 @@ namespace BoxCo.Gameplay
     /// built over. Turning one over in the hands to read it is free; putting it away is done properly.
     ///
     /// That leaves only the turn about the shelf's own upright, in quarters, which is what makes this an
-    /// index rather than a rotation on the wire.
+    /// index rather than a rotation on the wire. Boxes are not square any more (GDD 02), so the turn
+    /// also decides which cells a box takes: an odd quarter lays its width along the surface's depth.
     /// </summary>
     public static class ParcelOrientation
     {
@@ -31,6 +32,13 @@ namespace BoxCo.Gameplay
         /// </summary>
         public static Quaternion Get(int index) =>
             index >= 0 && index < Table.Length ? Table[index] : Quaternion.identity;
+
+        /// <summary>
+        /// A ground plan as it lies on the surface after the turn: a quarter or three quarters round
+        /// swaps width and depth, a half turn changes nothing. Out of range reads as square, like Get.
+        /// </summary>
+        public static Vector2Int Turn(Vector2Int plan, int index) =>
+            index == 1 || index == 3 ? new Vector2Int(plan.y, plan.x) : plan;
 
         /// <summary>
         /// Which quarter turn to put the box down at, given how it is being held and which way the player

@@ -995,12 +995,13 @@ namespace BoxCo.Gameplay
             int zones = ZonesInUse;
             bool cold = HasFridge;
             bool heavy = HasScales;
+            List<ParcelShape> shapes = DealShapes(balance, target);
 
             for (int i = 0; i < target; i++)
             {
                 specs.Add(new ParcelSpec
                 {
-                    Size = RollSize(balance),
+                    Shape = shapes[i],
                     Storage = cold && Random.value < balance.coldChance ? StorageKind.Cold : StorageKind.Normal,
                     Fragile = Random.value < balance.fragileChance,
                     Heavy = heavy && Random.value < balance.heavyChance,
@@ -1009,9 +1010,9 @@ namespace BoxCo.Gameplay
                 });
             }
 
-            // Big boxes low, small boxes high: sorted by size and stood in towers, a box only ever on one
-            // at least as wide as itself. Any tower comes apart from any box up, once the film is cut.
-            specs.Sort((a, b) => b.Size.CompareTo(a.Size));
+            // Big boxes low, small boxes high: sorted by ground plan and stood in towers, a box only ever
+            // on one whose top it fits inside. Any tower comes apart from any box up, once the film is cut.
+            specs.Sort((a, b) => CompareForPacking(balance, a, b));
 
             // Day one's pallet is already on the floor when the crew walk in - there was no evening
             // for it to arrive in (tech plan C22). Every later one arrives on the vehicle's bed and is
@@ -1598,16 +1599,21 @@ namespace BoxCo.Gameplay
         private struct Tower
         {
             public Parcel Top;
-            public int TopEdge;
+
+            /// <summary>The top box's face in cells, in its own frame - the frame its top grid uses.</summary>
+            public Vector2Int TopPlan;
+
             public int Height;
         }
 
         /// <summary>
-        /// Stands the manifest on the pallet in towers - each box on the base or on a box at least as
-        /// wide, centred on it, up to the film - and plans the owner of every box put down.
+        /// Stands the manifest on the pallet in towers - each box on the base or on a box whose top it
+        /// fits inside, turned a quarter if that is what it takes, centred on it, up to the film - and
+        /// plans the owner of every box put down.
         ///
         /// Towers rather than layers, because the crew may now take any box with whatever stands on it:
-        /// a box has to be resting on something that leaves with it, and a layer plate does not.
+        /// a box has to be resting on something that leaves with it, and a layer plate does not. One box
+        /// per top keeps every tower readable; it is not trying to be the tightest packing.
         /// </summary>
         private int PackTowers(Pallet pallet, List<ParcelSpec> specs, BalanceConfig balance)
         {
@@ -1618,33 +1624,39 @@ namespace BoxCo.Gameplay
 
             foreach (ParcelSpec spec in specs)
             {
-                int edge = balance.GetParcelEdgeCells(spec.Size);
+                Vector3Int size = balance.GetParcelFootprint(spec.Shape);
+                var plan = new Vector2Int(size.x, size.z);
 
                 // The tower whose top fits this box most snugly, if it has room left under the film.
                 int best = -1;
+                byte bestTurn = 0;
                 for (int i = 0; i < towers.Count; i++)
                 {
                     Tower tower = towers[i];
-                    if (tower.TopEdge < edge || tower.Height + edge > maxHeight)
+                    if (tower.Height + size.y > maxHeight || !TryFitInside(plan, tower.TopPlan, out byte turn))
                     {
                         continue;
                     }
 
-                    if (best < 0 || tower.TopEdge < towers[best].TopEdge)
+                    if (best < 0 || Area(tower.TopPlan) < Area(towers[best].TopPlan))
                     {
                         best = i;
+                        bestTurn = turn;
                     }
                 }
 
                 StorageSurface onto;
                 Vector2Int origin;
+                byte orientation;
                 if (best >= 0)
                 {
                     onto = towers[best].Top.Top;
-                    int inset = (towers[best].TopEdge - edge) / 2;
-                    origin = new Vector2Int(inset, inset);
+                    orientation = bestTurn;
+                    Vector2Int turned = ParcelOrientation.Turn(plan, orientation);
+                    Vector2Int top = towers[best].TopPlan;
+                    origin = new Vector2Int((top.x - turned.x) / 2, (top.y - turned.y) / 2);
                 }
-                else if (TryFindSlot(baseSurface, spec.Size, out origin))
+                else if (TryFindSlot(baseSurface, plan, out origin, out orientation))
                 {
                     onto = baseSurface;
                 }
@@ -1659,20 +1671,20 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
-                parcel.ServerPark(onto, origin);
+                parcel.ServerPark(onto, origin, orientation);
                 packed++;
 
                 if (best >= 0)
                 {
                     Tower tower = towers[best];
                     tower.Top = parcel;
-                    tower.TopEdge = edge;
-                    tower.Height += edge;
+                    tower.TopPlan = plan;
+                    tower.Height += size.y;
                     towers[best] = tower;
                 }
                 else
                 {
-                    towers.Add(new Tower { Top = parcel, TopEdge = edge, Height = edge });
+                    towers.Add(new Tower { Top = parcel, TopPlan = plan, Height = size.y });
                 }
 
                 _tomorrowPlan.Add(new PlannedClient
@@ -1690,6 +1702,43 @@ namespace BoxCo.Gameplay
             }
 
             return packed;
+        }
+
+        private static int Area(Vector2Int plan) => plan.x * plan.y;
+
+        /// <summary>Larger ground plan first, then taller, then by shape, so the same manifest always packs the same way.</summary>
+        private static int CompareForPacking(BalanceConfig balance, ParcelSpec a, ParcelSpec b)
+        {
+            Vector3Int sa = balance.GetParcelFootprint(a.Shape);
+            Vector3Int sb = balance.GetParcelFootprint(b.Shape);
+            int byArea = (sb.x * sb.z).CompareTo(sa.x * sa.z);
+            if (byArea != 0)
+            {
+                return byArea;
+            }
+
+            int byHeight = sb.y.CompareTo(sa.y);
+            return byHeight != 0 ? byHeight : a.Shape.CompareTo(b.Shape);
+        }
+
+        /// <summary>
+        /// Whether a ground plan lies inside a face, square or turned a quarter, and which. Square is tried
+        /// first, so a box that fits both ways goes down the way it was described.
+        /// </summary>
+        private static bool TryFitInside(Vector2Int plan, Vector2Int face, out byte orientation)
+        {
+            for (byte turn = 0; turn < 2; turn++)
+            {
+                Vector2Int turned = ParcelOrientation.Turn(plan, turn);
+                if (turned.x <= face.x && turned.y <= face.y)
+                {
+                    orientation = turn;
+                    return true;
+                }
+            }
+
+            orientation = 0;
+            return false;
         }
 
         private void PlanBringers(BalanceConfig balance, int day)
@@ -1798,36 +1847,117 @@ namespace BoxCo.Gameplay
         private static bool CanBeNews(WorldEventDefinition definition, int day) =>
             definition != null && definition.Weight > 0 && (day > 1 || definition.AllowedOnDayOne);
 
-        private ParcelSize RollSize(BalanceConfig balance)
+        /// <summary>One shape, rolled by the table's weights - a client's own box or a return.</summary>
+        private static ParcelShape RollShape(BalanceConfig balance)
         {
-            float[] weights = balance.sizeWeights;
-            if (weights == null || weights.Length == 0)
+            ParcelShapeEntry[] table = balance.parcelShapes;
+            if (table == null || table.Length == 0)
             {
-                return ParcelSize.Medium;
+                return ParcelShape.Standard;
+            }
+
+            var weights = new float[table.Length];
+            for (int i = 0; i < table.Length; i++)
+            {
+                weights[i] = table[i].weight;
+            }
+
+            return table[RollIndex(weights)].shape;
+        }
+
+        /// <summary>
+        /// A day's worth of shapes, dealt rather than rolled: each shape gets its whole share of the
+        /// manifest, and only the leftover fractions are drawn by chance. So a day of ten holds all six
+        /// shapes in the table's proportions instead of whatever a run of dice happened to say.
+        /// </summary>
+        private static List<ParcelShape> DealShapes(BalanceConfig balance, int count)
+        {
+            var dealt = new List<ParcelShape>(count);
+            ParcelShapeEntry[] table = balance.parcelShapes;
+            if (table == null || table.Length == 0)
+            {
+                for (int i = 0; i < count; i++)
+                {
+                    dealt.Add(ParcelShape.Standard);
+                }
+
+                return dealt;
             }
 
             float total = 0f;
-            for (int i = 0; i < weights.Length && i < 3; i++)
+            var weights = new float[table.Length];
+            for (int i = 0; i < table.Length; i++)
             {
-                total += Mathf.Max(0f, weights[i]);
+                weights[i] = Mathf.Max(0f, table[i].weight);
+                total += weights[i];
+            }
+
+            var leftovers = new float[table.Length];
+            for (int i = 0; i < table.Length; i++)
+            {
+                float share = total > 0f ? count * weights[i] / total : 0f;
+                int whole = Mathf.FloorToInt(share);
+                leftovers[i] = share - whole;
+                for (int n = 0; n < whole && dealt.Count < count; n++)
+                {
+                    dealt.Add(table[i].shape);
+                }
+            }
+
+            // Each leftover slot goes to one shape, weighted by the fraction it was short, and that shape
+            // is then out of the draw - none can come back with more than its share rounded up. Only a
+            // rounding crumb or an all-zero table falls through to a plain roll.
+            while (dealt.Count < count)
+            {
+                int pick = RollIndex(leftovers);
+                if (pick >= 0)
+                {
+                    leftovers[pick] = 0f;
+                }
+                else
+                {
+                    pick = Mathf.Max(0, RollIndex(weights));
+                }
+
+                dealt.Add(table[pick].shape);
+            }
+
+            return dealt;
+        }
+
+        /// <summary>A weighted pick over non-negative weights, or -1 when they are all zero.</summary>
+        private static int RollIndex(float[] weights)
+        {
+            float total = 0f;
+            foreach (float weight in weights)
+            {
+                total += Mathf.Max(0f, weight);
             }
 
             if (total <= 0f)
             {
-                return ParcelSize.Medium;
+                return -1;
             }
 
             float roll = Random.value * total;
-            for (int i = 0; i < weights.Length && i < 3; i++)
+            for (int i = 0; i < weights.Length; i++)
             {
                 roll -= Mathf.Max(0f, weights[i]);
-                if (roll <= 0f)
+                if (roll <= 0f && weights[i] > 0f)
                 {
-                    return (ParcelSize)i;
+                    return i;
                 }
             }
 
-            return ParcelSize.Small;
+            for (int i = weights.Length - 1; i >= 0; i--)
+            {
+                if (weights[i] > 0f)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
         }
 
         private static int CountAliveParcels()
@@ -1969,7 +2099,7 @@ namespace BoxCo.Gameplay
                 {
                     customer.Undropped.Add(new ParcelSpec
                     {
-                        Size = RollSize(balance),
+                        Shape = RollShape(balance),
                         Storage = own && HasFridge && Random.value < balance.coldChance
                             ? StorageKind.Cold
                             : StorageKind.Normal,
@@ -2090,7 +2220,8 @@ namespace BoxCo.Gameplay
 
                 // No room right now. They hold on to the rest rather than losing it, and try again once the
                 // crew has cleared some space - which is what makes a full counter cost time.
-                if (!TryFindSlot(counter, spec.Size, out Vector2Int origin))
+                Vector3Int size = _registry.Balance.GetParcelFootprint(spec.Shape);
+                if (!TryFindSlot(counter, new Vector2Int(size.x, size.z), out Vector2Int origin, out byte turn))
                 {
                     break;
                 }
@@ -2102,7 +2233,7 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
-                parcel.ServerPark(counter, origin);
+                parcel.ServerPark(counter, origin, turn);
                 customer.Dropped.Add(parcel.ObjectId);
             }
 
@@ -2135,24 +2266,33 @@ namespace BoxCo.Gameplay
             }
         }
 
-        private bool TryFindSlot(StorageSurface surface, ParcelSize size, out Vector2Int origin)
+        /// <summary>
+        /// The first free spot for a ground plan, scanning row by row - square if it goes anywhere square,
+        /// turned a quarter only if it does not.
+        /// </summary>
+        private static bool TryFindSlot(
+            StorageSurface surface, Vector2Int plan, out Vector2Int origin, out byte orientation)
         {
-            int edge = _registry.Balance.GetParcelEdgeCells(size);
-            var footprint = new Vector2Int(edge, edge);
-            for (int y = 0; y + footprint.y <= surface.Cells.y; y++)
+            for (byte turn = 0; turn < 2; turn++)
             {
-                for (int x = 0; x + footprint.x <= surface.Cells.x; x++)
+                Vector2Int footprint = ParcelOrientation.Turn(plan, turn);
+                for (int y = 0; y + footprint.y <= surface.Cells.y; y++)
                 {
-                    var candidate = new Vector2Int(x, y);
-                    if (surface.Grid.IsFree(candidate, footprint))
+                    for (int x = 0; x + footprint.x <= surface.Cells.x; x++)
                     {
-                        origin = candidate;
-                        return true;
+                        var candidate = new Vector2Int(x, y);
+                        if (surface.Grid.IsFree(candidate, footprint))
+                        {
+                            origin = candidate;
+                            orientation = turn;
+                            return true;
+                        }
                     }
                 }
             }
 
             origin = default;
+            orientation = 0;
             return false;
         }
 
@@ -2271,7 +2411,7 @@ namespace BoxCo.Gameplay
 
             if (customer.KeepsIt)
             {
-                int pay = balance.GetCommission(parcel.Size);
+                int pay = balance.GetCommission(parcel.SizeClass);
                 Earn(pay);
                 _progress.Value += balance.progressPerParcel;
 
@@ -2293,9 +2433,9 @@ namespace BoxCo.Gameplay
                 : null;
 
             parcel.ServerSetOutbound();
-            if (counter != null && TryFindSlot(counter, parcel.Size, out Vector2Int origin))
+            if (counter != null && TryFindSlot(counter, parcel.FootprintOn(0), out Vector2Int origin, out byte turn))
             {
-                parcel.ServerPark(counter, origin);
+                parcel.ServerPark(counter, origin, turn);
             }
             else
             {

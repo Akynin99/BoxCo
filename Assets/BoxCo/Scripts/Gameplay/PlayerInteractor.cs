@@ -518,7 +518,7 @@ namespace BoxCo.Gameplay
             }
 
             Parcel carried = Carrier.Carried;
-            Vector2Int origin = surface.GetOriginCell(AimPoint, carried.FootprintXZ);
+            Vector2Int origin = surface.GetOriginCell(AimPoint, carried);
             bool allowed = surface.CanPlace(carried, origin, out string _);
 
             // Shown in the orientation it would actually land in, not square to the shelf. The preview is

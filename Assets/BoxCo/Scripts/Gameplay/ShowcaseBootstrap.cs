@@ -84,17 +84,19 @@ namespace BoxCo.Gameplay
             CharacterKit.Build(Pedestal("Player", new Vector3(4.9f, 0f, 2f)), theme, 1.8f,
                 new Color(0.85f, 0.62f, 0.25f), seed: 3, cap: true);
 
-            // Parcels: the three sizes whole, and the two spoiled faces on medium boxes.
-            for (int size = 0; size < 3; size++)
+            // Parcels: every shape in the table whole, then the two spoiled faces on standard boxes.
+            int shapeCount = balance.parcelShapes != null ? balance.parcelShapes.Length : 0;
+            for (int i = 0; i < shapeCount; i++)
             {
-                BuildParcelExhibit(theme, greybox, balance, (ParcelSize)size,
-                    new Vector3(7f + size * 1.2f, 0f, 2f), ParcelCondition.Intact);
+                BuildParcelExhibit(theme, greybox, balance, balance.parcelShapes[i].shape, i,
+                    new Vector3(7f + i * 1.2f, 0f, 2f), ParcelCondition.Intact);
             }
 
-            BuildParcelExhibit(theme, greybox, balance, ParcelSize.Medium,
-                new Vector3(10.8f, 0f, 2f), ParcelCondition.Damp);
-            BuildParcelExhibit(theme, greybox, balance, ParcelSize.Medium,
-                new Vector3(12f, 0f, 2f), ParcelCondition.Crushed);
+            float spoiledX = 7f + shapeCount * 1.2f;
+            BuildParcelExhibit(theme, greybox, balance, ParcelShape.Standard, 0,
+                new Vector3(spoiledX, 0f, 2f), ParcelCondition.Damp);
+            BuildParcelExhibit(theme, greybox, balance, ParcelShape.Standard, 0,
+                new Vector3(spoiledX + 1.2f, 0f, 2f), ParcelCondition.Crushed);
 
             // Landscape, in a loose arc so the fog and the parallax pieces can be judged at depth.
             for (int i = 0; i < 6; i++)
@@ -132,13 +134,13 @@ namespace BoxCo.Gameplay
         /// <summary>A parcel's look without a parcel: no network, no collider, just the kit's output.</summary>
         private void BuildParcelExhibit(
             VisualTheme theme, DepotGreyboxConfig greybox, BalanceConfig balance,
-            ParcelSize size, Vector3 at, ParcelCondition condition)
+            ParcelShape shape, int zone, Vector3 at, ParcelCondition condition)
         {
-            Vector3 dims = balance.GetParcelDimensions(size);
-            Transform stand = Pedestal($"Parcel_{size}_{condition}", at + Vector3.up * (dims.y * 0.5f));
+            Vector3 dims = balance.GetParcelDimensions(shape);
+            Transform stand = Pedestal($"Parcel_{shape}_{condition}", at + Vector3.up * (dims.y * 0.5f));
 
             MeshRenderer body = ParcelVisualKit.Build(
-                stand, theme, greybox, dims, greybox.ZoneColor((int)size), out Transform visualRoot);
+                stand, theme, greybox, dims, greybox.ZoneColor(zone), out Transform visualRoot);
 
             // The same face the game pulls, applied by hand because there is no Parcel here to pull it.
             Color[] tints = greybox.conditionColors;

@@ -364,14 +364,14 @@ namespace BoxCo.UI
 
         /// <summary>
         /// Size, and nothing else. Cold, fragile and heavy are hidden properties now: the card shows
-        /// what anybody standing in front of the box can see, which is how big it is.
+        /// what anybody standing in front of the box can see, which is how big it is - in centimetres,
+        /// width by depth by height. The internal class is never named (§02).
         /// </summary>
-        private static string Shape(Parcel parcel) => parcel.Size switch
+        private static string Shape(Parcel parcel)
         {
-            ParcelSize.Small => "малая",
-            ParcelSize.Large => "большая",
-            _ => "средняя"
-        };
+            Vector3 cm = parcel.Dimensions * 100f;
+            return $"{Mathf.RoundToInt(cm.x)} × {Mathf.RoundToInt(cm.z)} × {Mathf.RoundToInt(cm.y)} см";
+        }
 
         // -------------------------------------------------------------------------------------------------
         // The svodka.

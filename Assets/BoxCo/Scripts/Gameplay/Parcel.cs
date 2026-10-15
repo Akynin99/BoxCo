@@ -25,7 +25,7 @@ namespace BoxCo.Gameplay
     /// <summary>
     /// Runtime state of one parcel, and the only place its physics mode is changed.
     ///
-    /// Under GDD v2 a parcel has no type: it *is* its instance data - a size, a storage condition, a
+    /// Under GDD v2 a parcel has no type: it *is* its instance data - a shape, a storage condition, a
     /// fragile flag, a code and a condition - and all of it rides along with the spawn as sync vars.
     /// There is one parcel prefab in the game and every box is built from these few bytes.
     ///
@@ -39,7 +39,7 @@ namespace BoxCo.Gameplay
     [DisallowMultipleComponent]
     public sealed class Parcel : NetworkBehaviour, IInteractable
     {
-        private readonly SyncVar<byte> _size = new SyncVar<byte>(0);
+        private readonly SyncVar<byte> _shape = new SyncVar<byte>(0);
         private readonly SyncVar<byte> _storage = new SyncVar<byte>(0);
         private readonly SyncVar<byte> _condition = new SyncVar<byte>((byte)ParcelCondition.Intact);
         private readonly SyncVar<bool> _fragile = new SyncVar<bool>(false);
@@ -75,11 +75,10 @@ namespace BoxCo.Gameplay
         private FishNet.Component.Transforming.NetworkTransform _networkTransform;
         private StorageSurface _top;
         private ParcelPlacement _appliedPlacement = ParcelPlacement.Loose;
-        private Vector3 _topCorner;
         private bool _built;
         private float _tiltBreakDegrees = 25f;
         private float _impactBreakImpulse = 2.5f;
-        private int _floorStackMaxCells = 6;
+        private int _floorStackMaxCells = 15;
 
         // A placement that named a surface this machine has not built yet - a pallet record and the
         // parcels on it can arrive in either order. Retried every frame until the surface exists.
@@ -87,7 +86,13 @@ namespace BoxCo.Gameplay
 
         public ParcelState State { get; private set; } = ParcelState.Loose;
 
-        public ParcelSize Size => (ParcelSize)_size.Value;
+        public ParcelShape Shape => (ParcelShape)_shape.Value;
+
+        /// <summary>
+        /// The shape's internal class (§02). Read by the commission and the carrying speed and by nothing
+        /// else - placement goes by cells, never by class.
+        /// </summary>
+        public ParcelSize SizeClass { get; private set; } = ParcelSize.Medium;
         public StorageKind Storage => (StorageKind)_storage.Value;
         public ParcelCondition Condition => (ParcelCondition)_condition.Value;
         public bool Fragile => _fragile.Value;
@@ -108,11 +113,21 @@ namespace BoxCo.Gameplay
         public bool IsOutbound => _outbound.Value;
         public int Zone => _zone.Value;
 
-        /// <summary>Size in cells: x wide, y tall, z deep. Always whole cells, by design.</summary>
+        /// <summary>Size in cells in the box's own frame: x wide, y tall, z deep. Always whole cells, by design.</summary>
         public Vector3Int Footprint { get; private set; }
 
-        /// <summary>Ground plan in cells - what a surface has to have free to take this parcel.</summary>
-        public Vector2Int FootprintXZ => new Vector2Int(Footprint.x, Footprint.z);
+        /// <summary>
+        /// The quarter turn this box stands at on its surface. Zero while it is carried or loose: until it
+        /// is put down there is no surface for the turn to be relative to.
+        /// </summary>
+        public byte Orientation { get; private set; }
+
+        /// <summary>Ground plan in cells as it stands now - what it holds on the surface under it.</summary>
+        public Vector2Int FootprintXZ => FootprintOn(Orientation);
+
+        /// <summary>Ground plan in cells if it were put down at this quarter turn.</summary>
+        public Vector2Int FootprintOn(int orientation) =>
+            ParcelOrientation.Turn(new Vector2Int(Footprint.x, Footprint.z), orientation);
 
         /// <summary>Box dimensions in metres, derived from the footprint and the cell size.</summary>
         public Vector3 Dimensions { get; private set; }
@@ -395,7 +410,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         public void ServerInitialize(ParcelSpec spec, short number)
         {
-            _size.Value = (byte)spec.Size;
+            _shape.Value = (byte)spec.Shape;
             _storage.Value = (byte)spec.Storage;
             _fragile.Value = spec.Fragile;
             _heavy.Value = spec.Heavy;
@@ -604,8 +619,9 @@ namespace BoxCo.Gameplay
             _built = true;
 
             BalanceConfig balance = registry.Balance;
-            Footprint = balance.GetParcelFootprint(Size);
-            Dimensions = balance.GetParcelDimensions(Size);
+            Footprint = balance.GetParcelFootprint(Shape);
+            Dimensions = balance.GetParcelDimensions(Shape);
+            SizeClass = balance.GetSizeClass(Shape);
 
             // Weight is not size (§02.1): every box weighs the same until the heavy property lands with
             // the scales. What it changes is how far a thrown box goes, never how it is carried.
@@ -629,16 +645,16 @@ namespace BoxCo.Gameplay
                 view.Build(this, registry);
             }
 
-            // The top face becomes a grid of its own, anchored at the corner where cell (0,0) starts.
-            _topCorner = new Vector3(-Dimensions.x * 0.5f, Dimensions.y * 0.5f, -Dimensions.z * 0.5f);
-
+            // The top face becomes a grid of its own, anchored at the corner where cell (0,0) starts. It
+            // stays in the box's own frame: a box is not square, so its grid only fits it one way round,
+            // and whatever stands on it turns with it - a tower keeps its shape however it is put down.
             var anchor = new GameObject("Top").transform;
             anchor.SetParent(transform, false);
-            anchor.localPosition = _topCorner;
+            anchor.localPosition = new Vector3(-Dimensions.x * 0.5f, Dimensions.y * 0.5f, -Dimensions.z * 0.5f);
             anchor.localRotation = Quaternion.identity;
 
             _top = anchor.gameObject.AddComponent<StorageSurface>();
-            _top.Configure(FootprintXZ, 0, balance.cellSize, DisplayName, this);
+            _top.Configure(new Vector2Int(Footprint.x, Footprint.z), 0, balance.cellSize, DisplayName, this);
 
             // A parcel starts life on the floor, where the limit is how high a stack may get rather than
             // what fits under a shelf.
@@ -762,7 +778,10 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            if (!surface.CanPlace(this, cell, out string reason))
+            // Bounded before it is used: the turn decides which cells the box takes, so it is checked
+            // with the very turn it will be parked at.
+            byte turn = orientation < ParcelOrientation.Count ? orientation : (byte)0;
+            if (!surface.CanPlace(this, cell, turn, out string reason))
             {
                 Refuse(sender, reason ?? "Этого места больше нет");
                 return;
@@ -780,10 +799,7 @@ namespace BoxCo.Gameplay
                 SurfaceId = surfaceId,
                 CellX = cell.x,
                 CellY = cell.y,
-
-                // Taken on trust, but bounded: which way round a cube sits cannot make a placement legal
-                // or illegal, so there is nothing here to cheat at - only a number to keep in range.
-                Orientation = orientation < ParcelOrientation.Count ? orientation : (byte)0
+                Orientation = turn
             });
         }
 
@@ -873,7 +889,7 @@ namespace BoxCo.Gameplay
         /// seeded with. It skips the checks the request path runs because there is nobody to refuse: this is
         /// the host arranging its own world, not answering a client.
         /// </summary>
-        internal void ServerPark(StorageSurface surface, Vector2Int origin)
+        internal void ServerPark(StorageSurface surface, Vector2Int origin, byte orientation = 0)
         {
             if (!IsServerStarted || !SurfaceRegistry.Describe(surface, out SurfaceKind kind, out int surfaceId))
             {
@@ -887,7 +903,8 @@ namespace BoxCo.Gameplay
                 SurfaceKind = kind,
                 SurfaceId = surfaceId,
                 CellX = origin.x,
-                CellY = origin.y
+                CellY = origin.y,
+                Orientation = orientation < ParcelOrientation.Count ? orientation : (byte)0
             });
         }
 
@@ -919,6 +936,7 @@ namespace BoxCo.Gameplay
         {
             LeaveSurface();
             State = ParcelState.Held;
+            Orientation = 0;
             _body.isKinematic = true;
 
             // GDD rule: a carried item has no physics at all. The whole tower goes solid-free, not just the
@@ -928,7 +946,6 @@ namespace BoxCo.Gameplay
             transform.SetParent(hand, false);
             transform.localPosition = Vector3.zero;
             transform.localRotation = Quaternion.identity;
-            AlignTopWith(Quaternion.identity);
         }
 
         /// <summary>
@@ -947,6 +964,7 @@ namespace BoxCo.Gameplay
         {
             LeaveSurface();
             State = ParcelState.Loose;
+            Orientation = 0;
 
             transform.SetParent(null, true);
 
@@ -963,10 +981,6 @@ namespace BoxCo.Gameplay
             // A stack set down keeps standing, so everything riding on it becomes solid again too.
             SetStackCollidersEnabled(true);
 
-            // Back on the floor, where a box's top face is its own again: nothing is holding it square
-            // to anything, and how upright it is becomes a question for the physics to answer.
-            AlignTopWith(Quaternion.identity);
-
             // Back on the floor, so the tower is measured against the free standing limit again rather than
             // against whichever shelf it used to sit under.
             RefreshHeadroom(_floorStackMaxCells);
@@ -979,18 +993,18 @@ namespace BoxCo.Gameplay
             Surface = surface;
             OriginCell = origin;
 
+            // Set before anything is measured: the turn decides which cells the box covers, so the
+            // position below and the cells the surface claims next both read it.
+            Orientation = orientation < ParcelOrientation.Count ? orientation : (byte)0;
+
             _body.isKinematic = true;
             SetStackCollidersEnabled(true);
 
             transform.SetParent(surface.transform, false);
-            transform.position = surface.GetPlacementPosition(this, origin);
+            transform.position = surface.GetPlacementPosition(this, origin, Orientation);
 
-            // Lid up and square to the shelf, turned to the quarter the player left it at. Every box is
-            // a cube, so which way round it stands never changes which cells it fills - the grid and the
-            // rules below are untouched by this, and only the side the player reads is different.
-            Quaternion turn = ParcelOrientation.Get(orientation);
-            transform.localRotation = turn;
-            AlignTopWith(turn);
+            // Lid up and square to the shelf, turned to the quarter the player left it at.
+            transform.localRotation = ParcelOrientation.Get(Orientation);
 
             // A tower can move to a shelf with different clearance, so the whole thing is re-measured.
             RefreshHeadroom(surface.HeadroomCells);
@@ -1102,30 +1116,6 @@ namespace BoxCo.Gameplay
             {
                 root.BreakStack();
             }
-        }
-
-        /// <summary>
-        /// Keeps this box's own top face square with whatever it is standing on, whichever quarter turn
-        /// the box itself was put down at.
-        ///
-        /// A parked box is always lid up, so the face other boxes stack on is always the right one. What
-        /// still has to be undone is the turn: without this, cell (0,0) of the grid on top would start
-        /// from a different corner on every box, and a tower would step sideways as it went up.
-        /// </summary>
-        private void AlignTopWith(Quaternion turn)
-        {
-            if (_top == null)
-            {
-                return;
-            }
-
-            Quaternion back = Quaternion.Inverse(turn);
-            Transform anchor = _top.transform;
-            anchor.localRotation = back;
-
-            // The corner cell (0,0) has to stay the same corner in the surface's terms, so the offset is
-            // the one it always was, expressed back in the box's own turned frame.
-            anchor.localPosition = back * _topCorner;
         }
 
         /// <summary>Pushes the remaining free height down the tower after it has been put somewhere new.</summary>

@@ -25,8 +25,8 @@ MonoBehaviour:
   palletFilmColor: {r: 0.75, g: 0.8, b: 0.85, a: 0.35}
   furnitureGhostFree: {r: 0.45, g: 0.85, b: 0.5, a: 0.35}
   furnitureGhostBlocked: {r: 0.9, g: 0.35, b: 0.3, a: 0.35}
-  truckBedCells: {x: 12, y: 10}
-  truckBedHeadroomCells: 10
+  truckBedCells: {x: 30, y: 25}
+  truckBedHeadroomCells: 25
   truckBedHeight: 0.25
   truckPanelThickness: 0.12
   truckColor: {r: 0.3, g: 0.36, b: 0.44, a: 1}
@@ -43,8 +43,8 @@ MonoBehaviour:
   serviceWindowWidth: 3
   windowSillHeight: 1.1
   windowOpeningHeight: 1.4
-  serviceCounterDepthCells: 4
-  serviceCounterHeadroomCells: 5
+  serviceCounterDepthCells: 10
+  serviceCounterHeadroomCells: 13
   customerStandOffset: 1.1
   customerQueueSpacing: 1.3
   customerApproachDistance: 6
@@ -84,13 +84,13 @@ MonoBehaviour:
   - {r: 0.45, g: 0.7, b: 0.4, a: 1}
   - {r: 0.7, g: 0.45, b: 0.7, a: 1}
   fridgeOffsetX: -7.5
-  fridgeCells: {x: 8, y: 3}
+  fridgeCells: {x: 20, y: 8}
   fridgeShelfCount: 2
   fridgeColor: {r: 0.42, g: 0.62, b: 0.78, a: 1}
   startsWithFridge: 0
   benchOffsetX: 4.5
-  benchCells: {x: 6, y: 4}
-  benchHeadroomCells: 6
+  benchCells: {x: 15, y: 10}
+  benchHeadroomCells: 15
   benchHeight: 0.75
   benchColor: {r: 0.52, g: 0.44, b: 0.3, a: 1}
   kitShelfCapacity: 6
@@ -128,15 +128,15 @@ MonoBehaviour:
   intakeOffset: {x: 2.2, y: -1.6}
   intakeSpacing: 2
   startsWithScales: 0
-  scannerCells: 3
-  scannerHeadroomCells: 4
+  scannerCells: 8
+  scannerHeadroomCells: 10
   scannerHeight: 0.8
   scannerColor: {r: 0.58, g: 0.6, b: 0.64, a: 1}
   scannerScreenIdle: {r: 0.12, g: 0.14, b: 0.15, a: 1}
   scannerScreenLive: {r: 0.16, g: 0.4, b: 0.42, a: 1}
   scannerInkColor: {r: 0.75, g: 0.95, b: 1, a: 1}
-  scalesCells: 3
-  scalesHeadroomCells: 4
+  scalesCells: 8
+  scalesHeadroomCells: 10
   scalesHeight: 0.7
   scalesDialHeight: 0.55
   scalesDialRadius: 0.22
@@ -153,10 +153,10 @@ MonoBehaviour:
   rackSpacing: 5.4
   startingRacks: 2
   rackShelfCount: 2
-  shelfCellsWide: 8
-  shelfCellsDeep: 3
-  shelfHeadroomCells: 3
-  topShelfHeadroomCells: 2
+  shelfCellsWide: 20
+  shelfCellsDeep: 8
+  shelfHeadroomCells: 8
+  topShelfHeadroomCells: 7
   rackFirstShelfHeight: 0.55
   rackShelfThickness: 0.08
   rackSignHeight: 0.16

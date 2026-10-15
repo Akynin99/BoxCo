@@ -11,7 +11,11 @@ namespace BoxCo.Gameplay
     ///
     /// A parcel stacked here rests on this one surface entirely - a box never bridges two boxes below it.
     /// That keeps support a single reference rather than a search, and keeps the rule easy to see from the
-    /// player's side: it fits on that box, or it does not.
+    /// player's side: it fits on that box, or it does not (GDD §10). Several smaller boxes may share one
+    /// top, each inside it.
+    ///
+    /// Every check takes the quarter turn the box would stand at, because boxes are not square: which
+    /// cells a box needs depends on which way round it goes down.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class StorageSurface : MonoBehaviour, IInteractable
@@ -96,6 +100,33 @@ namespace BoxCo.Gameplay
             _placementLockedReason = reason;
         }
 
+        /// <summary>
+        /// The quarter turn a parcel would be judged at here when the caller does not say: in somebody's
+        /// hands, the turn their carrier would put it down at - the same one it sends with the request - and
+        /// otherwise the turn it already stands at.
+        /// </summary>
+        public byte OrientationOf(Parcel parcel)
+        {
+            if (parcel == null)
+            {
+                return 0;
+            }
+
+            if (parcel.State == ParcelState.Held)
+            {
+                var carrier = parcel.GetComponentInParent<ParcelCarrier>();
+                return carrier != null ? carrier.OrientationOn(this) : (byte)0;
+            }
+
+            return parcel.Orientation;
+        }
+
+        /// <summary>Cell the player is pointing at for this parcel, at the turn it would go down at.</summary>
+        public Vector2Int GetOriginCell(Vector3 worldPoint, Parcel parcel)
+        {
+            return GetOriginCell(worldPoint, parcel.FootprintOn(OrientationOf(parcel)));
+        }
+
         /// <summary>Cell the player is pointing at, shifted so the footprint centres on it and stays inside.</summary>
         public Vector2Int GetOriginCell(Vector3 worldPoint, Vector2Int footprint)
         {
@@ -111,7 +142,12 @@ namespace BoxCo.Gameplay
         /// <summary>Where the parcel's centre ends up when it sits at this origin cell.</summary>
         public Vector3 GetPlacementPosition(Parcel parcel, Vector2Int origin)
         {
-            Vector2Int footprint = parcel.FootprintXZ;
+            return GetPlacementPosition(parcel, origin, OrientationOf(parcel));
+        }
+
+        public Vector3 GetPlacementPosition(Parcel parcel, Vector2Int origin, byte orientation)
+        {
+            Vector2Int footprint = parcel.FootprintOn(orientation);
             var local = new Vector3(
                 (origin.x + footprint.x * 0.5f) * cellSize,
                 parcel.Dimensions.y * 0.5f,
@@ -121,6 +157,11 @@ namespace BoxCo.Gameplay
         }
 
         public bool CanPlace(Parcel parcel, Vector2Int origin, out string reason)
+        {
+            return CanPlace(parcel, origin, OrientationOf(parcel), out reason);
+        }
+
+        public bool CanPlace(Parcel parcel, Vector2Int origin, byte orientation, out string reason)
         {
             if (parcel == null)
             {
@@ -177,15 +218,17 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            Vector2Int footprint = parcel.FootprintXZ;
+            // On a box top this is §10's whole stacking rule: the footprint lies inside the face below,
+            // with nothing hanging over the edge.
+            Vector2Int footprint = parcel.FootprintOn(orientation);
             if (footprint.x > cells.x || footprint.y > cells.y)
             {
                 reason = $"Не влезает: {displayName}";
                 return false;
             }
 
-            // The whole tower has to fit, not just the box in hand. Everything stacked on it is narrower or
-            // equal by the stacking rule, so the base decides the footprint and the tower decides the height.
+            // The whole tower has to fit, not just the box in hand. Everything stacked on it lies inside it
+            // by the stacking rule, so the base decides the footprint and the tower decides the height.
             if (parcel.StackHeightCells > headroomCells)
             {
                 reason = $"Стопка высока: {displayName}";
@@ -198,7 +241,7 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            if (IsBlocked(parcel, origin))
+            if (IsBlocked(parcel, origin, footprint))
             {
                 reason = "Что-то мешает";
                 return false;
@@ -277,14 +320,13 @@ namespace BoxCo.Gameplay
         /// parcels that were placed properly; a parcel someone threw onto the shelf is loose, registered
         /// nowhere, and snapping a kinematic box into it is how PhysX gets asked to fling something.
         /// </summary>
-        private bool IsBlocked(Parcel parcel, Vector2Int origin)
+        private bool IsBlocked(Parcel parcel, Vector2Int origin, Vector2Int footprint)
         {
             // The carrier stands right at the shelf, so their own body overlaps the lower cells and must not
             // veto their own placement. Anyone else leaning into the rack does.
             CharacterController carrierBody = parcel.GetComponentInParent<CharacterController>();
 
             // The swept volume covers the entire tower, not just the base box.
-            Vector2Int footprint = parcel.FootprintXZ;
             float stackHeight = parcel.StackHeightCells * cellSize;
             var local = new Vector3(
                 (origin.x + footprint.x * 0.5f) * cellSize,
@@ -292,7 +334,7 @@ namespace BoxCo.Gameplay
                 (origin.y + footprint.y * 0.5f) * cellSize);
 
             // Slightly inset, so a neighbouring parcel that merely touches this space is not counted.
-            var halfExtents = new Vector3(parcel.Dimensions.x, stackHeight, parcel.Dimensions.z) * 0.5f * 0.95f;
+            var halfExtents = new Vector3(footprint.x * cellSize, stackHeight, footprint.y * cellSize) * 0.5f * 0.95f;
             int count = Physics.OverlapBoxNonAlloc(
                 transform.TransformPoint(local), halfExtents, OverlapBuffer, transform.rotation,
                 ~0, QueryTriggerInteraction.Ignore);
@@ -342,7 +384,7 @@ namespace BoxCo.Gameplay
             }
 
             Parcel carried = interactor.Carrier.Carried;
-            Vector2Int origin = GetOriginCell(interactor.AimPoint, carried.FootprintXZ);
+            Vector2Int origin = GetOriginCell(interactor.AimPoint, carried);
 
             prompt = CanPlace(carried, origin, out string reason)
                 ? $"[ЛКМ] Поставить: {displayName}"
@@ -359,7 +401,7 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            interactor.Carrier.RequestPlace(this, GetOriginCell(interactor.AimPoint, carried.FootprintXZ));
+            interactor.Carrier.RequestPlace(this, GetOriginCell(interactor.AimPoint, carried));
         }
     }
 }

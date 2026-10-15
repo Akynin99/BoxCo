@@ -14,7 +14,7 @@ namespace BoxCo.Gameplay
     public sealed class DepotBootstrap : MonoBehaviour
     {
         [Header("Sample parcels")]
-        [SerializeField] private int sampleParcelCount = 3;
+        [SerializeField] private int sampleParcelCount = 6;
         [SerializeField] private Vector3 sampleSpawnOrigin = new Vector3(-1.2f, 1.2f, 2f);
         [SerializeField] private float sampleSpawnSpacing = 1.2f;
 
@@ -112,17 +112,20 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            // Cycle through the sizes and zones so the row exercises the whole generator, not one box.
+            // Cycle through the shapes and zones so the row exercises the whole generator, not one box.
             int zones = registry.Greybox != null && registry.Greybox.rackZones != null
                 ? Mathf.Clamp(registry.Greybox.startingRacks, 1, Mathf.Max(1, registry.Greybox.rackZones.Length))
                 : 1;
+
+            ParcelShapeEntry[] shapes = registry.Balance.parcelShapes;
+            int shapeCount = shapes != null ? shapes.Length : 0;
 
             for (int i = 0; i < sampleParcelCount; i++)
             {
                 Vector3 position = sampleSpawnOrigin + new Vector3(i * sampleSpawnSpacing, 0f, 0f);
                 ParcelFactory.Create(registry, position, new ParcelSpec
                 {
-                    Size = (ParcelSize)(i % 3),
+                    Shape = shapeCount > 0 ? shapes[i % shapeCount].shape : ParcelShape.Standard,
                     Storage = StorageKind.Normal,
                     Fragile = i % 4 == 1,
                     Zone = (short)(i % zones),

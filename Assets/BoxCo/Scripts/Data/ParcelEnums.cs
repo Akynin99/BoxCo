@@ -1,15 +1,59 @@
-﻿namespace BoxCo.Data
+﻿using System;
+using UnityEngine;
+
+namespace BoxCo.Data
 {
     /// <summary>
-    /// Size class of a parcel. Every box is a cube; the class decides its edge in cells, which shelf
-    /// space it takes and its commission. Values are the cube edge minus one, and that is load-bearing:
-    /// footprint = (int)size + 1 cells.
+    /// The internal size class of a shape (GDD §02 «Рабочая классификация размеров»). Never shown, never
+    /// printed, never scanned, and never a permission for placement - what fits is decided by the
+    /// shape's real cells. Exactly two things may read it: the commission table (tech plan C37) and the
+    /// slower walk with a large box (§06).
     /// </summary>
     public enum ParcelSize : byte
     {
         Small = 0,
         Medium = 1,
         Large = 2
+    }
+
+    /// <summary>
+    /// The six authored boxes of GDD §02 «Формы для прототипа». What each one measures lives in
+    /// BalanceConfig.parcelShapes, so a size is tuned in the asset and never here.
+    /// </summary>
+    public enum ParcelShape : byte
+    {
+        CompactCube = 0,
+        SmallRectangular = 1,
+        Standard = 2,
+        Long = 3,
+        Wide = 4,
+        Tall = 5
+    }
+
+    /// <summary>
+    /// One row of the shape table: how big a shape is in grid cells, its internal class and how often
+    /// it arrives. Height is its own number because a box has a defined top (§02 «Внешняя форма») and
+    /// is only ever turned about the upright.
+    /// </summary>
+    [Serializable]
+    public struct ParcelShapeEntry
+    {
+        [Tooltip("Stable lowercase id, for saves and designers.")]
+        public string id;
+
+        public ParcelShape shape;
+
+        [Tooltip("Width, depth and height in grid cells - the GDD's W × D × H divided by the cell size.")]
+        public int widthCells;
+
+        public int depthCells;
+        public int heightCells;
+
+        [Tooltip("Internal class. Read by the commission and the carrying speed only, never by placement.")]
+        public ParcelSize sizeClass;
+
+        [Tooltip("Relative share of this shape in a day's cargo.")]
+        public float weight;
     }
 
     /// <summary>

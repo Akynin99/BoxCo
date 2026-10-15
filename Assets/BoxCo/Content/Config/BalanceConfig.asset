@@ -25,10 +25,49 @@ MonoBehaviour:
   shipmentsUnlockProgress: 15
   shippersPerDay: 1
   shipperParcelsMax: 1
-  sizeWeights:
-  - 4
-  - 4
-  - 2
+  parcelShapes:
+  - id: cube
+    shape: 0
+    widthCells: 2
+    depthCells: 2
+    heightCells: 2
+    sizeClass: 0
+    weight: 2
+  - id: small
+    shape: 1
+    widthCells: 3
+    depthCells: 2
+    heightCells: 2
+    sizeClass: 0
+    weight: 2
+  - id: standard
+    shape: 2
+    widthCells: 4
+    depthCells: 3
+    heightCells: 3
+    sizeClass: 1
+    weight: 2
+  - id: long
+    shape: 3
+    widthCells: 6
+    depthCells: 3
+    heightCells: 2
+    sizeClass: 1
+    weight: 2
+  - id: wide
+    shape: 4
+    widthCells: 8
+    depthCells: 6
+    heightCells: 4
+    sizeClass: 2
+    weight: 1
+  - id: tall
+    shape: 5
+    widthCells: 6
+    depthCells: 4
+    heightCells: 7
+    sizeClass: 2
+    weight: 1
   fragileChance: 0.15
   coldChance: 0.18
   heavyChance: 0.22
@@ -52,10 +91,10 @@ MonoBehaviour:
   trainArrivalSeconds: 5
   trainCruiseSpeed: 14
   trainDepartAcceleration: 3.5
-  palletCells: 6
-  palletHeightCells: 9
+  palletCells: 15
+  palletHeightCells: 23
   maxActiveParcels: 150
-  floorStackMaxCells: 6
+  floorStackMaxCells: 15
   stackTiltBreakDegrees: 25
   stackImpactBreakImpulse: 2.5
   stackBumpSpeed: 2.5
@@ -79,7 +118,7 @@ MonoBehaviour:
   heavyMassFactor: 3.5
   stackThrowInherit: 0.45
   stackThrowScatter: 1.6
-  cellSize: 0.25
+  cellSize: 0.1
   shop:
   - id: kit
     title: "Набор для перепаковки"

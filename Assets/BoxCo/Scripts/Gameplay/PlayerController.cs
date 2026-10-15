@@ -141,7 +141,7 @@ namespace BoxCo.Gameplay
             // An L box in the arms is the one thing that slows a walk (§02). It does not slow a run:
             // running with one is the player's decision, and the box already fills the view.
             float walk = _balance != null ? _balance.walkSpeed : 2.5f;
-            if (_carrier != null && _carrier.IsCarrying && _carrier.Carried.Size == ParcelSize.Large)
+            if (_carrier != null && _carrier.IsCarrying && _carrier.Carried.SizeClass == ParcelSize.Large)
             {
                 walk = _balance != null ? _balance.walkSpeedCarryingLarge : 2f;
             }

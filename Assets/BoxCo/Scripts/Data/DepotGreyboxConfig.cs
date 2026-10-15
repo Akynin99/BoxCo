@@ -82,11 +82,11 @@ namespace BoxCo.Data
         [Header("The vehicle (parked in the bay, open end facing the hall)")]
         [Tooltip("The cargo bed, in storage cells. It only accepts outbound-flagged cargo, and its area " +
                  "is the evening's shipping capacity (placeholder B8: what does not fit ships tomorrow).")]
-        public Vector2Int truckBedCells = new Vector2Int(12, 10);
+        public Vector2Int truckBedCells = new Vector2Int(30, 25);
 
         [Tooltip("Cells of clear space above the bed. It decides how high cargo can be stacked, and it " +
                  "is also the ceiling players walk under, so it has to stay well clear of their 1.8 m.")]
-        public int truckBedHeadroomCells = 10;
+        public int truckBedHeadroomCells = 25;
 
         [Tooltip("Lip at the open end. Players walk in rather than climb in, so this must stay under " +
                  "the character controller's 0.3 m step.")]
@@ -119,9 +119,9 @@ namespace BoxCo.Data
 
         [Tooltip("The counter inside each window, in storage cells deep. This is where a parcel " +
                  "physically changes hands in either direction, so it is a storage surface like any shelf.")]
-        public int serviceCounterDepthCells = 4;
+        public int serviceCounterDepthCells = 10;
 
-        public int serviceCounterHeadroomCells = 5;
+        public int serviceCounterHeadroomCells = 13;
 
         [Tooltip("How far outside the wall the first client stands, and the gap between those behind them.")]
         public float customerStandOffset = 1.1f;
@@ -196,7 +196,7 @@ namespace BoxCo.Data
         [Tooltip("Where along the hall's north wall the fridge stands, and how much it holds.")]
         public float fridgeOffsetX = -7.5f;
 
-        public Vector2Int fridgeCells = new Vector2Int(8, 3);
+        public Vector2Int fridgeCells = new Vector2Int(20, 8);
         public int fridgeShelfCount = 2;
         public Color fridgeColor = new Color(0.42f, 0.62f, 0.78f);
 
@@ -206,8 +206,8 @@ namespace BoxCo.Data
 
         [Header("The packing bench (spoiled cargo is restored here, one kit at a time)")]
         public float benchOffsetX = 4.5f;
-        public Vector2Int benchCells = new Vector2Int(6, 4);
-        public int benchHeadroomCells = 6;
+        public Vector2Int benchCells = new Vector2Int(15, 10);
+        public int benchHeadroomCells = 15;
         public float benchHeight = 0.75f;
         public Color benchColor = new Color(0.52f, 0.44f, 0.3f);
 
@@ -309,10 +309,10 @@ namespace BoxCo.Data
         [Tooltip("Whether the depot owns the scales on day one. Without them no heavy cargo arrives.")]
         public bool startsWithScales = false;
 
-        [Tooltip("Cells of the scanner's bed. Three takes an L box, which is the point of it.")]
-        public int scannerCells = 3;
+        [Tooltip("Cells of the scanner's bed. Eight takes the widest shape, which is the point of it.")]
+        public int scannerCells = 8;
 
-        public int scannerHeadroomCells = 4;
+        public int scannerHeadroomCells = 10;
         public float scannerHeight = 0.8f;
         public Color scannerColor = new Color(0.58f, 0.6f, 0.64f);
 
@@ -325,9 +325,9 @@ namespace BoxCo.Data
         public Color scannerInkColor = new Color(0.75f, 0.95f, 1f);
 
         [Tooltip("Cells of the weighing pan.")]
-        public int scalesCells = 3;
+        public int scalesCells = 8;
 
-        public int scalesHeadroomCells = 4;
+        public int scalesHeadroomCells = 10;
         public float scalesHeight = 0.7f;
         public float scalesDialHeight = 0.55f;
         public float scalesDialRadius = 0.22f;
@@ -359,16 +359,16 @@ namespace BoxCo.Data
                  "is only ever addressed to a zone that has a rack.")]
         public int startingRacks = 2;
         public int rackShelfCount = 2;
-        public int shelfCellsWide = 8;
-        public int shelfCellsDeep = 3;
+        public int shelfCellsWide = 20;
+        public int shelfCellsDeep = 8;
 
         [Tooltip("Cells of clear space above each shelf. This is what decides which parcels fit and how " +
                  "high they can be stacked; the physical shelf spacing is derived from it.")]
-        public int shelfHeadroomCells = 3;
+        public int shelfHeadroomCells = 8;
 
-        [Tooltip("Headroom of the topmost shelf only. Two cells means an L box does not go up there " +
-                 "(GDD v2.1 §02) - at that height it is over the player's head and there is no lifting it.")]
-        public int topShelfHeadroomCells = 2;
+        [Tooltip("Headroom of the topmost shelf only. Seven cells is the tallest shape standing alone and " +
+                 "nothing stacked over it - at that height a tower is over the player's head.")]
+        public int topShelfHeadroomCells = 7;
 
         public float rackFirstShelfHeight = 0.55f;
         public float rackShelfThickness = 0.08f;

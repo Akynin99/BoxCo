@@ -236,12 +236,14 @@ namespace BoxCo.Gameplay
 
             // A shelf in the corner for the box, which is an ordinary storage surface: the parcel
             // parks on it exactly as it would on a rack, so nothing about it is special-cased.
+            // Eight cells square takes the widest shape; ten of headroom takes the tallest.
+            const int shelfCells = 8;
             var anchor = new GameObject("Shelf").transform;
             anchor.SetParent(cabin, false);
-            anchor.localPosition = new Vector3(-cell * 1.5f, config.fittingShelfHeight, -cell * 1.5f);
+            anchor.localPosition = new Vector3(-cell * shelfCells * 0.5f, config.fittingShelfHeight, -cell * shelfCells * 0.5f);
 
             var shelf = anchor.gameObject.AddComponent<StorageSurface>();
-            shelf.Configure(new Vector2Int(3, 3), 4, cell, "примерочная");
+            shelf.Configure(new Vector2Int(shelfCells, shelfCells), 10, cell, "примерочная");
             shelf.AssignShelfId(SurfaceIds.FittingCabin + index);
             shelf.SetPlacementLocked("Это кабинка клиента");
 

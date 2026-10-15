@@ -7,7 +7,7 @@ namespace BoxCo.Gameplay
     /// <summary>Everything a parcel is, decided before it exists. The factory turns one of these into a box.</summary>
     public struct ParcelSpec
     {
-        public ParcelSize Size;
+        public ParcelShape Shape;
         public StorageKind Storage;
         public bool Fragile;
 
