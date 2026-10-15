@@ -56,20 +56,22 @@ namespace BoxCo.Visual
                 new Vector3(legW * 0.8f, legW * 0.7f, legW * 0.8f), skinM, b);
 
             float headY = legH + torsoH + headR * 1.05f;
-            PartKit.Sphere(root, "Head", new Vector3(0f, headY, 0f), headR, skinM);
+            Transform head = PartKit.VisualRoot(root, "HeadPivot");
+            head.localPosition = new Vector3(0f, headY, 0f);
+            PartKit.Sphere(head, "Head", Vector3.zero, headR, skinM);
 
             if (cap)
             {
                 // A worker's cap: a shallow dome slice and a short peak pointing forward, which also
                 // solves "which way is he looking" without a snout.
-                PartKit.Frustum(root, "Cap", new Vector3(0f, headY + headR * 0.62f, 0f),
+                PartKit.Frustum(head, "Cap", new Vector3(0f, headR * 0.62f, 0f),
                     headR * 1.04f, headR * 0.72f, headR * 0.62f, jacketM, 8);
-                PartKit.Box(root, "Cap_Peak", new Vector3(0f, headY + headR * 0.42f, headR * 0.95f),
+                PartKit.Box(head, "Cap_Peak", new Vector3(0f, headR * 0.42f, headR * 0.95f),
                     new Vector3(headR * 1.15f, headR * 0.14f, headR * 0.8f), jacketM, 0f);
             }
             else
             {
-                PartKit.Frustum(root, "Hair", new Vector3(0f, headY + headR * 0.58f, -headR * 0.12f),
+                PartKit.Frustum(head, "Hair", new Vector3(0f, headR * 0.58f, -headR * 0.12f),
                     headR * 1.02f, headR * 0.66f, headR * 0.72f, MaterialKit.Matte(hair), 8);
             }
 

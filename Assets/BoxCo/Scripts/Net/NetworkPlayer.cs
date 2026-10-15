@@ -5,6 +5,7 @@ using BoxCo.Gameplay;
 using BoxCo.UI;
 using FishNet.Connection;
 using FishNet.Object;
+using FishNet.Object.Synchronizing;
 using UnityEngine;
 
 namespace BoxCo.Net
@@ -74,12 +75,17 @@ namespace BoxCo.Net
         [SerializeField] private float bodyHeight = 1.8f;
         [SerializeField] private float bodyRadius = 0.35f;
 
+        private readonly SyncVar<ushort> _headAim = new SyncVar<ushort>(0);
+
         private PlayerController _controller;
         private PlayerInteractor _interactor;
         private ParcelCarrier _carrier;
         private InteractionHud _hud;
         private GameObject _viewRoot;
         private Renderer[] _bodyRenderers;
+        private Transform _headPivot;
+        private ushort _lastSentHeadAim = ushort.MaxValue;
+        private float _nextHeadAimSendTime;
 
         private void Awake()
         {
@@ -159,6 +165,7 @@ namespace BoxCo.Net
             }
 
             _bodyRenderers = PlayerBodyBuilder.Build(transform, OwnerId, bodyHeight, bodyRadius);
+            _headPivot = transform.Find("VisualRoot/HeadPivot");
 
             if (IsOwner)
             {
@@ -171,6 +178,66 @@ namespace BoxCo.Net
             {
                 renderer.enabled = !IsOwner;
             }
+        }
+
+        private void LateUpdate()
+        {
+            if (!IsClientStarted || _headPivot == null)
+            {
+                return;
+            }
+
+            if (IsOwner)
+            {
+                if (_controller != null)
+                {
+                    ushort aim = PackHeadAim(_controller.HeadYaw, _controller.HeadPitch);
+                    if (aim != _lastSentHeadAim && Time.unscaledTime >= _nextHeadAimSendTime)
+                    {
+                        BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                            ? GameContext.Instance.Registry.Balance
+                            : null;
+                        float interval = balance != null ? balance.headAimSendInterval : 0.05f;
+                        _nextHeadAimSendTime = Time.unscaledTime + Mathf.Max(0.05f, interval);
+                        _lastSentHeadAim = aim;
+                        ServerSetHeadAim(aim);
+                    }
+                }
+
+                return;
+            }
+
+            float yaw = (sbyte)(_headAim.Value & 0xff);
+            float pitch = (sbyte)(_headAim.Value >> 8);
+            BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance
+                : null;
+            float smooth = balance != null ? balance.remoteHeadSmoothSeconds : 0.10f;
+            float blend = smooth > 0f ? 1f - Mathf.Exp(-Time.deltaTime / smooth) : 1f;
+            Quaternion target = Quaternion.Euler(pitch, yaw, 0f);
+            _headPivot.localRotation = Quaternion.Slerp(_headPivot.localRotation, target, blend);
+        }
+
+        private static ushort PackHeadAim(float yaw, float pitch)
+        {
+            byte packedYaw = unchecked((byte)(sbyte)Mathf.RoundToInt(yaw));
+            byte packedPitch = unchecked((byte)(sbyte)Mathf.RoundToInt(pitch));
+            return (ushort)(packedYaw | packedPitch << 8);
+        }
+
+        [ServerRpc]
+        private void ServerSetHeadAim(ushort aim)
+        {
+            BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance
+                : null;
+            float left = balance != null ? balance.headYawLeft : 80f;
+            float right = balance != null ? balance.headYawRight : 80f;
+            float up = balance != null ? balance.headPitchUp : 60f;
+            float down = balance != null ? balance.headPitchDown : 70f;
+            float yaw = Mathf.Clamp((sbyte)(aim & 0xff), -left, right);
+            float pitch = Mathf.Clamp((sbyte)(aim >> 8), -up, down);
+            _headAim.Value = PackHeadAim(yaw, pitch);
         }
 
         /// <summary>
