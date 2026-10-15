@@ -590,3 +590,45 @@ start in the staff room.
 
 Everything this section and §10 describe is now in the task pack; decisions made by the executors will be
 merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
+
+## 12. Task pack progress and executor decisions
+
+| Task | State | Merged |
+|---|---|---|
+| T01 — six parcel shapes, 10 cm grid | ✅ merged, not yet played | 52b8b13 |
+| T06 — camera as a head, metric 1.8 / 1.70 | ✅ merged, not yet played | c3b415b, a5625f2 |
+
+### T01 (C40–C44)
+
+- **C40. Re-expressing the depot in 10 cm cells.** Every authored cell count ×2.5, halves rounded up so
+  nothing shrinks: truck bed 30×25 / headroom 25; counter depth 10 / headroom 13; fridge 20×8; bench 15×10 /
+  headroom 15; scanner and scales 8 / headroom 10; shelf 20×8 / headroom 8; pallet 15 wide / 23 high;
+  free-standing stack 15; fitting-cabin shelf 8×8 / headroom 10 (still a constant in `FittingRoom.cs`). The
+  top shelf's headroom rises from 2 to 7 cells so the 70 cm box fits wherever a box can go — the rack's
+  geometry already had the space. Shelves are now 0.8 m deep instead of 0.75 m.
+- **C41. Shape weights.** The old class weights 4/4/2 split evenly inside each class: cube, small, standard
+  and long 2 each; wide and tall 1 each.
+- **C42. The pallet is dealt, not rolled.** Each shape gets the whole part of its share of the day's
+  manifest; only the leftover fractions are drawn at random (ten boxes are exactly 2/2/2/2/1/1). Bringers
+  and senders still roll one shape at a time. No penalty depends on any of it.
+- **C43. A box's top grid lives in the box's own frame**, so whatever stands on it turns with it and a tower
+  keeps its layout however it is put down (§10 «взаимное положение сохраняется»). Replaces the old top that
+  turned back against the box, which only worked for cubes.
+- **C44. Packing the pallet.** Largest footprint first, then tallest, then by shape. Each tower top takes one
+  box, centred, square first then turned; otherwise the first free spot on the base. Modelled offline:
+  manifests of 6–60 boxes fit in at most 8 towers. Towers reach up to 2.3 m; the 1.70 m rule is T05's.
+
+Side effects worth knowing: night furniture moves now snap to 10 cm; the scanner hood clips the 70 cm box
+visually until T11 rebuilds the scanner; `PlayerInteractor.UpdateGhost` now asks the surface for the origin
+cell with the turn the box would land at.
+
+### T06 (C90–C91)
+
+- **C90. Head and body.** Body turn 540°/s, mouse smoothing 0.035 s, remote head smoothing 0.10 s. While
+  moving, the body turns toward the camera's horizontal heading (not toward the movement vector), the camera
+  keeps its world direction, and head yaw returns to zero; standing still, the head turns within ±80° /
+  +60° / −70° and stops at the limits. Turning toward the movement vector made strafing drag the camera into
+  a circle — that was the brief's wording, fixed in review.
+- **C91. Head aim on the wire.** Yaw and pitch packed as two signed bytes in one `ushort` SyncVar, sent by the
+  owner at most every `headAimSendInterval` (0.05 s), with the final pose sent once the head stops; the host
+  clamps to the limits.

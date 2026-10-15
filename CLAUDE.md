@@ -45,6 +45,7 @@ project has no reviewer to catch a commit that quietly bundles two fixes.
 | `save` | persistence |
 | `net` | networking, lobby, replication |
 | `ai` | employee AI |
+| `player` | the player's body, camera and head, movement, the avatar others see |
 | `audio`, `ui`, `perf` | sound, interface, performance |
 
 Say what actually broke or changed, not the area it happened in. `fix(net): scene reload registered the
