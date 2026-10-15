@@ -65,13 +65,20 @@ MonoBehaviour:
   stampPrintsPerParcel: 12
   stampPrintSize: 0.33
   stampWipeRadius: 0.9
-  playerHeight: 1.7
-  playerEyeHeight: 1.55
+  playerHeight: 1.8
+  playerEyeHeight: 1.7
   walkSpeed: 2.5
   walkSpeedCarryingLarge: 2
   sprintSpeed: 4.2
   interactReach: 1.8
   furnitureReach: 4
+  headYawLeft: 80
+  headYawRight: 80
+  headPitchUp: 60
+  headPitchDown: 70
+  bodyTurnDegreesPerSecond: 540
+  headLookSmoothSeconds: 0.035
+  remoteHeadSmoothSeconds: 0.1
   throwChargeSeconds: 0.85
   throwSpeedMin: 2.5
   throwSpeedMax: 9

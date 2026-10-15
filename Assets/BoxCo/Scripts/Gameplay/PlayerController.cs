@@ -26,7 +26,6 @@ namespace BoxCo.Gameplay
 
         [Header("Look")]
         [SerializeField] private float lookSensitivity = 0.1f;
-        [SerializeField] private float maxPitch = 85f;
 
         private CharacterController _controller;
         private ParcelCarrier _carrier;
@@ -35,9 +34,17 @@ namespace BoxCo.Gameplay
         private InputAction _lookAction;
         private InputAction _sprintAction;
         private InputAction _jumpAction;
+        private float _yaw;
         private float _pitch;
+        private float _targetYaw;
+        private float _targetPitch;
+        private float _yawVelocity;
+        private float _pitchVelocity;
         private float _verticalSpeed;
         private bool _sprintLatched;
+
+        public float HeadYaw => _yaw;
+        public float HeadPitch => _pitch;
 
         private void Awake()
         {
@@ -128,10 +135,17 @@ namespace BoxCo.Gameplay
             }
 
             Vector2 delta = _lookAction.ReadValue<Vector2>() * lookSensitivity * GameSettings.MouseSensitivity;
-            transform.Rotate(Vector3.up, delta.x, Space.World);
+            float left = _balance != null ? _balance.headYawLeft : 80f;
+            float right = _balance != null ? _balance.headYawRight : 80f;
+            float up = _balance != null ? _balance.headPitchUp : 60f;
+            float down = _balance != null ? _balance.headPitchDown : 70f;
+            float smooth = _balance != null ? _balance.headLookSmoothSeconds : 0.035f;
 
-            _pitch = Mathf.Clamp(_pitch - delta.y, -maxPitch, maxPitch);
-            cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+            _targetYaw = Mathf.Clamp(_targetYaw + delta.x, -left, right);
+            _targetPitch = Mathf.Clamp(_targetPitch - delta.y, -up, down);
+            _yaw = Mathf.Clamp(Mathf.SmoothDampAngle(_yaw, _targetYaw, ref _yawVelocity, smooth), -left, right);
+            _pitch = Mathf.Clamp(Mathf.SmoothDampAngle(_pitch, _targetPitch, ref _pitchVelocity, smooth), -up, down);
+            cameraPivot.localRotation = Quaternion.Euler(_pitch, _yaw, 0f);
         }
 
         private void ApplyMovement()
@@ -148,7 +162,35 @@ namespace BoxCo.Gameplay
 
             float speed = IsSprinting() && _balance != null ? _balance.sprintSpeed : walk;
 
-            Vector3 horizontal = (transform.right * input.x + transform.forward * input.y) * speed;
+            // Movement takes the view's horizontal bearing; turning the body must not pull the camera
+            // off a stationary aim unless the head reaches its relative yaw limit.
+            Vector3 forward = cameraPivot != null ? cameraPivot.forward : transform.forward;
+            Vector3 right = cameraPivot != null ? cameraPivot.right : transform.right;
+            forward.y = 0f;
+            right.y = 0f;
+            forward.Normalize();
+            right.Normalize();
+            Vector3 direction = forward * input.y + right * input.x;
+            direction = Vector3.ClampMagnitude(direction, 1f);
+
+            if (direction.sqrMagnitude > 0.001f)
+            {
+                float previousFacing = transform.eulerAngles.y;
+                float turnRate = _balance != null ? _balance.bodyTurnDegreesPerSecond : 540f;
+                transform.rotation = Quaternion.RotateTowards(transform.rotation,
+                    Quaternion.LookRotation(direction), turnRate * Time.deltaTime);
+                float turned = Mathf.DeltaAngle(previousFacing, transform.eulerAngles.y);
+                float left = _balance != null ? _balance.headYawLeft : 80f;
+                float rightLimit = _balance != null ? _balance.headYawRight : 80f;
+                _yaw = Mathf.Clamp(_yaw - turned, -left, rightLimit);
+                _targetYaw = Mathf.Clamp(_targetYaw - turned, -left, rightLimit);
+                if (cameraPivot != null)
+                {
+                    cameraPivot.localRotation = Quaternion.Euler(_pitch, _yaw, 0f);
+                }
+            }
+
+            Vector3 horizontal = direction * speed;
 
             if (_controller.isGrounded)
             {

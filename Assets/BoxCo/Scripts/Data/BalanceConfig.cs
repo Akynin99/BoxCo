@@ -195,10 +195,10 @@ namespace BoxCo.Data
 
         [Header("The player (GDD v2.1 §10)")]
         [Tooltip("Standing height in metres. The character controller's capsule.")]
-        public float playerHeight = 1.7f;
+        public float playerHeight = 1.8f;
 
         [Tooltip("Camera height from the floor. Lower than the top of the head, as eyes are.")]
-        public float playerEyeHeight = 1.55f;
+        public float playerEyeHeight = 1.70f;
 
         [Tooltip("Walking speed, m/s.")]
         public float walkSpeed = 2.5f;
@@ -216,6 +216,28 @@ namespace BoxCo.Data
         [Tooltip("How far away a piece of furniture may be set down while it is being moved at night. " +
                  "Longer than an arm: a rack is placed from across the aisle, not from a metre away.")]
         public float furnitureReach = 4f;
+
+        [Header("Camera and head (§10)")]
+        [Tooltip("Maximum head yaw to the left of the body, in degrees.")]
+        public float headYawLeft = 80f;
+
+        [Tooltip("Maximum head yaw to the right of the body, in degrees.")]
+        public float headYawRight = 80f;
+
+        [Tooltip("Maximum upward head pitch, in degrees.")]
+        public float headPitchUp = 60f;
+
+        [Tooltip("Maximum downward head pitch, in degrees.")]
+        public float headPitchDown = 70f;
+
+        [Tooltip("How quickly the body faces its movement direction, in degrees per second (C90).")]
+        public float bodyTurnDegreesPerSecond = 540f;
+
+        [Tooltip("Time for small mouse movements to settle, in seconds (C90).")]
+        public float headLookSmoothSeconds = 0.035f;
+
+        [Tooltip("Time for remote head poses to settle between network updates (C90).")]
+        public float remoteHeadSmoothSeconds = 0.10f;
 
         [Header("Throwing (GDD v2.1 §10.1)")]
         [Tooltip("How long the throw key is held to reach full power, in seconds.")]
