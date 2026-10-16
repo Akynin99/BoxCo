@@ -445,16 +445,24 @@ namespace BoxCo.Gameplay
 
             Material shell = GreyboxMaterials.Shared(config.scalesColor);
 
-            CreateBox(station, "Column", new Vector3(0f, height * 0.5f, 0f),
+            float baseHeight = config.palletBaseHeight;
+            CreateBox(station, "PalletBase", new Vector3(0f, baseHeight * 0.5f, 0f),
+                new Vector3(config.scalesPalletSize.x, baseHeight, config.scalesPalletSize.y),
+                GreyboxMaterials.Shared(config.palletBaseColor));
+            var machine = new GameObject("ScalesMachine").transform;
+            machine.SetParent(station, false);
+            machine.localPosition = Vector3.up * baseHeight;
+
+            CreateBox(machine, "Column", new Vector3(0f, height * 0.5f, 0f),
                 new Vector3(0.22f, height, 0.22f), shell);
 
-            CreateBox(station, "Foot", new Vector3(0f, 0.04f, 0f), new Vector3(0.5f, 0.08f, 0.5f), shell);
+            CreateBox(machine, "Foot", new Vector3(0f, 0.04f, 0f), new Vector3(0.5f, 0.08f, 0.5f), shell);
 
-            CreateBox(station, "Pan", new Vector3(0f, height - 0.03f, 0f),
+            CreateBox(machine, "Pan", new Vector3(0f, height - 0.03f, 0f),
                 new Vector3(width + 0.14f, 0.06f, width + 0.14f), shell);
 
             var anchor = new GameObject("Surface").transform;
-            anchor.SetParent(station, false);
+            anchor.SetParent(machine, false);
             anchor.localPosition = new Vector3(-width * 0.5f, height, -width * 0.5f);
 
             var surface = anchor.gameObject.AddComponent<StorageSurface>();
@@ -463,9 +471,15 @@ namespace BoxCo.Gameplay
             surface.SingleItemOnly = true;
             surface.AssignShelfId(SurfaceIds.Scales);
 
+            var panTarget = new GameObject("PanTarget").transform;
+            panTarget.SetParent(anchor, false);
+            panTarget.localPosition = new Vector3(width * 0.5f, 0.005f, width * 0.5f);
+            var panCollider = panTarget.gameObject.AddComponent<BoxCollider>();
+            panCollider.size = new Vector3(width, 0.01f, width);
+
             // The dial on a stalk behind the pan, tilted towards whoever put the box on it.
             var face = new GameObject("Face").transform;
-            face.SetParent(station, false);
+            face.SetParent(machine, false);
             face.localPosition = new Vector3(0f, height + config.scalesDialHeight, -0.22f);
             face.localRotation = Quaternion.Euler(-20f, 180f, 0f);
 

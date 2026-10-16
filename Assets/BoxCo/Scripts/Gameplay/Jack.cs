@@ -14,7 +14,9 @@ namespace BoxCo.Gameplay
     public enum JackLoadKind : byte
     {
         None = 0,
-        Pallet = 1
+        Pallet = 1,
+        Scales = 2,
+        RubbishBin = 3
     }
 
     /// <summary>
@@ -220,7 +222,7 @@ namespace BoxCo.Gameplay
     }
 
     /// <summary>
-    /// Something the jack can lift: a pallet today, the bases of the scales and the bin later (T10). Sits on
+    /// Something the jack can lift: a pallet or the bases of the scales and the bin. Sits on
     /// the root of the thing; its footprint is what the forks have to get under and what the jack carries.
     /// </summary>
     [DisallowMultipleComponent]

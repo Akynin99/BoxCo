@@ -364,8 +364,11 @@ namespace BoxCo.Data
         public Color fittingDoorColor = new Color(0.34f, 0.31f, 0.34f);
 
         [Header("Rubbish")]
-        [Tooltip("Where the mobile bin stands in the warehouse, beside the scales. T10 puts it on a pallet.")]
+        [Tooltip("Where the mobile bin starts in the warehouse, beside the scales.")]
         public Vector2 rubbishBinSpot = new Vector2(3.6f, -0.6f);
+
+        [Tooltip("Footprint of the liftable base under the mobile bin, across and along the forks.")]
+        public Vector2 binPalletSize = new Vector2(1.1f, 0.9f);
 
         [Tooltip("Where a carried heap of film sits in the hands.")]
         public Vector3 rubbishHandOffset = new Vector3(0f, -0.2f, 0.1f);
@@ -466,7 +469,10 @@ namespace BoxCo.Data
         public FloorSpot scalesSpot = new FloorSpot(0f, 1.5f, 0f);
 
         [Tooltip("Whether the depot owns the scales on day one. Without them no heavy cargo arrives.")]
-        public bool startsWithScales = false;
+        public bool startsWithScales = true;
+
+        [Tooltip("Footprint of the liftable base under the scales, across and along the forks.")]
+        public Vector2 scalesPalletSize = new Vector2(1.1f, 1.1f);
 
         [Tooltip("Cells of the scanner's bed. Eight takes the widest shape, which is the point of it.")]
         public int scannerCells = 8;

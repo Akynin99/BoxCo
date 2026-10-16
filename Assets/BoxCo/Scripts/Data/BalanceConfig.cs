@@ -34,6 +34,9 @@ namespace BoxCo.Data
         [Tooltip("Seconds the scanner result remains visible after the parcel exits the tunnel (§02.1).")]
         public float scannerResultSeconds = 5f;
 
+        [Tooltip("Film heaps the mobile bin holds before it must be emptied at the outdoor skip (§6).")]
+        public int binCapacity = 5;
+
         [Header("Volume (crew-scaled: two players land between the solo and four-player numbers)")]
         [Tooltip("Parcels in day one's pallet with a single player.")]
         public int parcelsDayOneSolo = 10;
@@ -412,7 +415,6 @@ namespace BoxCo.Data
         {
             new ShopEntry { id = "kit", title = "Набор для перепаковки", kind = EquipmentKind.PackingKit, price = 25, progressRequired = 0, maxOwned = 0 },
             new ShopEntry { id = "rack", title = "Стеллаж", kind = EquipmentKind.Rack, price = 120, progressRequired = 0, maxOwned = 4 },
-            new ShopEntry { id = "scales", title = "Весы", kind = EquipmentKind.Scales, price = 180, progressRequired = 6, maxOwned = 1 },
             new ShopEntry { id = "fridge", title = "Холодильник", kind = EquipmentKind.Fridge, price = 300, progressRequired = 12, maxOwned = 1 },
             new ShopEntry { id = "cabin", title = "Вторая примерочная", kind = EquipmentKind.FittingCabin, price = 220, progressRequired = 18, maxOwned = 2 },
         };
