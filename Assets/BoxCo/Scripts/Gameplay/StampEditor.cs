@@ -1,5 +1,6 @@
 ﻿using BoxCo.Core;
 using BoxCo.Data;
+using BoxCo.Net;
 using BoxCo.UI;
 using BoxCo.Visual;
 using UnityEngine;
@@ -8,7 +9,7 @@ using UnityEngine.InputSystem;
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// The base desk: where the stamp lives, and where its drawings are made.
+    /// The base desk: where the stamp is seated, and where its drawings are made.
     ///
     /// §02.1 puts the editor here and says this desk will later collect the money, the purchases and
     /// the upgrades too. For now it carries the stamp's holder, the rag, and the tablet you press to
@@ -35,6 +36,9 @@ namespace BoxCo.Gameplay
         /// <summary>The tab at the end of the strip that finishes the job.</summary>
         public Transform DoneTab { get; private set; }
 
+        /// <summary>Where the tab lies when nobody is pointing at it. Read once, before anything moves it.</summary>
+        public Vector3 DoneTabRest { get; private set; }
+
         /// <summary>Where the camera stands to read the strip.</summary>
         public Transform ViewPose { get; private set; }
 
@@ -47,6 +51,7 @@ namespace BoxCo.Gameplay
             Field = field;
             Pencil = pencil;
             DoneTab = doneTab;
+            DoneTabRest = doneTab != null ? doneTab.localPosition : Vector3.zero;
             ViewPose = viewPose;
             SetRigVisible(false);
         }
@@ -71,34 +76,184 @@ namespace BoxCo.Gameplay
 
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {
-            // The stamp has to be in its holder, which is this desk. Holding it in your hand and
-            // pressing the tablet would mean drawing on a drum that is not in the machine.
-            if (GameSession.Instance != null && GameSession.Instance.HolderOf(ToolKind.Stamp) >= 0)
+            // The stamp has to be seated in the holder first: drawing on a drum that is not in the machine
+            // is not a thing a tablet can do (§02.1 «Вход»).
+            StampHolder holder = StampHolder.Instance;
+            if (holder != null && holder.IsDocked)
+            {
+                prompt = "[ЛКМ] Рисовать печати";
+                return true;
+            }
+
+            GameSession session = GameSession.Instance;
+            int who = session != null ? session.HolderOf(ToolKind.Stamp) : -1;
+            if (who >= 0 && NetworkPlayer.Local != null && who == NetworkPlayer.Local.OwnerId)
             {
                 prompt = "Сначала вставить штамп в держатель";
-                return true;
             }
-
-            if (interactor.Carrier.IsCarrying || interactor.HandsBusy)
+            else if (who >= 0)
             {
-                prompt = "Планшет — нужны свободные руки";
-                return true;
+                prompt = $"Штамп занят: {NetworkPlayer.NameFor(who)}";
+            }
+            else
+            {
+                prompt = "Нужен штамп: принесите его и вставьте в держатель";
             }
 
-            prompt = "[ЛКМ] Рисовать печати";
             return true;
         }
 
         public void Interact(PlayerInteractor interactor)
         {
-            if (GameSession.Instance != null && GameSession.Instance.HolderOf(ToolKind.Stamp) >= 0)
+            StampHolder holder = StampHolder.Instance;
+            if (holder != null && holder.IsDocked)
+            {
+                StampEditor.Ensure(interactor.gameObject).Open(this);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The cradle on the base desk that the stamp is seated in to be edited (§02.1 «Вход»).
+    ///
+    /// The stamp has one home, its place on the tool panel, and one replicated fact about it: whose hands it
+    /// is in. This is not a second home. Seating the stamp is something the person holding it does to it, and
+    /// it stays theirs while it is seated - which is also what the host needs, because it takes a finished
+    /// drawing from whoever holds the stamp and from nobody else, and what keeps the stamp a single shared
+    /// thing: nobody else can take it while it sits in somebody's cradle. So the seated state is local to
+    /// that person's machine, and it is simply a way of showing the stamp: the copy in the cradle appears,
+    /// the real one stops being drawn in the hand. It ends when the person takes the stamp out, hangs it up,
+    /// looks at it closely, or walks away from the desk (taking it with them, in hand again).
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class StampHolder : MonoBehaviour, IInteractable
+    {
+        public static StampHolder Instance { get; private set; }
+
+        private Transform _dummy;
+        private Transform _drum;
+        private int _faces = 1;
+        private SharedTool _stamp;
+
+        /// <summary>The stamp is seated here, by the person at this machine.</summary>
+        public bool IsDocked { get; private set; }
+
+        public void Configure(Transform dummy, Transform drum, int faces)
+        {
+            _dummy = dummy;
+            _drum = drum;
+            _faces = Mathf.Max(1, faces);
+            ShowSeated(false);
+        }
+
+        private void OnEnable() => Instance = this;
+
+        private void OnDisable()
+        {
+            if (Instance == this)
+            {
+                Instance = null;
+            }
+
+            SetDocked(false);
+        }
+
+        private static bool LocalHoldsStamp
+        {
+            get
+            {
+                GameSession session = GameSession.Instance;
+                NetworkPlayer me = NetworkPlayer.Local;
+                return session != null && me != null && session.HolderOf(ToolKind.Stamp) == me.OwnerId;
+            }
+        }
+
+        private void Update()
+        {
+            if (!IsDocked)
             {
                 return;
             }
 
-            if (!interactor.Carrier.IsCarrying && !interactor.HandsBusy)
+            GameSession session = GameSession.Instance;
+            NetworkPlayer me = NetworkPlayer.Local;
+            if (!LocalHoldsStamp || me.Carrier == null || me.Carrier.IsInspecting || IsFarFrom(me))
             {
-                StampEditor.Ensure(interactor.gameObject).Open(this);
+                SetDocked(false);
+                return;
+            }
+
+            // The drum is locked on the drawing that was chosen: the copy shows the same one the real stamp has.
+            if (_drum != null)
+            {
+                _drum.localRotation = Quaternion.Euler(-360f / _faces * session.StampSlot, 0f, 0f);
+            }
+        }
+
+        private bool IsFarFrom(NetworkPlayer player)
+        {
+            DefinitionRegistry registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
+            float reach = registry != null && registry.Balance != null ? registry.Balance.interactReach : 1.8f;
+            Vector3 gap = player.transform.position - transform.position;
+            gap.y = 0f;
+            return gap.magnitude > reach * 2f;
+        }
+
+        private void SetDocked(bool docked)
+        {
+            if (IsDocked == docked)
+            {
+                return;
+            }
+
+            IsDocked = docked;
+            ShowSeated(docked);
+
+            if (_stamp == null)
+            {
+                _stamp = SharedTool.Find(ToolKind.Stamp);
+            }
+
+            if (_stamp != null)
+            {
+                _stamp.SetHidden(docked);
+            }
+        }
+
+        private void ShowSeated(bool seated)
+        {
+            if (_dummy != null)
+            {
+                _dummy.gameObject.SetActive(seated);
+            }
+        }
+
+        public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
+        {
+            GameSession session = GameSession.Instance;
+            int who = session != null ? session.HolderOf(ToolKind.Stamp) : -1;
+
+            if (LocalHoldsStamp)
+            {
+                prompt = IsDocked ? "[ЛКМ] Достать штамп из держателя" : "[ЛКМ] Вставить штамп в держатель";
+            }
+            else if (who >= 0)
+            {
+                prompt = $"Держатель штампа — штамп занят: {NetworkPlayer.NameFor(who)}";
+            }
+            else
+            {
+                prompt = "Держатель штампа — штамп висит на панели, принесите его сюда";
+            }
+
+            return true;
+        }
+
+        public void Interact(PlayerInteractor interactor)
+        {
+            if (LocalHoldsStamp)
+            {
+                SetDocked(!IsDocked);
             }
         }
     }
@@ -112,13 +267,25 @@ namespace BoxCo.Gameplay
     /// front of them. Deliberately not a screen: §02.1 asks for a physical, non-electronic tablet, and
     /// this is a real strip of paper looked at by a real camera.
     ///
-    /// The drawing is local until the tab is pressed. Then it goes to the host as a thousand bits and
-    /// comes back to everybody as a new revision of that slot, which leaves every print already made
-    /// exactly as it was.
+    /// The drawings are local until the tab is pressed. Then each one that changed goes to the host as a
+    /// thousand bits and comes back to everybody as a new revision of that slot, which leaves every print
+    /// already made exactly as it was.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class StampEditor : MonoBehaviour
     {
+        // How long the pencil takes to turn over, and the one thing it needs to know about itself.
+        private const float FlipSeconds = 0.12f;
+
+        /// <summary>One slot as it is being worked on: the bits, and the picture of them the paper shows.</summary>
+        private sealed class Draft
+        {
+            public bool[] Pixels;
+            public Texture2D Texture;
+            public Material Material;
+            public bool Dirty;
+        }
+
         private PlayerController _controller;
         private PlayerInteractor _interactor;
         private InteractionHud _hud;
@@ -127,11 +294,16 @@ namespace BoxCo.Gameplay
 
         private BaseDesk _desk;
         private Camera _camera;
-        private Texture2D _working;
-        private Material _workingMaterial;
-        private bool[] _pixels;
+        private Draft[] _drafts;
         private int _slot = -1;
+        private float _flip;
         private BalanceConfig _balance;
+        private Vector2Int _lastCell = new Vector2Int(-1, -1);
+
+        // Escape finishes the editor and is also the pause menu's key. The menu comes back a frame later, so
+        // the press that closed this does not also open that.
+        private bool _pauseWaiting;
+        private int _closedFrame;
 
         public static StampEditor Ensure(GameObject player)
         {
@@ -163,7 +335,9 @@ namespace BoxCo.Gameplay
 
         public void Open(BaseDesk desk)
         {
-            if (IsOpen || desk == null || desk.ViewPose == null || _balance == null)
+            StampHolder holder = StampHolder.Instance;
+            if (IsOpen || desk == null || desk.ViewPose == null || _balance == null
+                || holder == null || !holder.IsDocked)
             {
                 return;
             }
@@ -176,12 +350,22 @@ namespace BoxCo.Gameplay
             Cursor.visible = true;
 
             BuildCamera();
+
+            // The strip shows what the drum has now, whatever was drawn since it was last open - by anybody.
+            _drafts = new Draft[desk.Panels.Length];
+            for (int i = 0; i < desk.Panels.Length; i++)
+            {
+                ShowOnPanel(i, StampSlots.MaterialOf(i, StampSlots.LatestRevision(i)));
+            }
+
+            _flip = 0f;
+            ApplyFlip();
             SelectSlot(GameSession.Instance != null ? GameSession.Instance.StampSlot : 0);
         }
 
         /// <summary>
         /// Leaves the editor. `publish` is the difference between pressing the tab and walking away:
-        /// the tab sends the drawing, and every other way out throws the working copy away.
+        /// the tab sends every drawing that was changed, and every other way out throws the working copies away.
         /// </summary>
         public void Close(bool publish)
         {
@@ -190,14 +374,40 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            if (publish && _slot >= 0 && _pixels != null)
+            if (publish && _drafts != null)
             {
-                GameSession.Instance?.RequestStampDrawing((byte)_slot, StampSlots.PackMask(_pixels));
+                for (int i = 0; i < _drafts.Length; i++)
+                {
+                    if (_drafts[i] != null && _drafts[i].Dirty)
+                    {
+                        GameSession.Instance?.RequestStampDrawing((byte)i, StampSlots.PackMask(_drafts[i].Pixels));
+                    }
+                }
+            }
+
+            // Everything back as it was found, so the next visit starts from rest.
+            if (_desk.DoneTab != null)
+            {
+                _desk.DoneTab.localPosition = _desk.DoneTabRest;
             }
 
             _desk.SetRigVisible(false);
             _desk = null;
             _slot = -1;
+
+            if (_drafts != null)
+            {
+                foreach (Draft draft in _drafts)
+                {
+                    if (draft != null)
+                    {
+                        Destroy(draft.Material);
+                        Destroy(draft.Texture);
+                    }
+                }
+
+                _drafts = null;
+            }
 
             if (_camera != null)
             {
@@ -217,6 +427,15 @@ namespace BoxCo.Gameplay
 
         private void Update()
         {
+            if (_pauseWaiting && Time.frameCount != _closedFrame)
+            {
+                _pauseWaiting = false;
+                if (_pause != null)
+                {
+                    _pause.enabled = true;
+                }
+            }
+
             if (!IsOpen || Mouse.current == null)
             {
                 return;
@@ -230,16 +449,32 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            if (!AimAtRig(out RaycastHit hit))
+            // The pencil turns over while the right button is down and back when it comes up, wherever it is.
+            _flip = Mathf.MoveTowards(_flip, Mouse.current.rightButton.isPressed ? 1f : 0f, Time.deltaTime / FlipSeconds);
+            ApplyFlip();
+
+            // The pencil is the pointer over the paper; off the paper there is nothing to draw with, so the
+            // ordinary cursor is back.
+            bool overRig = AimAtRig(out RaycastHit hit);
+            Cursor.visible = !overRig;
+
+            bool overTab = overRig && (hit.transform == _desk.DoneTab || hit.transform.IsChildOf(_desk.DoneTab));
+            HoverTab(overTab);
+
+            if (!overRig)
             {
+                _lastCell = new Vector2Int(-1, -1);
                 return;
             }
 
-            MovePencil(hit.point);
-
-            if (hit.transform == _desk.DoneTab || hit.transform.IsChildOf(_desk.DoneTab))
+            if (_desk.Pencil != null)
             {
-                HoverTab(true);
+                _desk.Pencil.position = hit.point + Vector3.up * (ToolKit.PencilLength * 0.5f);
+            }
+
+            if (overTab)
+            {
+                _lastCell = new Vector2Int(-1, -1);
                 if (Mouse.current.leftButton.wasPressedThisFrame)
                 {
                     Close(publish: true);
@@ -247,8 +482,6 @@ namespace BoxCo.Gameplay
 
                 return;
             }
-
-            HoverTab(false);
 
             for (int i = 0; i < _desk.Panels.Length; i++)
             {
@@ -263,6 +496,12 @@ namespace BoxCo.Gameplay
             if (_desk.Field != null && hit.transform == _desk.Field.transform)
             {
                 Paint(hit);
+            }
+            else
+            {
+                // Out of the square mid-stroke: the line starts afresh when the pencil comes back, rather
+                // than being ruled across the paper from where it left.
+                _lastCell = new Vector2Int(-1, -1);
             }
         }
 
@@ -300,48 +539,52 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            Draft draft = _slot >= 0 ? _drafts[_slot] : null;
+            if (draft == null)
+            {
+                return;
+            }
+
             Vector3 local = _desk.Field.transform.InverseTransformPoint(hit.point);
             int n = StampSlots.Resolution;
             var cell = new Vector2Int(
                 Mathf.Clamp(Mathf.FloorToInt((local.x + 0.5f) * n), 0, n - 1),
                 Mathf.Clamp(Mathf.FloorToInt((local.y + 0.5f) * n), 0, n - 1));
 
+            // Both buttons down is the rubber: the pencil is turned over, and the turned pencil cannot write.
+            bool write = ink && !rub;
             if (_lastCell.x >= 0)
             {
                 int steps = Mathf.Max(Mathf.Abs(cell.x - _lastCell.x), Mathf.Abs(cell.y - _lastCell.y));
                 for (int i = 1; i <= steps; i++)
                 {
                     float t = (float)i / steps;
-                    Set(Mathf.RoundToInt(Mathf.Lerp(_lastCell.x, cell.x, t)),
-                        Mathf.RoundToInt(Mathf.Lerp(_lastCell.y, cell.y, t)), ink);
+                    Set(draft, Mathf.RoundToInt(Mathf.Lerp(_lastCell.x, cell.x, t)),
+                        Mathf.RoundToInt(Mathf.Lerp(_lastCell.y, cell.y, t)), write);
                 }
             }
             else
             {
-                Set(cell.x, cell.y, ink);
+                Set(draft, cell.x, cell.y, write);
             }
 
             _lastCell = cell;
-            _working.Apply(false);
+            draft.Texture.Apply(false);
         }
 
-        private Vector2Int _lastCell = new Vector2Int(-1, -1);
-
-        private void Set(int x, int y, bool ink)
+        private static void Set(Draft draft, int x, int y, bool ink)
         {
             int n = StampSlots.Resolution;
-            if (x < 0 || y < 0 || x >= n || y >= n)
+            if (x < 0 || y < 0 || x >= n || y >= n || draft.Pixels[y * n + x] == ink)
             {
                 return;
             }
 
-            _pixels[y * n + x] = ink;
+            draft.Pixels[y * n + x] = ink;
+            draft.Dirty = true;
 
-            Color ink32 = GameContext.Instance != null && GameContext.Instance.Registry != null
-                ? GameContext.Instance.Registry.Greybox.stampInkColor
-                : Color.black;
-
-            _working.SetPixel(x, y, ink ? ink32 : Color.clear);
+            // The ink the prints will be made in, so what is on the paper is what comes off the stamp.
+            draft.Texture.SetPixel(x, y, ink ? StampSlots.Ink : Color.clear);
         }
 
         private void SelectSlot(int slot)
@@ -352,38 +595,19 @@ namespace BoxCo.Gameplay
             }
 
             _slot = slot;
-            _pixels = StampSlots.UnpackLatest(slot);
             _lastCell = new Vector2Int(-1, -1);
 
-            int n = StampSlots.Resolution;
-            if (_working == null)
+            // A slot is worked on from the first time it is picked until the tab is pressed, however many
+            // others are picked in between, and its strip frame shows the work as it goes.
+            if (_drafts[slot] == null)
             {
-                _working = new Texture2D(n, n, TextureFormat.RGBA32, false)
-                {
-                    filterMode = FilterMode.Point,
-                    wrapMode = TextureWrapMode.Clamp
-                };
-
-                _workingMaterial = MaterialKit.Decal(_working);
+                _drafts[slot] = NewDraft(slot);
+                ShowOnPanel(slot, _drafts[slot].Material);
             }
-
-            Color ink = GameContext.Instance != null && GameContext.Instance.Registry != null
-                ? GameContext.Instance.Registry.Greybox.stampInkColor
-                : Color.black;
-
-            for (int y = 0; y < n; y++)
-            {
-                for (int x = 0; x < n; x++)
-                {
-                    _working.SetPixel(x, y, _pixels[y * n + x] ? ink : Color.clear);
-                }
-            }
-
-            _working.Apply(false);
 
             if (_desk.Field != null)
             {
-                _desk.Field.sharedMaterial = _workingMaterial;
+                _desk.Field.sharedMaterial = _drafts[slot].Material;
             }
 
             // The chosen slot stands a little proud of the strip, which is the whole of "selected".
@@ -397,20 +621,59 @@ namespace BoxCo.Gameplay
             }
         }
 
-        private void MovePencil(Vector3 at)
+        private static Draft NewDraft(int slot)
         {
-            if (_desk.Pencil == null)
+            int n = StampSlots.Resolution;
+            var draft = new Draft
             {
-                return;
+                Pixels = StampSlots.UnpackLatest(slot),
+                Texture = new Texture2D(n, n, TextureFormat.RGBA32, false)
+                {
+                    filterMode = FilterMode.Point,
+                    wrapMode = TextureWrapMode.Clamp
+                }
+            };
+
+            for (int y = 0; y < n; y++)
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    draft.Texture.SetPixel(x, y, draft.Pixels[y * n + x] ? StampSlots.Ink : Color.clear);
+                }
             }
 
-            _desk.Pencil.position = at;
-
-            // Turned over when the right button is down: the same pencil, rubber end first (§02.1).
-            bool rubbing = Mouse.current.rightButton.isPressed;
-            _desk.Pencil.localRotation = Quaternion.Euler(rubbing ? 180f : 0f, 0f, 0f);
+            draft.Texture.Apply(false);
+            draft.Material = MaterialKit.Decal(draft.Texture);
+            return draft;
         }
 
+        private void ShowOnPanel(int slot, Material material)
+        {
+            Transform drawing = _desk.Panels[slot] != null ? _desk.Panels[slot].Find("Drawing") : null;
+            var renderer = drawing != null ? drawing.GetComponent<Renderer>() : null;
+            if (renderer != null && material != null)
+            {
+                renderer.sharedMaterial = material;
+            }
+        }
+
+        /// <summary>
+        /// Turns the pencil about its own middle, so the end that touches the paper is the point or the
+        /// rubber, and the half turn passes through lying flat (§02.1: «Удержание ПКМ переворачивает карандаш
+        /// резинкой вниз»).
+        /// </summary>
+        private void ApplyFlip()
+        {
+            if (_desk != null && _desk.Pencil != null)
+            {
+                _desk.Pencil.localRotation = Quaternion.Euler(Mathf.SmoothStep(0f, 180f, _flip), 0f, 0f);
+            }
+        }
+
+        /// <summary>
+        /// The tab slides a little towards the person drawing while the mouse is on it, and back when it
+        /// leaves - wherever the mouse has gone, which is why this runs every frame and not only over the tab.
+        /// </summary>
         private void HoverTab(bool hovered)
         {
             if (_desk.DoneTab == null)
@@ -418,12 +681,11 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            Vector3 rest = _desk.DoneTabRest;
             Vector3 at = _desk.DoneTab.localPosition;
             _desk.DoneTab.localPosition = new Vector3(at.x, at.y, Mathf.Lerp(
-                at.z, _deskTabRest + (hovered ? 0.03f : 0f), 1f - Mathf.Exp(-14f * Time.deltaTime)));
+                at.z, rest.z - (hovered ? 0.03f : 0f), 1f - Mathf.Exp(-14f * Time.deltaTime)));
         }
-
-        private float _deskTabRest;
 
         private void BuildCamera()
         {
@@ -439,8 +701,6 @@ namespace BoxCo.Gameplay
             {
                 _playerCamera.enabled = false;
             }
-
-            _deskTabRest = _desk.DoneTab != null ? _desk.DoneTab.localPosition.z : 0f;
         }
 
         /// <summary>
@@ -464,9 +724,23 @@ namespace BoxCo.Gameplay
                 _hud.enabled = value;
             }
 
-            if (_pause != null)
+            if (_pause == null)
             {
-                _pause.enabled = value;
+                return;
+            }
+
+            if (!value)
+            {
+                _pause.enabled = false;
+            }
+            else if (isActiveAndEnabled)
+            {
+                _pauseWaiting = true;
+                _closedFrame = Time.frameCount;
+            }
+            else
+            {
+                _pause.enabled = true;
             }
         }
     }

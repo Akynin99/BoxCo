@@ -68,6 +68,31 @@ namespace BoxCo.Visual
             return root;
         }
 
+        /// <summary>Tip to rubber, in metres. The editor stands the pencil half of this above the paper.</summary>
+        public const float PencilLength = 0.14f;
+
+        /// <summary>
+        /// The editor's pencil (§02.1 «Рисование»). Its origin is its middle, with the point down at -Y and the
+        /// rubber up at +Y, so turning it over is a half turn about its own middle and the end that touches
+        /// the paper is always <see cref="PencilLength"/> / 2 below that origin, whichever way up it is.
+        /// </summary>
+        public static Transform Pencil(Transform parent, VisualTheme theme, Color graphite)
+        {
+            var root = new GameObject("Pencil").transform;
+            root.SetParent(parent, false);
+
+            PartKit.Frustum(root, "Tip", new Vector3(0f, -0.06f, 0f), 0.0012f, 0.006f, 0.02f,
+                MaterialKit.Matte(graphite), 6);
+            PartKit.Cylinder(root, "Body", new Vector3(0f, -0.0025f, 0f), 0.006f, 0.095f,
+                MaterialKit.Matte(theme.paintYellow), 6);
+            PartKit.Cylinder(root, "Ferrule", new Vector3(0f, 0.051f, 0f), 0.0066f, 0.012f,
+                MaterialKit.Matte(theme.metal), 6);
+            PartKit.Cylinder(root, "Rubber", new Vector3(0f, 0.0635f, 0f), 0.0065f, 0.013f,
+                MaterialKit.Matte(theme.paintRed), 6);
+
+            return root;
+        }
+
         /// <summary>
         /// The pallet jack (§10.2), built around the point it turns on: the origin is where the caster under
         /// the handle base meets the floor, and the forks run along +Z from there. Three parts move - the
