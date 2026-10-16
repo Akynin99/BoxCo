@@ -607,6 +607,7 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 | T14 — queue of two and the waiting chairs | ✅ merged, not yet played | 3fb0fa3 |
 | T08 — pallet v2, the skip, the vehicle leaving by itself | ✅ merged, not yet played; fixed in review | 160dc39 + review fix |
 | T11 — scanner conveyor, one box per station | ✅ merged, not yet played | f61d567 |
+| T09 — driving the jack | ✅ accepted, merging | 68814ab |
 
 ### T01 (C40–C44)
 
@@ -769,6 +770,44 @@ directly under it, and the heavy press counts layers by position.
 - **C142.** The belt runs along the north wall so the longer machine does not cut into it — check the fit in
   the scene. Host events live in `Scanner` (`Parcel.ServerStartScan/ServerFinishScan`, entry tick replicated);
   `GameSession` untouched.
+
+### T09 (C120–C129)
+
+The jack is a world object; its state is one `JackRecord` on the session (caster pose, frame heading, handle
+angle, fork stage, lowering, driver, load). ЛКМ anywhere on it takes the handle; a kinematic bicycle model (steered
+axle at the caster, fixed axle at the fork rollers) moves it on the driver's machine; the mouse wheel pumps and
+lowers, decided by the host. Anything the jack lifts is a `JackLoad` with a `JackLoadKind`. C117 is gone: letting
+go — or leaving the session — leaves the jack standing with its forks and load as they were (§10.2).
+
+- **C120. Network.** The driver simulates motion and collisions and sends the pose at most once per tick; the host
+  refuses a pose that moved more than `fastest speed × (jackPoseSlack × elapsed + 2 ticks)` or a handle past its
+  stop; the driver snaps back once the gap passes 0.75 m; observers smooth over 0.1 s.
+- **C121. Placeholders** for everything §10.2 leaves out: push 1.3 / pull 1.0 m/s, acceleration, handle stop 60°
+  and swing rate, fork step 0.03 m, lowering 1.2 s, seating tolerances (3°, 5 cm, 6 cm), assist reach and gain,
+  the jack's dimensions — all in `BalanceConfig`.
+- **C122.** A pallet on the jack is recorded only in `JackRecord` (`LoadKind`, `Load`); `PalletRecord.Carrier` is gone.
+- **C123. Ground** under the jack is a raycast at mid-wheelbase; the truck bed's board is not an obstacle, so the jack
+  steps up onto the bed once half inside (an instant 0.25 m step, not a ramp).
+- **C124.** Lowering inside the truck puts the pallet back on the bed, centred.
+- **C125. The skip is used on foot:** let go of the jack beside it, aim at the skip; the host checks the player and the
+  pallet are near; the forks then lower.
+- **C126. Refused lowering** (boxes aboard): the down arrow flickers, `placeRefused` plays, and the T08 notice shows —
+  this is not a placement, so no red ghost.
+- **C127.** `PalletInVehicle` also counts the jack itself (loaded or not) over the bed.
+- **C128. Taking the handle:** reach is `interactReach + 0.3` to the nearest jack collider; the driver-body collision
+  check starts only once the body has stood clear, so a jack parked against a wall can still be driven out.
+- **C129. Seating:** "properly under" is stricter than the assist; any side of a load can be taken; half-raised forks
+  may back out of a pallet but not go in.
+
+Expected in play, to tune or to put to the designer:
+- **The handle and its arrows are probably off screen.** With §10.2's starting numbers the camera sits 0.36 m behind
+  and ~0.95 m above the grip, so the grip is ~69° below the view while the frame's bottom edge at the 10° work pitch
+  is ~40° down. The arrows are the forks' only indicator. §10.2 lists these coefficients as "проверить"; tune
+  `jackCameraRaise`, `jackCameraBack` and the work pitch in play, and tell the designer what worked.
+- **No first-person hands on the handle** — the project has no first-person arm model; §10.2 asks for both hands
+  visible. Debt for a later task.
+- The tallest stack on a raised pallet in the vehicle clips the roof by about 1 cm (the film; collision passes).
+- Debt: `DepotGreyboxConfig.jackHandOffset` / `jackForkOffset` unused; a stale jack comment in `ParcelCarrier.cs`.
 
 ### T13 (C160–C169)
 

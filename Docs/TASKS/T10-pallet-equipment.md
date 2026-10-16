@@ -16,6 +16,18 @@ skip and empties it. Today the scales are equipment moved only at night by the f
 The scales (`scalesSpot`) and the rubbish bin (`rubbishBinSpot`) stand on the warehouse floor at their spots,
 without pallets; the skip is in the yard (`skipSpot`). The scales are still equipment from M9.1.
 
+## What T09 left for you
+
+- Anything the jack lifts carries a `JackLoad` component (`Gameplay/Jack.cs`): `Kind` (`JackLoadKind`, today only
+  `None` and `Pallet`), `Number`, `Size`. Add `Scales` and `RubbishBin` kinds and give both a liftable base.
+- The jack's state is `GameSession.JackState` (`JackRecord`: `LoadKind`, `Load`, `LoadTurn`); the host attaches a
+  load on the last pump (`JackGeometry.FindSeated`) and sets it down in `ServerUpdateJack` — today only pallets are
+  handled there (`ServerPalletOntoJack`, `ServerSetPalletDown`). Add the same two steps for your kinds, writing the
+  pose into whatever record holds them (the scales are an `EquipmentRecord`; the bin needs a record of its own or
+  an `EquipmentRecord` kind — your call, record it).
+- The skip is used on foot (C125): let go of the jack beside it and aim at the skip. Emptying the bin follows the
+  same pattern.
+
 ## What to build
 
 1. **Liftable bases.** Using what T09 built for "something the jack can lift", give the scales and the bin
