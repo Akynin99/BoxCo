@@ -13,7 +13,6 @@ namespace BoxCo.Visual
     /// </summary>
     public static class ParcelVisualKit
     {
-        /// <summary>Builds the look under its own root and returns the body renderer for tinting.</summary>
         /// <summary>
         /// A plain sealed box. Nothing on it says what is inside or how it must be kept: GDD v2.1 §02.1
         /// makes cold, fragile and heavy invisible, readable only through the scanner and the scales,
@@ -25,13 +24,14 @@ namespace BoxCo.Visual
         {
             visualRoot = PartKit.VisualRoot(parent);
 
-            float d = Mathf.Min(size.x, size.y);
+            float d = Mathf.Min(size.x, Mathf.Min(size.y, size.z));
             float skin = d * 0.012f;
+            float bevel = Mathf.Min(d * 0.12f, theme.bevelSmall + d * 0.06f);
 
             GameObject body = PartKit.Box(visualRoot, "Body", Vector3.zero, size,
-                MaterialKit.Matte(theme.cardboard), theme.bevelSmall + d * 0.03f);
+                MaterialKit.Matte(theme.cardboard), bevel);
 
-            Material tape = MaterialKit.Matte(theme.tape);
+            Material tape = MaterialKit.Tape(theme.tape);
             float tapeW = size.x * 0.16f;
 
             // One band of tape, over the lid and wrapped down both open ends - the way a real box is
@@ -49,6 +49,48 @@ namespace BoxCo.Visual
                 new Vector3(tapeW, size.y * 0.62f, skin), tape);
 
             return body.GetComponent<MeshRenderer>();
+        }
+
+        public static Color Cardboard(VisualTheme theme, int objectId)
+        {
+            uint hash = unchecked((uint)objectId * 2246822519u);
+            hash ^= hash >> 15;
+            hash = unchecked(hash * 3266489917u);
+            hash ^= hash >> 16;
+            return (hash % 3u) switch
+            {
+                0 => theme.cardboardLight,
+                1 => theme.cardboard,
+                _ => theme.cardboardDark
+            };
+        }
+
+        public static void SetShape(Transform root, Vector3 size, VisualTheme theme, bool crushed)
+        {
+            if (root == null)
+            {
+                return;
+            }
+
+            float d = Mathf.Min(size.x, Mathf.Min(size.y, size.z));
+            float bevel = Mathf.Min(d * 0.12f, theme.bevelSmall + d * 0.06f);
+            float skin = d * 0.012f;
+            float tapeWidth = size.x * 0.16f;
+            root.Find("Body").GetComponent<MeshFilter>().sharedMesh = crushed
+                ? MeshKit.CrushedBox(size, bevel)
+                : MeshKit.Box(size, bevel);
+
+            foreach (string part in new[] { "Tape_Top", "Tape_Front", "Tape_Back" })
+            {
+                Transform tape = root.Find(part);
+                MeshFilter filter = tape.GetComponent<MeshFilter>();
+                Vector3 tapeSize = part == "Tape_Top"
+                    ? new Vector3(tapeWidth, skin, size.z * 0.98f)
+                    : new Vector3(tapeWidth, size.y * 0.62f, skin);
+                filter.sharedMesh = crushed
+                    ? MeshKit.CrushedPart(tapeSize, tape.localPosition, size, 0f)
+                    : MeshKit.Box(tapeSize, 0f);
+            }
         }
     }
 }

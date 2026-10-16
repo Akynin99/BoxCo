@@ -32,7 +32,7 @@ namespace BoxCo.Visual
         /// be printed on the inside of a box is not something a comment can fix. This one faces +Z
         /// because it says so here.
         ///
-        /// It is also the only mesh in the kit with UVs - everything else in the game is flat colour.
+        /// Decals and their deformable face patches have UVs; the solid geometry stays flat colour.
         /// </summary>
         public static Mesh Decal()
         {
@@ -141,6 +141,160 @@ namespace BoxCo.Visual
             }
 
             return Finish(key);
+        }
+
+        /// <summary>
+        /// A bowed parcel shell. The six parcel dimensions each get one shared mesh; subdividing the
+        /// bevelled source keeps its rounded corners while giving the walls room to bend.
+        /// </summary>
+        public static Mesh CrushedBox(Vector3 size, float bevel)
+            => CrushedPart(size, Vector3.zero, size, bevel);
+
+        public static Mesh CrushedPart(Vector3 partSize, Vector3 center, Vector3 parcelSize, float bevel)
+        {
+            string key = $"crushed:{partSize.x:0.####}:{partSize.y:0.####}:{partSize.z:0.####}:"
+                + $"{center.x:0.####}:{center.y:0.####}:{center.z:0.####}:"
+                + $"{parcelSize.x:0.####}:{parcelSize.y:0.####}:{parcelSize.z:0.####}:{bevel:0.####}";
+            if (Cache.TryGetValue(key, out Mesh cached))
+            {
+                return cached;
+            }
+
+            Mesh source = Box(partSize, bevel);
+            Vector3[] original = source.vertices;
+            int[] sourceTriangles = source.triangles;
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            const int steps = 4;
+
+            for (int t = 0; t < sourceTriangles.Length; t += 3)
+            {
+                Vector3 a = original[sourceTriangles[t]];
+                Vector3 b = original[sourceTriangles[t + 1]];
+                Vector3 c = original[sourceTriangles[t + 2]];
+                int first = vertices.Count;
+
+                for (int row = 0; row <= steps; row++)
+                {
+                    for (int column = 0; column <= steps - row; column++)
+                    {
+                        float u = (float)row / steps;
+                        float v = (float)column / steps;
+                        Vector3 local = a * (1f - u - v) + b * u + c * v;
+                        vertices.Add(CrushPoint(local + center, parcelSize) - center);
+                    }
+                }
+
+                int At(int row, int column) => first + row * (steps + 1) - row * (row - 1) / 2 + column;
+                for (int row = 0; row < steps; row++)
+                {
+                    for (int column = 0; column < steps - row; column++)
+                    {
+                        triangles.Add(At(row, column));
+                        triangles.Add(At(row + 1, column));
+                        triangles.Add(At(row, column + 1));
+                        if (column < steps - row - 1)
+                        {
+                            triangles.Add(At(row + 1, column));
+                            triangles.Add(At(row + 1, column + 1));
+                            triangles.Add(At(row, column + 1));
+                        }
+                    }
+                }
+            }
+
+            var mesh = new Mesh { name = key };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            Cache[key] = mesh;
+            return mesh;
+        }
+
+        /// <summary>The same deformation is used for the shell, tape and anything printed on it.</summary>
+        public static Vector3 CrushPoint(Vector3 point, Vector3 size)
+        {
+            float height = Mathf.Clamp01(point.y / size.y + 0.5f);
+            float bow = Mathf.Sin(height * Mathf.PI) * 0.085f + height * 0.045f;
+            float radial = Mathf.Clamp01(Mathf.Max(Mathf.Abs(point.x) / (size.x * 0.5f),
+                Mathf.Abs(point.z) / (size.z * 0.5f)));
+            float uneven = Mathf.Sin(point.x / size.x * 7f + point.z / size.z * 5f) * 0.018f;
+            point.x *= 1f - bow;
+            point.z *= 1f - bow * 0.85f;
+            point.y -= size.y * height * height * (0.015f + 0.07f * (1f - radial) + uneven);
+            return point;
+        }
+
+        /// <summary>A decal patch that follows the bowed parcel rather than floating off a flat plane.</summary>
+        public static Mesh FacePatch(Vector3 size, Vector3 center, Vector3 across, Vector3 up,
+            Vector3 normal, float width, float height, bool crushed)
+        {
+            string key = $"patch:{size.x:R}:{size.y:R}:{size.z:R}:"
+                + $"{center.x:R}:{center.y:R}:{center.z:R}:"
+                + $"{across.x:R}:{across.y:R}:{across.z:R}:"
+                + $"{up.x:R}:{up.y:R}:{up.z:R}:"
+                + $"{normal.x:R}:{normal.y:R}:{normal.z:R}:{width:R}:{height:R}:{crushed}";
+            if (Cache.TryGetValue(key, out Mesh cached))
+            {
+                return cached;
+            }
+
+            const int steps = 6;
+            var vertices = new Vector3[(steps + 1) * (steps + 1)];
+            var uv = new Vector2[vertices.Length];
+            var triangles = new int[steps * steps * 6];
+            int index = 0;
+            for (int y = 0; y <= steps; y++)
+            {
+                for (int x = 0; x <= steps; x++)
+                {
+                    float u = (float)x / steps;
+                    float v = (float)y / steps;
+                    Vector3 point = center + across * ((u - 0.5f) * width)
+                        + up * ((v - 0.5f) * height);
+                    vertices[index] = (crushed ? CrushPoint(point, size) : point) + normal * 0.005f;
+                    uv[index] = new Vector2(u, v);
+                    index++;
+                }
+            }
+
+            bool reverse = Vector3.Dot(Vector3.Cross(across, up), normal) < 0f;
+            index = 0;
+            for (int y = 0; y < steps; y++)
+            {
+                for (int x = 0; x < steps; x++)
+                {
+                    int a = y * (steps + 1) + x;
+                    int b = a + 1;
+                    int c = a + steps + 1;
+                    int d = c + 1;
+                    if (reverse)
+                    {
+                        triangles[index++] = a; triangles[index++] = b; triangles[index++] = c;
+                        triangles[index++] = b; triangles[index++] = d; triangles[index++] = c;
+                    }
+                    else
+                    {
+                        triangles[index++] = a; triangles[index++] = c; triangles[index++] = b;
+                        triangles[index++] = b; triangles[index++] = c; triangles[index++] = d;
+                    }
+                }
+            }
+
+            var mesh = new Mesh { name = "parcel face patch" };
+            mesh.vertices = vertices;
+            mesh.uv = uv;
+            mesh.triangles = triangles;
+            var normals = new Vector3[vertices.Length];
+            for (int i = 0; i < normals.Length; i++)
+            {
+                normals[i] = normal;
+            }
+            mesh.normals = normals;
+            mesh.RecalculateBounds();
+            Cache[key] = mesh;
+            return mesh;
         }
 
         /// <summary>A low-poly cylinder standing on Y. Few segments on purpose - the facets are the look.</summary>

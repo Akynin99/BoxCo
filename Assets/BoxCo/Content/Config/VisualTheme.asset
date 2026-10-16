@@ -15,8 +15,13 @@ MonoBehaviour:
   bevelSmall: 0.02
   bevelMedium: 0.05
   cardboard: {r: 0.76, g: 0.6, b: 0.42, a: 1}
+  cardboardLight: {r: 0.82, g: 0.68, b: 0.51, a: 1}
   cardboardDark: {r: 0.62, g: 0.47, b: 0.32, a: 1}
+  cardboardWet: {r: 0.32, g: 0.3, b: 0.27, a: 1}
+  cardboardWetStreak: {r: 0.19, g: 0.18, b: 0.17, a: 1}
   tape: {r: 0.87, g: 0.82, b: 0.7, a: 1}
+  tapeWet: {r: 0.62, g: 0.58, b: 0.48, a: 1}
+  printInk: {r: 0.1, g: 0.09, b: 0.08, a: 1}
   label: {r: 0.93, g: 0.91, b: 0.85, a: 1}
   metal: {r: 0.63, g: 0.66, b: 0.7, a: 1}
   metalDark: {r: 0.36, g: 0.39, b: 0.44, a: 1}

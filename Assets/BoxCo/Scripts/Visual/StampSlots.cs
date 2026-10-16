@@ -21,6 +21,7 @@ namespace BoxCo.Visual
         public const int Resolution = 32;
 
         private static readonly List<List<Material>> Revisions = new List<List<Material>>();
+        private static readonly List<List<Material>> WetRevisions = new List<List<Material>>();
         private static readonly List<List<Texture2D>> Drawings = new List<List<Texture2D>>();
         private static Material _smudge;
         private static Color _ink = Color.black;
@@ -34,6 +35,7 @@ namespace BoxCo.Visual
         /// </summary>
         public static void Ensure(int slots, Color ink)
         {
+            ink = Color.black;
             slots = Mathf.Clamp(slots, 1, 12);
             if (Count == slots && _ink == ink)
             {
@@ -42,14 +44,16 @@ namespace BoxCo.Visual
 
             _ink = ink;
             Revisions.Clear();
+            WetRevisions.Clear();
             Drawings.Clear();
             _smudge = null;
 
             for (int i = 0; i < slots; i++)
             {
-                Texture2D texture = Draw(DefaultGlyph(i), ink);
+                Texture2D texture = Draw(DefaultGlyph(i), ink, i);
                 Drawings.Add(new List<Texture2D> { texture });
                 Revisions.Add(new List<Material> { MaterialKit.Decal(texture) });
+                WetRevisions.Add(new List<Material> { MaterialKit.Decal(Blur(texture)) });
             }
         }
 
@@ -75,6 +79,17 @@ namespace BoxCo.Visual
             }
 
             List<Material> list = Revisions[slot];
+            return list[Mathf.Clamp(revision, 0, list.Count - 1)];
+        }
+
+        public static Material WetMaterialOf(int slot, int revision)
+        {
+            if (slot < 0 || slot >= WetRevisions.Count)
+            {
+                return null;
+            }
+
+            List<Material> list = WetRevisions[slot];
             return list[Mathf.Clamp(revision, 0, list.Count - 1)];
         }
 
@@ -149,10 +164,40 @@ namespace BoxCo.Visual
                 return LatestRevision(slot);
             }
 
-            Texture2D texture = FromPixels(pixels);
+            Texture2D texture = FromPixels(Roughen(pixels, slot));
             Drawings[slot].Add(texture);
             Revisions[slot].Add(MaterialKit.Decal(texture));
+            WetRevisions[slot].Add(MaterialKit.Decal(Blur(texture)));
             return (byte)(Revisions[slot].Count - 1);
+        }
+
+        private static Texture2D Blur(Texture2D original)
+        {
+            Color32[] source = original.GetPixels32();
+            var pixels = new Color32[source.Length];
+            for (int y = 0; y < Resolution; y++)
+            {
+                for (int x = 0; x < Resolution; x++)
+                {
+                    float sum = 0f;
+                    for (int dy = -2; dy <= 2; dy++)
+                    {
+                        for (int dx = -2; dx <= 2; dx++)
+                        {
+                            int px = Mathf.Clamp(x + dx, 0, Resolution - 1);
+                            int py = Mathf.Clamp(y + dy, 0, Resolution - 1);
+                            sum += source[py * Resolution + px].a / 255f;
+                        }
+                    }
+
+                    float alpha = Mathf.Clamp01(sum / 25f * 1.7f);
+                    pixels[y * Resolution + x] = Premultiplied(Color.black, alpha);
+                }
+            }
+
+            Texture2D blurred = FromPixels(pixels);
+            blurred.filterMode = FilterMode.Bilinear;
+            return blurred;
         }
 
         /// <summary>What a rubbed-off print leaves: a faint, shapeless stain (§02.1).</summary>
@@ -174,7 +219,7 @@ namespace BoxCo.Visual
                     float dx = (x - Resolution * 0.5f) / (Resolution * 0.5f);
                     float dy = (y - Resolution * 0.5f) / (Resolution * 0.5f);
                     float r = Mathf.Sqrt(dx * dx + dy * dy) + (float)rng.NextDouble() * 0.25f;
-                    float a = Mathf.Clamp01(1f - r) * 0.22f;
+                    float a = Mathf.Clamp01(1f - r) * 0.12f;
                     pixels[y * Resolution + x] = Premultiplied(_ink, a);
                 }
             }
@@ -215,7 +260,7 @@ namespace BoxCo.Visual
             return mask;
         }
 
-        private static Texture2D Draw(bool[,] mask, Color ink)
+        private static Texture2D Draw(bool[,] mask, Color ink, int seed)
         {
             var pixels = new Color32[Resolution * Resolution];
             for (int y = 0; y < Resolution; y++)
@@ -228,7 +273,36 @@ namespace BoxCo.Visual
                 }
             }
 
-            return FromPixels(pixels);
+            return FromPixels(Roughen(pixels, seed));
+        }
+
+        private static Color32[] Roughen(Color32[] source, int seed)
+        {
+            var pixels = new Color32[source.Length];
+            for (int y = 0; y < Resolution; y++)
+            {
+                for (int x = 0; x < Resolution; x++)
+                {
+                    int at = y * Resolution + x;
+                    if (source[at].a <= 8)
+                    {
+                        continue;
+                    }
+
+                    int hash = unchecked((x * 73856093) ^ (y * 19349663) ^ (seed * 83492791));
+                    bool edge = x == 0 || x == Resolution - 1 || y == 0 || y == Resolution - 1
+                        || source[at - 1].a <= 8 || source[at + 1].a <= 8
+                        || source[at - Resolution].a <= 8 || source[at + Resolution].a <= 8;
+                    if ((edge && (hash & 15) == 0) || (hash & 127) == 1)
+                    {
+                        continue;
+                    }
+
+                    pixels[at] = Premultiplied(Color.black, source[at].a / 255f);
+                }
+            }
+
+            return pixels;
         }
 
         /// <summary>
