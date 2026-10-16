@@ -4,7 +4,7 @@ using UnityEngine;
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// Builds one storage rack: side panels, shelves carrying a cell grid each, and a zone sign.
+    /// Builds one storage rack: side panels and shelves carrying a cell grid each.
     ///
     /// Every physical measurement is derived from the cell size and a count of cells, never authored
     /// separately. That is what stops the geometry and the placement rules from drifting apart: a shelf is
@@ -16,7 +16,7 @@ namespace BoxCo.Gameplay
     public static class RackBuilder
     {
         /// <summary>
-        /// Shelf ids are assigned from the zone index and the shelf index rather than a running counter,
+        /// Shelf ids are assigned from the rack index and the shelf index rather than a running counter,
         /// so they stay stable if racks are ever built in a different order or only some are rebuilt.
         /// </summary>
         private const int ShelvesPerRackIdSpace = 16;
@@ -24,7 +24,7 @@ namespace BoxCo.Gameplay
         public static Transform Build(
             DepotGreyboxConfig config,
             BalanceConfig balance,
-            int zone,
+            int index,
             Vector3 position,
             Transform parent)
         {
@@ -34,8 +34,7 @@ namespace BoxCo.Gameplay
                 return null;
             }
 
-            string label = config.ZoneLabel(zone);
-            var root = new GameObject($"Rack_{label}").transform;
+            var root = new GameObject($"Rack_{index}").transform;
             root.SetParent(parent, false);
             root.localPosition = position;
 
@@ -51,7 +50,7 @@ namespace BoxCo.Gameplay
             float topShelfY = config.rackFirstShelfHeight + (shelves - 1) * shelfSpacing;
 
             // Uprights run a full shelf gap past the top shelf, so the top shelf offers the same headroom as
-            // every other one, and the sign sits above them rather than inside the space parcels occupy.
+            // every other one.
             float panelHeight = topShelfY + shelfSpacing;
             var panelSize = new Vector3(config.rackShelfThickness, panelHeight, depth);
 
@@ -60,12 +59,6 @@ namespace BoxCo.Gameplay
 
             CreateBox(root, "Panel_Right",
                 new Vector3(width * 0.5f, panelHeight * 0.5f, 0f), panelSize, config.rackColor);
-
-            // The sign is the zone colour - the same colour as the tab on every box addressed here, so
-            // matching box to rack is one colour comparison from across the hall.
-            CreateBox(root, "Sign",
-                new Vector3(0f, panelHeight + config.rackSignHeight * 0.5f, 0f),
-                new Vector3(width, config.rackSignHeight * 3f, depth * 0.35f), config.ZoneColor(zone));
 
             for (int shelf = 0; shelf < shelves; shelf++)
             {
@@ -83,13 +76,13 @@ namespace BoxCo.Gameplay
                     new Vector3(width * 0.5f, -config.rackShelfThickness * 0.5f, depth * 0.5f),
                     new Vector3(width, config.rackShelfThickness, depth), config.rackColor);
 
-                // Rack ids grow with the number of zones, and everything that is not a rack starts above
-                // the ceiling. Sixty-two zones would silently start putting cargo in the truck.
-                int shelfId = zone * ShelvesPerRackIdSpace + shelf;
+                // Rack ids grow with the rack index, and everything that is not a rack starts above
+                // the ceiling. Sixty-two racks would silently start putting cargo in the truck.
+                int shelfId = index * ShelvesPerRackIdSpace + shelf;
                 if (shelfId >= SurfaceIds.RackIdCeiling)
                 {
                     Debug.LogError(
-                        $"[BOXCO] Zone {zone} would take shelf id {shelfId}, which belongs to "
+                        $"[BOXCO] Rack {index} would take shelf id {shelfId}, which belongs to "
                         + "something else. Raise SurfaceIds.RackIdCeiling.");
                 }
 
@@ -101,7 +94,7 @@ namespace BoxCo.Gameplay
                     : headroom;
 
                 var surface = anchor.gameObject.AddComponent<StorageSurface>();
-                surface.Configure(new Vector2Int(cellsWide, cellsDeep), shelfHeadroom, cell, $"стеллаж {label}");
+                surface.Configure(new Vector2Int(cellsWide, cellsDeep), shelfHeadroom, cell, "стеллаж");
                 surface.AssignShelfId(shelfId);
 
                 // A shelf takes anything, whole or not (GDD v2.2 §04): a spoiled box is a full box that

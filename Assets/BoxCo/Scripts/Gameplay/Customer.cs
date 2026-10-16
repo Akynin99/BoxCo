@@ -33,7 +33,7 @@ namespace BoxCo.Gameplay
     /// </summary>
     public enum CustomerMoment : byte
     {
-        /// <summary>Walked up to the window: the code, or the returns.</summary>
+        /// <summary>Walked up to the window: their name, or the returns.</summary>
         Arrived = 0,
         HandedOver = 1,
         HandedOverSpoiled = 2,
@@ -67,7 +67,7 @@ namespace BoxCo.Gameplay
     /// inside, they never walk anywhere but their queue slot, and they have no patience meter - the day
     /// is a finite list, not a race.
     ///
-    /// Neither errand needs a keypress. A collector reads the code off whatever lands on the counter and
+    /// Neither errand needs a keypress. A collector recognizes what lands on the counter and
     /// takes their parcel or does not; a bringer puts theirs down and waits for the counter to be
     /// cleared. The one button is E - the player's own refusal, which is a decision, not a transaction.
     /// </summary>
@@ -101,11 +101,10 @@ namespace BoxCo.Gameplay
         private readonly SyncVar<byte> _line = new SyncVar<byte>(0);
 
         /// <summary>
-        /// Collect: the code off their slip, carried by the client themself. Read from here rather than
+        /// Collect: their recipient index, carried by the client themself. Read from here rather than
         /// from the parcel, because the prompt must work on a machine the parcel has not reached yet.
         /// </summary>
-        private readonly SyncVar<short> _zone = new SyncVar<short>(0);
-        private readonly SyncVar<short> _number = new SyncVar<short>(0);
+        private readonly SyncVar<short> _recipient = new SyncVar<short>(-1);
 
         /// <summary>Bring: how many boxes they turned up with, for the prompt.</summary>
         private readonly SyncVar<byte> _bringCount = new SyncVar<byte>(0);
@@ -264,12 +263,12 @@ namespace BoxCo.Gameplay
                         case CustomerErrand.Ship:
                             return "Отправить посылку";
                         default:
-                            return WantedCode();
+                            return $"Мне на имя {WantedName()}";
                     }
                 }
 
                 return lines[_line.Value % lines.Length]
-                    .Replace("{code}", WantedCode())
+                    .Replace("{name}", WantedName())
                     .Replace("{count}", _bringCount.Value.ToString());
             }
         }
@@ -309,10 +308,6 @@ namespace BoxCo.Gameplay
                     return null;
             }
         }
-
-        /// <summary>The zone the spoken code belongs to, for the colour chip; -1 when no code is being said.</summary>
-        public int SpokenZone =>
-            BringsParcels || Moment != CustomerMoment.Arrived ? -1 : _zone.Value;
 
         /// <summary>Host side: which parcel this client is owed, or null once it has gone.</summary>
         public Parcel Wanted => SurfaceRegistry.FindParcel(_parcelObjectId.Value);
@@ -356,14 +351,13 @@ namespace BoxCo.Gameplay
         /// <summary>Called on the server before spawning, so the errand arrives with the person.</summary>
         public void ServerInitialize(
             CustomerErrand errand, int windowIndex, int queueSlot,
-            int parcelObjectId, short zone, short number, int bringCount)
+            int parcelObjectId, short recipient, int bringCount)
         {
             _errand.Value = (byte)errand;
             _windowIndex.Value = windowIndex;
             _queueSlot.Value = queueSlot;
             _parcelObjectId.Value = parcelObjectId;
-            _zone.Value = zone;
-            _number.Value = number;
+            _recipient.Value = recipient;
             _bringCount.Value = (byte)Mathf.Clamp(bringCount, 0, 255);
             ServerSay(CustomerMoment.Arrived);
         }
@@ -491,7 +485,7 @@ namespace BoxCo.Gameplay
             }
 
             // The only thing to press is the one that admits defeat. Collecting is settled by what lands on
-            // the counter, and the code is in the client's own speech bubble; all this adds is the refusal.
+            // the counter, and the name is in the client's own speech bubble; all this adds is the refusal.
             prompt = "Ждёт свою посылку     [E] Отказать (репутация)";
             return true;
         }
@@ -504,15 +498,13 @@ namespace BoxCo.Gameplay
         {
         }
 
-        /// <summary>The code as the client says it, read off their own slip.</summary>
-        public string WantedCode()
+        /// <summary>The name the client says at the window.</summary>
+        public string WantedName()
         {
             DefinitionRegistry registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
-            string zone = registry != null && registry.Greybox != null
-                ? registry.Greybox.ZoneLabel(_zone.Value)
-                : "??";
-
-            return $"{zone}-{_number.Value:0000}";
+            return registry != null && registry.CustomerLines != null
+                ? registry.CustomerLines.RecipientName(_recipient.Value)
+                : string.Empty;
         }
 
         /// <summary>

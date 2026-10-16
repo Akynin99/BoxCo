@@ -15,15 +15,13 @@ namespace BoxCo.UI
     /// distance and resolution, which a label on a quad in the street would not be.
     ///
     /// One bubble per client who has something to say; nothing is shown for somebody still walking in or
-    /// waiting further back, so the code a player reads is always the one at the window.
+    /// waiting further back, so the name a player hears is always the one at the window.
     /// </summary>
     internal sealed class SpeechBubbles
     {
         private sealed class Bubble
         {
             public VisualElement Root;
-            public VisualElement Chip;
-            public Label ChipText;
             public Label Text;
         }
 
@@ -104,15 +102,6 @@ namespace BoxCo.UI
             bubble.Root.style.top = at.y;
             bubble.Text.text = line;
 
-            // The zone chip is the same colour as the tab on the box and the sign on the rack, so hearing
-            // the code and finding the rack is one colour comparison.
-            int zone = customer.SpokenZone;
-            MenuScreens.SetVisible(bubble.Chip, zone >= 0);
-            if (zone >= 0)
-            {
-                bubble.Chip.style.backgroundColor = greybox.ZoneColor(zone);
-                bubble.ChipText.text = greybox.ZoneLabel(zone);
-            }
         }
 
         private Bubble Create()
@@ -121,20 +110,13 @@ namespace BoxCo.UI
             root.AddToClassList("speech-bubble");
             root.pickingMode = PickingMode.Ignore;
 
-            var chip = new VisualElement();
-            chip.AddToClassList("speech-chip");
-            var chipText = new Label();
-            chipText.AddToClassList("speech-chip-text");
-            chip.Add(chipText);
-
             var text = new Label();
             text.AddToClassList("speech-text");
 
-            root.Add(chip);
             root.Add(text);
             _layer.Add(root);
 
-            return new Bubble { Root = root, Chip = chip, ChipText = chipText, Text = text };
+            return new Bubble { Root = root, Text = text };
         }
 
         private static bool Contains(Customer customer)

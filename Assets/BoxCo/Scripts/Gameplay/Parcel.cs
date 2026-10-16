@@ -26,7 +26,7 @@ namespace BoxCo.Gameplay
     /// Runtime state of one parcel, and the only place its physics mode is changed.
     ///
     /// Under GDD v2 a parcel has no type: it *is* its instance data - a shape, a storage condition, a
-    /// fragile flag, a code and state flags - and all of it rides along with the spawn as sync vars.
+    /// fragile flag, a recipient and state flags - and all of it rides along with the spawn as sync vars.
     /// There is one parcel prefab in the game and every box is built from these few bytes.
     ///
     /// The object is built as an unscaled root with a scaled mesh child. Scaling the root would be
@@ -58,8 +58,9 @@ namespace BoxCo.Gameplay
         /// </summary>
         private readonly SyncVar<bool> _heavy = new SyncVar<bool>(false);
 
-        private readonly SyncVar<short> _zone = new SyncVar<short>(0);
-        private readonly SyncVar<short> _number = new SyncVar<short>(0);
+        private readonly SyncVar<short> _recipient = new SyncVar<short>(-1);
+        private readonly SyncVar<bool> _namePrinted = new SyncVar<bool>(false);
+        private readonly SyncVar<byte> _nameFace = new SyncVar<byte>(0);
         /// <summary>
         /// The marks the crew have put on this box. Replicated, because a mark is the crew's own memory
         /// of what is inside and losing it on a rejoin would lose the whole point of marking.
@@ -112,7 +113,9 @@ namespace BoxCo.Gameplay
         /// <summary>No state flags at all, including the ordinary opened result of a fitting.</summary>
         public bool IsIntact => !Wet && !Crushed && !Opened;
         public bool IsOutbound => _outbound.Value;
-        public int Zone => _zone.Value;
+        public int Recipient => _recipient.Value;
+        public bool NamePrinted => _namePrinted.Value;
+        public byte NameFace => _nameFace.Value;
 
         /// <summary>Size in cells in the box's own frame: x wide, y tall, z deep. Always whole cells, by design.</summary>
         public Vector3Int Footprint { get; private set; }
@@ -208,27 +211,20 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// The code on the label: zone letters and a number, e.g. БХ-4471. What a client reads out, what
-        /// the card shows, and the only name a box has.
+        /// The recipient belongs to this box from birth, but the crew reads it only after scanning.
         /// </summary>
-        public string Code
+        public string RecipientName
         {
             get
             {
-                DepotGreyboxConfig greybox =
-                    GameContext.Instance != null && GameContext.Instance.Registry != null
-                        ? GameContext.Instance.Registry.Greybox
-                        : null;
-
-                string zone = greybox != null ? greybox.ZoneLabel(_zone.Value) : "??";
-                return $"{zone}-{_number.Value:0000}";
+                CustomerLinesConfig lines = GameContext.Instance != null && GameContext.Instance.Registry != null
+                    ? GameContext.Instance.Registry.CustomerLines
+                    : null;
+                return lines != null ? lines.RecipientName(Recipient) : string.Empty;
             }
         }
 
-        public string DisplayName => Code;
-
-        /// <summary>The number half of the code, for a client's slip to be written from.</summary>
-        public short CodeNumber => _number.Value;
+        public string DisplayName => NamePrinted ? RecipientName : "Имя неизвестно — через сканер";
 
         /// <summary>
         /// Host only: this box went damp by going warm, and the wet spreads down from it night after
@@ -409,16 +405,27 @@ namespace BoxCo.Gameplay
         /// Called on the server only, before the object is spawned, with everything this box is. The
         /// values ride the spawn message, so a client never sees a parcel it cannot describe.
         /// </summary>
-        public void ServerInitialize(ParcelSpec spec, short number)
+        public void ServerInitialize(ParcelSpec spec, short recipient)
         {
             _shape.Value = (byte)spec.Shape;
             _storage.Value = (byte)spec.Storage;
             _fragile.Value = spec.Fragile;
             _heavy.Value = spec.Heavy;
             _outbound.Value = spec.Outbound;
-            _zone.Value = spec.Zone;
-            _number.Value = number;
+            _recipient.Value = recipient;
             Build();
+        }
+
+        /// <summary>Host only: a completed scanner sweep permanently reveals the recipient.</summary>
+        public void ServerPrintName(byte face)
+        {
+            if (!IsServerStarted || _namePrinted.Value || face > 5)
+            {
+                return;
+            }
+
+            _nameFace.Value = face;
+            _namePrinted.Value = true;
         }
 
         /// <summary>
@@ -636,7 +643,7 @@ namespace BoxCo.Gameplay
             _impactBreakImpulse = balance.stackImpactBreakImpulse;
             _floorStackMaxCells = balance.floorStackMaxCells;
 
-            gameObject.name = $"Parcel_{Code}";
+            gameObject.name = $"Parcel_{Recipient}";
 
             if (_collider is BoxCollider box)
             {
@@ -660,7 +667,7 @@ namespace BoxCo.Gameplay
             anchor.localRotation = Quaternion.identity;
 
             _top = anchor.gameObject.AddComponent<StorageSurface>();
-            _top.Configure(new Vector2Int(Footprint.x, Footprint.z), 0, balance.cellSize, DisplayName, this);
+            _top.Configure(new Vector2Int(Footprint.x, Footprint.z), 0, balance.cellSize, "посылка", this);
 
             // A parcel starts life on the floor, where the limit is how high a stack may get rather than
             // what fits under a shelf.

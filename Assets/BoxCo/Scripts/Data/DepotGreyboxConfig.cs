@@ -206,7 +206,7 @@ namespace BoxCo.Data
         public float customerSpeechHeight = 2.05f;
 
         [Tooltip("How far from the camera a client can still be heard - past this the bubble is not drawn, " +
-                 "so a street full of people does not become a wall of codes.")]
+                 "so a street full of people does not become a wall of bubbles.")]
         public float customerSpeechDistance = 9f;
 
         [Tooltip("Waiting chairs (15) along the client zone's west wall, facing into the room. Each has a " +
@@ -255,20 +255,6 @@ namespace BoxCo.Data
 
         public Vector2 plantSpot = new Vector2(-7.3f, -18.95f);
         public FloorSpot coffeeCornerSpot = new FloorSpot(-1.2f, -19.05f, 0f);
-
-        [Header("Zones (placeholder B4: labels name the racks, codes are ЗОНА-NNNN)")]
-        [Tooltip("One rack per zone. The two-letter label is what a client reads out and what the rack " +
-                 "sign says; sorting by it is player convention, never a scored rule.")]
-        public string[] rackZones = { "АД", "БХ", "ВК", "ГМ" };
-
-        [Tooltip("Sign and card-chip colour per zone, cycled if there are more zones than colours.")]
-        public Color[] zoneColors =
-        {
-            new Color(0.85f, 0.6f, 0.25f),
-            new Color(0.35f, 0.55f, 0.8f),
-            new Color(0.45f, 0.7f, 0.4f),
-            new Color(0.7f, 0.45f, 0.7f)
-        };
 
         [Header("The fridge (cold cargo spends the night here or it goes off)")]
         [Tooltip("Where a fridge stands once bought: against the warehouse's north wall, west of the scanner.")]
@@ -436,7 +422,7 @@ namespace BoxCo.Data
         public Color puddleColor = new Color(0.35f, 0.5f, 0.62f, 0.6f);
 
         [Header("Racks (measured in storage cells, not metres)")]
-        [Tooltip("Where each zone's rack stands, by zone. Zone 0 is the starting shelf (9) along the " +
+        [Tooltip("Where each rack stands, by index. Rack 0 is the starting shelf (9) along the " +
                  "warehouse's west wall; the others are where a bought one lands until it is moved.")]
         public FloorSpot[] rackSpots =
         {
@@ -446,8 +432,7 @@ namespace BoxCo.Data
             new FloorSpot(-1f, -8.4f, 0f)
         };
 
-        [Tooltip("Racks the depot opens with, zone 0 upwards. The rest of the zones are bought, and cargo " +
-                 "is only ever addressed to a zone that has a rack.")]
+        [Tooltip("Racks the depot opens with, starting at index 0. More racks may be bought.")]
         public int startingRacks = 1;
         public int rackShelfCount = 2;
         public int shelfCellsWide = 20;
@@ -463,7 +448,6 @@ namespace BoxCo.Data
 
         public float rackFirstShelfHeight = 0.55f;
         public float rackShelfThickness = 0.08f;
-        public float rackSignHeight = 0.16f;
         public Color rackColor = new Color(0.44f, 0.43f, 0.4f);
 
         [Header("Parcel look")]
@@ -572,28 +556,6 @@ namespace BoxCo.Data
         public Color dockFloorColor = new Color(0.36f, 0.37f, 0.39f);
         public Color customerFloorColor = new Color(0.78f, 0.74f, 0.66f);
         public Color staffFloorColor = new Color(0.62f, 0.5f, 0.36f);
-
-        /// <summary>Zone label for a zone index, safe against a short or empty list.</summary>
-        public string ZoneLabel(int zone)
-        {
-            if (rackZones == null || rackZones.Length == 0)
-            {
-                return "??";
-            }
-
-            return rackZones[Mathf.Abs(zone) % rackZones.Length];
-        }
-
-        /// <summary>Zone colour for a zone index, cycled.</summary>
-        public Color ZoneColor(int zone)
-        {
-            if (zoneColors == null || zoneColors.Length == 0)
-            {
-                return Color.grey;
-            }
-
-            return zoneColors[Mathf.Abs(zone) % zoneColors.Length];
-        }
 
         /// <summary>Stripe colour for a storage kind, safe against a short list.</summary>
         public Color StorageStripeColor(StorageKind storage)

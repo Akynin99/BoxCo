@@ -8,7 +8,7 @@ namespace BoxCo.Gameplay
     /// <summary>
     /// Presentation for one parcel: the boxed-up look under a VisualRoot, the highlight, and the face
     /// it pulls when it is broken. The three reading distances of GDD v2 §02 - size and silhouette from
-    /// across the room, the stripe and the tab from nearby, the code from the HUD card at arm's length.
+    /// across the room and the name from the HUD card after scanning.
     ///
     /// A pure view. It owns no state, decides nothing and never talks to the network - the authoritative
     /// parcel state lives next to it on the same object and replicates separately.
@@ -47,8 +47,7 @@ namespace BoxCo.Gameplay
             _parcel = parcel;
 
             _body = ParcelVisualKit.Build(
-                transform, registry.Theme, _greybox, parcel.Dimensions,
-                _greybox.ZoneColor(parcel.Zone), out _visualRoot);
+                transform, registry.Theme, parcel.Dimensions, out _visualRoot);
 
             _rootScale = _visualRoot.localScale;
             ApplyFlags(parcel.Flags);

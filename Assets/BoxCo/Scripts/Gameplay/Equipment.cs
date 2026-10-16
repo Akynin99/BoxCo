@@ -19,7 +19,7 @@ namespace BoxCo.Gameplay
         /// <summary>An <see cref="EquipmentKind"/>. Never the kit, which is a count rather than a thing.</summary>
         public byte Kind;
 
-        /// <summary>Which of its kind: the rack's zone, the cabin's number. Zero for the singletons.</summary>
+        /// <summary>Which of its kind: the rack or cabin index. Zero for the singletons.</summary>
         public byte Index;
 
         public float X;
@@ -107,7 +107,7 @@ namespace BoxCo.Gameplay
     /// <summary>
     /// Where equipment stands, and which way it faces, when nobody has said otherwise: the spots of the
     /// prototype scene, kept so a purchase lands somewhere sensible until the crew move it (M9.2). Every
-    /// zone has its own rack spot, so a rack bought later does not shuffle the ones before it.
+    /// rack index has its own spot, so a rack bought later does not shuffle the ones before it.
     /// </summary>
     public static class EquipmentSpots
     {
@@ -129,18 +129,18 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// A zone's rack spot. Past the end of the list - more zones than spots - racks line up along
+        /// A rack's spot. Past the end of the list - more racks than spots - racks line up along
         /// the warehouse's south wall, east of the last spot, rather than piling onto one point.
         /// </summary>
-        public static FloorSpot Rack(DepotGreyboxConfig config, int zone)
+        public static FloorSpot Rack(DepotGreyboxConfig config, int index)
         {
             FloorSpot[] spots = config.rackSpots;
-            if (spots != null && zone >= 0 && zone < spots.Length)
+            if (spots != null && index >= 0 && index < spots.Length)
             {
-                return spots[zone];
+                return spots[index];
             }
 
-            int past = spots != null ? zone - spots.Length + 1 : zone + 1;
+            int past = spots != null ? index - spots.Length + 1 : index + 1;
             float z = -config.warehouseSize.y * 0.5f + 0.6f;
             return new FloorSpot(-config.warehouseSize.x * 0.5f + 1.5f + past * 2.4f, z, 0f);
         }
@@ -234,11 +234,10 @@ namespace BoxCo.Gameplay
         public static void StartingRecords(DepotGreyboxConfig config, BalanceConfig balance, List<EquipmentRecord> into)
         {
             ushort number = 0;
-            int zones = config.rackZones != null ? config.rackZones.Length : 0;
-            int racks = Mathf.Clamp(config.startingRacks, 0, zones);
-            for (int zone = 0; zone < racks; zone++)
+            int racks = Mathf.Max(0, config.startingRacks);
+            for (int index = 0; index < racks; index++)
             {
-                into.Add(Make(++number, EquipmentKind.Rack, zone, config, balance));
+                into.Add(Make(++number, EquipmentKind.Rack, index, config, balance));
             }
 
             int cabins = Mathf.Max(0, config.startingCabins);
