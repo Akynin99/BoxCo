@@ -40,6 +40,7 @@ namespace BoxCo.Gameplay
         private Transform _drum;
         private int _drumFaces;
         private int _shownHolder = -2;
+        private bool _hidden;
 
         public ToolKind Kind => _kind;
 
@@ -55,6 +56,25 @@ namespace BoxCo.Gameplay
             _kind = kind;
             _home = home;
             _collider = GetComponentInChildren<Collider>();
+        }
+
+        /// <summary>
+        /// Draws the tool or not, without moving it. The stamp seated in the desk's holder is still in its
+        /// holder's hands as far as the host is concerned - the host only takes a drawing from whoever holds
+        /// the stamp - so what changes is what everybody sees: the holder shows it, and the hand does not.
+        /// </summary>
+        public void SetHidden(bool hidden)
+        {
+            if (_hidden == hidden)
+            {
+                return;
+            }
+
+            _hidden = hidden;
+            foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
+            {
+                renderer.enabled = !hidden;
+            }
         }
 
         /// <summary>A tool with something to read on it: the drum the selected drawing is rolled round to.</summary>
@@ -289,9 +309,46 @@ namespace BoxCo.Gameplay
             laptopProbe.size = new Vector3(0.38f, 0.24f, 0.3f);
             laptop.gameObject.AddComponent<ShopLedger>();
 
+            // Where the stamp is seated to be edited, at the back of the desk clear of the unrolled strip.
+            BuildStampHolder(desk, config, balance, theme, new Vector3(0.17f, top, 0.22f));
+
             // Added last, when everything it is handed already exists.
             tablet.gameObject.AddComponent<BaseDesk>()
                 .Configure(rig, panels, field, pencil, doneTab, viewPose);
+        }
+
+        /// <summary>
+        /// The stamp's holder on the desk (§02.1 «Редактор печатей»): a cradle that leans the stamp back with
+        /// the selected drawing facing whoever stands at the desk. The stamp itself hangs on the tool panel -
+        /// that is its one home - and is only ever seated here by the person holding it, so the cradle shows
+        /// a copy of the stamp for as long as that person keeps it seated (<see cref="StampHolder"/>).
+        /// </summary>
+        private static void BuildStampHolder(
+            Transform desk, DepotGreyboxConfig config, BalanceConfig balance, VisualTheme theme, Vector3 at)
+        {
+            var holder = new GameObject("StampHolder").transform;
+            holder.SetParent(desk, false);
+            holder.localPosition = at;
+
+            Material metal = MaterialKit.Matte(theme.metalDark);
+            Material steel = MaterialKit.Matte(theme.metal);
+            PartKit.Box(holder, "Base", new Vector3(0f, 0.01f, 0f), new Vector3(0.15f, 0.02f, 0.15f), metal, 0.005f);
+
+            var seat = new GameObject("Seat").transform;
+            seat.SetParent(holder, false);
+            seat.localPosition = new Vector3(0f, 0.085f, -0.01f);
+            seat.localRotation = Quaternion.Euler(-60f, 0f, 0f);
+            PartKit.Box(seat, "Rest", new Vector3(0f, 0.09f, -0.075f), new Vector3(0.11f, 0.2f, 0.012f), steel, 0.004f);
+
+            // A copy of the stamp for the cradle to show; the real one is never moved off its owner's hand.
+            Transform dummy = ToolKit.Stamp(seat, theme, config.stampInkColor, balance.stampSlots, out Transform drum);
+            Object.Destroy(dummy.GetComponent<Collider>());
+
+            var probe = holder.gameObject.AddComponent<BoxCollider>();
+            probe.center = new Vector3(0f, 0.1f, 0f);
+            probe.size = new Vector3(0.17f, 0.2f, 0.17f);
+
+            holder.gameObject.AddComponent<StampHolder>().Configure(dummy, drum, balance.stampSlots);
         }
 
         /// <summary>
@@ -350,15 +407,8 @@ namespace BoxCo.Gameplay
             sheet.AddComponent<BoxCollider>().size = new Vector3(1f, 1f, 0.02f);
             field = sheet.GetComponent<Renderer>();
 
-            // The pencil, standing point down wherever the hand is.
-            pencil = new GameObject("Pencil").transform;
-            pencil.SetParent(rig, false);
-            PartKit.Cylinder(pencil, "Body", new Vector3(0f, 0.055f, 0f), 0.006f, 0.1f,
-                MaterialKit.Matte(theme.paintYellow), 6);
-            PartKit.Frustum(pencil, "Tip", new Vector3(0f, 0.004f, 0f), 0.006f, 0f, 0.016f,
-                MaterialKit.Matte(config.stampInkColor), 6);
-            PartKit.Cylinder(pencil, "Rubber", new Vector3(0f, 0.112f, 0f), 0.0065f, 0.018f,
-                MaterialKit.Matte(theme.paintRed), 6);
+            // The pencil, standing point down wherever the hand is; the editor turns it over to rub out.
+            pencil = ToolKit.Pencil(rig, theme, Visual.StampSlots.Ink);
 
             // The tab at the near edge, which slides out a little when the mouse is over it.
             doneTab = new GameObject("DoneTab").transform;

@@ -29,6 +29,9 @@ namespace BoxCo.Visual
         /// <summary>How many drawings the drum carries.</summary>
         public static int Count => Revisions.Count;
 
+        /// <summary>The ink prints are made in, so the editor can draw in exactly what will be printed.</summary>
+        public static Color Ink => _ink;
+
         /// <summary>
         /// Builds the set once. Safe to call repeatedly; the second call is free unless the count has
         /// changed, which happens when a new depot asks for a different drum.
