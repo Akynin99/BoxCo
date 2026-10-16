@@ -293,20 +293,10 @@ namespace BoxCo.Gameplay
         {
             if (sender != null && kind < _toolHolders.Count && _toolHolders[kind] == sender.ClientId)
             {
-                // A jack with a pallet on it is a commitment (Q2): it is not hung up while boxes are on the
-                // pallet. Leaving the session is the one way out, handled by ServerReleaseToolsOf.
-                if (kind == (byte)ToolKind.Jack)
-                {
-                    foreach (PalletRecord record in _pallets)
-                    {
-                        if (record.Carrier == sender.ClientId && !CanLower(record.Number))
-                        {
-                            NetworkPlayer.Find(sender.ClientId)?.Notice("Рохля занята — на паллете остались коробки");
-                            return;
-                        }
-                    }
-                }
-
+                // Letting go of the jack sets its pallet down where it is, boxes and all (ServerSetToolHolder).
+                // Temporary, tech plan C117: §10.2 wants the jack left standing with the pallet raised, which
+                // needs the jack to be a world object - T09. Until then refusing here would strand a solo
+                // player whose hands are the jack and whose pallet cannot be lowered with boxes on it (Q2).
                 ServerSetToolHolder(kind, -1);
             }
         }
@@ -621,7 +611,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         private void ServerCheckAutoDeparture()
         {
-            if (_departureDecided || PalletOnBed)
+            if (_departureDecided || PalletInVehicle)
             {
                 return;
             }
@@ -748,7 +738,7 @@ namespace BoxCo.Gameplay
         [ServerRpc(RequireOwnership = false)]
         public void ServerRequestDispatch(NetworkConnection sender = null)
         {
-            if (_phase.Value != ShiftPhase.Evening || PalletOnBed)
+            if (_phase.Value != ShiftPhase.Evening || PalletInVehicle)
             {
                 return;
             }
@@ -1424,8 +1414,56 @@ namespace BoxCo.Gameplay
                 record.X = at.x;
                 record.Z = at.z;
                 record.Yaw = pallet != null ? pallet.transform.eulerAngles.y : 0f;
+
+                // Let go of while still over the vehicle's bed: it goes back onto the bed rather than down
+                // to floor level, which there is under the vehicle.
+                record.OnBed = (byte)(IsOverBed(at) ? 1 : 0);
                 _pallets[i] = record;
             }
+
+            RefreshBedLock();
+        }
+
+        /// <summary>
+        /// A pallet is out of the vehicle only once it is clear of the bed: lifted onto the forks it is still
+        /// inside until the jack has wheeled it past the bed's edge (§10.1 «после полного извлечения»).
+        /// </summary>
+        public bool PalletInVehicle
+        {
+            get
+            {
+                foreach (PalletRecord record in _pallets)
+                {
+                    if (record.IsOnBed)
+                    {
+                        return true;
+                    }
+
+                    if (record.IsCarried)
+                    {
+                        Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(record.Number) : null;
+                        if (pallet != null && IsOverBed(pallet.transform.position))
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        private bool IsOverBed(Vector3 world)
+        {
+            if (_bed == null)
+            {
+                return false;
+            }
+
+            Vector3 local = _bed.transform.InverseTransformPoint(world);
+            float width = _bed.Cells.x * _bed.CellSize;
+            float depth = _bed.Cells.y * _bed.CellSize;
+            return local.x >= 0f && local.x <= width && local.z >= 0f && local.z <= depth;
         }
 
         /// <summary>

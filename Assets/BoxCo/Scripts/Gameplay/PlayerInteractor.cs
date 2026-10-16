@@ -487,7 +487,7 @@ namespace BoxCo.Gameplay
                 _target = null;
                 focus = null;
                 Prompt = !riding.IsEmpty
-                    ? "Паллет не опустить, пока на нём лежат коробки"
+                    ? "[ЛКМ] Отпустить рохлю — паллет с коробками встанет здесь"
                     : CanLowerPallet(riding)
                         ? "[ЛКМ] Опустить паллет"
                         : "Здесь паллет не встанет — отвезите туда, где свободно";
@@ -614,6 +614,14 @@ namespace BoxCo.Gameplay
             if (carried != null && _target is SkipBin)
             {
                 _target.Interact(this);
+                return;
+            }
+
+            // A loaded pallet cannot be lowered (Q2), so the only way off it is to let go of the jack, which
+            // leaves the pallet standing where it is. Temporary until T09 (tech plan C117).
+            if (carried != null && !carried.IsEmpty)
+            {
+                Belt.PutBack();
                 return;
             }
 
