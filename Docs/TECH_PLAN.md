@@ -600,7 +600,9 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 | T02 — box states as independent flags | ✅ merged, not yet played | 92a9a66, d97e5ad |
 | T13 — the prototype scene, the mail car removed | ✅ merged, not yet played | cf9cbd3 |
 | T03 — night rules v2.4 | ✅ merged, not yet played | 8122b9f |
-| T04 — the recipient's name instead of codes and zones | ✅ accepted, merging | cdd6b54 |
+| T04 — the recipient's name instead of codes and zones | ✅ merged, not yet played | cdd6b54 |
+| T05 — placement v2 | ✅ merged, not yet played | 4e51dd7 |
+| T12 — the parcel's look | ✅ merged, not yet played | 8c12f7c |
 
 ### T01 (C40–C44)
 
@@ -667,6 +669,36 @@ directly under it, and the heavy press counts layers by position.
   designer's list to rewrite.
 - **C72. The scanner** (until T11) prints on the host when its sweep completes and records the face toward its
   screen (`Parcel.NameFace`) for T12 to draw.
+
+### T05 (C80–C86)
+
+- **C80. Tap and hold.** Under `dropTapSeconds` (0.25) nothing is drawn; the wind-up starts only once the tap
+  threshold has passed, and `throwChargeSeconds` counts from there. ЛКМ during a wind-up only cancels it.
+- **C81. Rubbish and tools on Q.** A film heap drops 0.7 m in front of the player on the press of Q; holding is
+  ignored for it. Tools ignore Q and go home with ЛКМ.
+- **C82. What is a placement surface.** One that is switched off, locked (pallet base, fitting-cabin shelf, the
+  truck bed while a pallet is on it), the top of a held or tipped box, or the top of any box standing on a
+  pallet (`StorageSurface.OffersPlacement`, via `Parcel.PalletLayer`) offers nothing: no ghost, ЛКМ does
+  nothing, so no refusal feedback either. T08 must open box tops on an unwrapped pallet.
+- **C83. Geometry in the way.** Any solid collider in the stack's volume refuses, except the surface's own
+  board, the carrier's body and puddles; the volume is inset 5 cm sideways and 2 cm vertically so rack
+  uprights (~4 cm into the edge cells) do not refuse the edge cells. The likeliest source of surprises in play.
+- **C84. Rotation.** `ParcelOrientation.Rank` orders the four quarter turns nearest-first from the box side
+  facing the player (ties to the lower index); `StorageSurface.FindPlacement` takes the first that fits, or
+  shows the nearest and refuses on click. The host checks the very turn the client sent.
+- **C85. Height.** `maxSupportHeight` (1.70) against the surface's world height, floor at y = 0.
+- **C86. No refusal text.** `CanPlace` returns a bool; host refusals go through `TargetPlacementRefused`
+  (snap back + red shake + `placeRefused` sound). Pickup refusals keep their notices. The floor placement
+  path (`ServerRequestPlaceAt`, `RequestPlaceAt`, `PlacePoint`) is deleted.
+
+### T12 (C150–C152)
+
+- **C150. The printed name** is drawn in capitals with a procedural raster alphabet (`ParcelPrintKit`), so no
+  font is looked up at runtime.
+- **C151. The QR** is a pattern seeded from the parcel's network id — an explanation of scanning, never read.
+- **C152. Streaks and crushed shapes** are deterministic per parcel, so every machine shows the same box.
+- Debt: QR materials are cached per network id, which grows for the whole session (a few KB per box that ever
+  existed). Key them by `id % N` once it matters.
 
 ### T13 (C160–C169)
 

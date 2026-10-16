@@ -9,6 +9,11 @@ GDD §02.1 «Физический штамп», «Редактор печате�
 it exists; this task closes the gaps. Read `Docs/GDD/02.1-parcel-properties-marking.md` from «Физический
 штамп» to the end.
 
+## What T12 left for you
+
+`StampSlots` now draws black ink with gaps, blurs prints on wet boxes and leaves a smudge after wiping
+(tech plan C150–C152). Do not redo the look; item 5 below is just a check.
+
 ## Check and fix
 
 1. **Inserting the stamp**: «Игрок приносит штамп к держателю, ЛКМ вставляет штамп в держатель и фиксирует

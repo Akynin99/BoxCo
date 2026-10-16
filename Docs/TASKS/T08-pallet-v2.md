@@ -23,6 +23,16 @@ Read `Docs/GDD/10.1-jack-and-pallet.md` in full and `Docs/GDD/04-flows.md` («В
   open outside the truck's run; pick one and record it.
 - `firstPalletSpot` is where day one's pallet stands.
 
+## What T05 left for you
+
+- `StorageSurface.OffersPlacement` refuses the top of **any** box whose stack stands on a pallet
+  (`Parcel.PalletLayer != null`), sealed or not (tech plan C82). Once the film is cut, box tops on the pallet
+  must offer placement again: test the pallet's `IsSealed`, not the mere presence of the pallet.
+- The pallet base is placement-locked through `SetPlacementLocked`, which `OffersPlacement` treats as "not a
+  surface" (no ghost). Unlock it when the film is cut.
+- Placement refusals are the ghost's red shake (`PlayerInteractor.ShowPlacementRefused`,
+  `Parcel.TargetPlacementRefused`), never text — use them for the pallet too.
+
 ## What to build
 
 1. **An unwrapped pallet is an ordinary placement surface** — on the floor and on the jack. Remove the

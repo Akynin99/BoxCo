@@ -11,6 +11,16 @@ and tools have a `ConfigureFocus` pose (`SharedTool`). The contract is now gener
 
 Read `Docs/GDD/10-world-interaction.md` in full — this task is most of it.
 
+## What T05 left for you
+
+- Q: under `dropTapSeconds` it releases, past it the wind-up starts (`ParcelCarrier`, tech plan C80). The throw
+  gauge is drawn on the box when the wind-up begins.
+- The placement turn is chosen by `ParcelCarrier.RankOrientations` from the side of the box facing the player —
+  i.e. from the box's rotation in the hands. Your inspect rotation must be that rotation, so turning the box in
+  inspect is what changes how it lands. Keep `RankOrientations` reading the actual held rotation.
+- `ParcelCarrier.Inspect / IsInspecting / StopInspecting` exist and spin the box today; replace them with the
+  full inspect mode rather than adding a second one.
+
 ## What to build
 
 1. **Carry pose, per item.** Locally the item and a hand sit at the lower right, centred around ~80% of
