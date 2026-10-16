@@ -42,13 +42,10 @@ namespace BoxCo.Gameplay
         public bool OutboundOnly { get; set; }
 
         /// <summary>
-        /// Whole cargo only - a shelf, the fridge, the vehicle.
-        ///
-        /// This is the GDD's "полка = защита" as one flag: a shelf is where nothing comes to harm, and
-        /// the price of that is that it will not hold anything already harmed. Broken boxes live on the
-        /// floor, where they are in the way, which is exactly the pressure they are meant to be.
+        /// The truck refuses damage, including any spoiled box riding in a carried tower. Opening is
+        /// not damage: a returned box still belongs on the outbound vehicle.
         /// </summary>
-        public bool IntactOnly { get; set; }
+        public bool NotSpoiledOnly { get; set; }
 
         /// <summary>Cold cargo left here overnight keeps. Anywhere else it goes off.</summary>
         public bool KeepsCold { get; set; }
@@ -198,9 +195,9 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            if (IntactOnly && !AllIntact(parcel))
+            if (NotSpoiledOnly && !AllNotSpoiled(parcel))
             {
-                reason = $"Испорченное не кладут: {displayName}";
+                reason = "Испорченное не грузят";
                 return false;
             }
 
@@ -251,10 +248,10 @@ namespace BoxCo.Gameplay
             return true;
         }
 
-        /// <summary>The whole tower has to be whole, or a broken box rides a good one onto the shelf.</summary>
-        private static bool AllIntact(Parcel parcel)
+        /// <summary>A damaged box anywhere in the tower cannot ride the vehicle under a sound one.</summary>
+        private static bool AllNotSpoiled(Parcel parcel)
         {
-            if (!parcel.IsIntact)
+            if (parcel.IsSpoiled)
             {
                 return false;
             }
@@ -263,7 +260,7 @@ namespace BoxCo.Gameplay
             {
                 foreach (Parcel child in parcel.Top.Grid.Occupants)
                 {
-                    if (!AllIntact(child))
+                    if (!AllNotSpoiled(child))
                     {
                         return false;
                     }
