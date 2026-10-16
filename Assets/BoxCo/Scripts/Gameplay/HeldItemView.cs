@@ -81,11 +81,11 @@ namespace BoxCo.Gameplay
             view._overlay = overlay;
 
             // An overlay in the base camera's stack, with the depth cleared first: the item is drawn over
-            // the world whatever the world has in front of it.
+            // the world whatever the world has in front of it. URP exposes clearDepth read-only from code; an
+            // overlay camera clears depth by default, which is the setting this needs.
             UniversalAdditionalCameraData overlayData = overlay.GetUniversalAdditionalCameraData();
             overlayData.renderType = CameraRenderType.Overlay;
             overlayData.renderPostProcessing = false;
-            overlayData.clearDepth = true;
 
             view._baseData = baseCamera.GetUniversalAdditionalCameraData();
             view._baseData.cameraStack.Add(overlay);

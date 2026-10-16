@@ -214,10 +214,10 @@ namespace BoxCo.Net
                     ushort aim = PackHeadAim(_controller.HeadYaw, _controller.HeadPitch);
                     if (aim != _lastSentHeadAim && Time.unscaledTime >= _nextHeadAimSendTime)
                     {
-                        BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                        BalanceConfig sendBalance = GameContext.Instance != null && GameContext.Instance.Registry != null
                             ? GameContext.Instance.Registry.Balance
                             : null;
-                        float interval = balance != null ? balance.headAimSendInterval : 0.05f;
+                        float interval = sendBalance != null ? sendBalance.headAimSendInterval : 0.05f;
                         _nextHeadAimSendTime = Time.unscaledTime + Mathf.Max(0.05f, interval);
                         _lastSentHeadAim = aim;
                         ServerSetHeadAim(aim);
