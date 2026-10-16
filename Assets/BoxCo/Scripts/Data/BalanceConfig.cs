@@ -141,17 +141,6 @@ namespace BoxCo.Data
 
         public float truckDepartureSeconds = 3.5f;
 
-        [Header("The mail car")]
-        [Tooltip("How long the car spends slowing down once the shift is started. The journey outside " +
-                 "the windows eases to a stop over exactly this long, and the door opens at the end.")]
-        public float trainArrivalSeconds = 5f;
-
-        [Tooltip("How fast the world slides past the windows while the crew is still choosing.")]
-        public float trainCruiseSpeed = 14f;
-
-        [Tooltip("How hard the empty car accelerates away once the last player steps off.")]
-        public float trainDepartAcceleration = 3.5f;
-
         [Header("The pallet")]
         [Tooltip("Edge of the square pallet base, in cells. The manifest is stood on it in towers, so " +
                  "this and the height together decide how much one pallet can bring.")]

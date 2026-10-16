@@ -6,8 +6,8 @@ using UnityEngine;
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// Builds the truck standing in the bay: a bed that is an ordinary storage surface, three walls, a roof
-    /// and an open end facing the hall.
+    /// Builds the truck: a bed that is an ordinary storage surface, three walls, a roof and an open end on
+    /// its +X side, with the cab on its -X side. The depot turns it to back its open end up to the gates.
     ///
     /// The truck is scenery with a cell grid on it, not a networked object. Its geometry is deterministic, so
     /// every machine builds the same one; what actually has to agree between machines is which parcel sits in

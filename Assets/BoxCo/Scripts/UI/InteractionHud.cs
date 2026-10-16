@@ -236,13 +236,12 @@ namespace BoxCo.UI
 
             string state = session.Phase switch
             {
-                ShiftPhase.TrainArriving => "поезд прибывает",
                 ShiftPhase.Morning => "утро",
                 ShiftPhase.Day => $"день  ·  клиентов ещё {session.ClientsLeftToday}",
                 ShiftPhase.TruckArriving => "машина подъезжает",
                 ShiftPhase.Evening => "вечер  ·  погрузка исходящего",
                 ShiftPhase.TruckLeaving => "машина уезжает",
-                ShiftPhase.Night => "ночь  ·  закупки — журнал на столе базы  ·  «Открыться» — у окна",
+                ShiftPhase.Night => "ночь  ·  закупки — ноутбук в комнате персонала  ·  «Открыться» — за прилавком",
                 ShiftPhase.Summary => "сводка",
                 _ => ""
             };

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// The ledger on the base desk: where the depot's money is spent. Only at night, which is the one
+    /// The laptop on the player's desk in the staff room: where the depot's money is spent. Only at night, which is the one
     /// phase GDD v2.2 §01 allows buying and rebuilding in; the rest of the day it is a closed book,
     /// and the prompt says so rather than opening an empty page.
     ///
@@ -19,7 +19,7 @@ namespace BoxCo.Gameplay
             GameSession session = GameSession.Instance;
             if (session == null)
             {
-                prompt = "Журнал закупок";
+                prompt = "Ноутбук: закупки";
                 return true;
             }
 
@@ -31,7 +31,7 @@ namespace BoxCo.Gameplay
 
             if (interactor.Carrier.IsCarrying || interactor.HandsBusy)
             {
-                prompt = "Журнал — нужны свободные руки";
+                prompt = "Ноутбук — нужны свободные руки";
                 return true;
             }
 

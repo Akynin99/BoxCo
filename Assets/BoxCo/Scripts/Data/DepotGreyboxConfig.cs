@@ -14,8 +14,8 @@ namespace BoxCo.Data
 
         public float sunIntensity;
 
-        [Tooltip("Sun direction as euler angles. X is height above the horizon; Y swings it from the " +
-                 "train side of the depot in the morning to the truck bay side in the evening.")]
+        [Tooltip("Sun direction as euler angles. X is height above the horizon; Y swings it across the " +
+                 "depot from morning to evening.")]
         public Vector3 sunAngles;
 
         [Tooltip("Flat ambient light - what fills the shadows. This is most of what sells the hour.")]
@@ -36,38 +36,103 @@ namespace BoxCo.Data
     }
 
     /// <summary>
-    /// Dimensions of the placeholder depot shell. This exists so the temporary layout is a handful of
-    /// numbers rather than authored geometry - the real floor plan is an open GDD question (B7), and
-    /// this asset is deleted once the designer sketches one.
+    /// Where a piece stands on the depot floor and which way it faces: x east and z north, in metres from
+    /// the middle of the warehouse, and a yaw in degrees about the upright. A piece faces its local +Z.
+    /// </summary>
+    [System.Serializable]
+    public struct FloorSpot
+    {
+        public Vector2 position;
+        public float yaw;
+
+        public FloorSpot(float x, float z, float yaw)
+        {
+            position = new Vector2(x, z);
+            this.yaw = yaw;
+        }
+
+        public Vector3 Point => new Vector3(position.x, 0f, position.y);
+
+        public Quaternion Rotation => Quaternion.Euler(0f, yaw, 0f);
+    }
+
+    /// <summary>
+    /// The prototype scene (GDD «Сцена прототипа», scheme in Docs/GDD/img) as a handful of numbers: the
+    /// warehouse in the middle, the client zone off its west wall, the staff room off its south wall, the
+    /// unloading yard outside its east wall, and the street with its road to the north. The room metrics
+    /// are «не определены» (§06, tech plan C36); these keep the scheme's proportions at a scale close to the
+    /// old hall.
     /// </summary>
     [CreateAssetMenu(menuName = "BOXCO/Depot Greybox Config", fileName = "DepotGreyboxConfig")]
     public sealed class DepotGreyboxConfig : ScriptableObject
     {
-        [Header("Shell")]
-        [Tooltip("The central rack hall. Every other room hangs off one of its walls.")]
-        public Vector2 hallSize = new Vector2(24f, 16f);
+        [Header("Rooms (the origin is the middle of the warehouse; x east, z north)")]
+        [Tooltip("The warehouse. Every other room hangs off one of its walls.")]
+        public Vector2 warehouseSize = new Vector2(16f, 18f);
 
         public float wallHeight = 4f;
         public float wallThickness = 0.3f;
-        public float doorWidth = 3f;
 
-        [Header("Roof (the hall is indoors now; one skylight is where the sky comes in)")]
+        [Tooltip("Doorways between rooms and the client zone's street door.")]
+        public float doorWidth = 1.6f;
+
+        public float doorHeight = 2.3f;
+
+        [Tooltip("West of the warehouse, its north wall in line with the warehouse's.")]
+        public Vector2 clientZoneSize = new Vector2(12.5f, 12.5f);
+
+        [Tooltip("South of the warehouse and as wide as it.")]
+        public Vector2 staffRoomSize = new Vector2(16f, 10.5f);
+
+        [Tooltip("The unloading yard: outdoors, east of the garage gates, open to the east where the truck " +
+                 "comes in, its north wall in line with the warehouse's.")]
+        public Vector2 yardSize = new Vector2(11f, 13f);
+
+        public float yardWallHeight = 2.4f;
+
+        [Tooltip("The door from the warehouse into the client zone (18), along the warehouse's west wall. It " +
+                 "opens behind the counter.")]
+        public float clientDoorZ = 6f;
+
+        [Tooltip("The door from the warehouse into the staff room, along the warehouse's south wall.")]
+        public float staffDoorX = 1.5f;
+
+        [Tooltip("The client zone's street door. It is cut above the queue rather than in the corner the " +
+                 "scheme draws it in: clients walk in from the street in a straight line (tech plan C161).")]
+        public float entranceWidth = 2f;
+
+        [Header("Roof (indoors everywhere but the yard; one skylight over the warehouse)")]
         public Color ceilingColor = new Color(0.42f, 0.44f, 0.48f);
 
-        [Tooltip("The glass opening over the central aisle, in metres. The one patch of real sun the " +
-                 "hall gets, which also makes the time of day readable without stepping outside.")]
-        public Vector2 skylightSize = new Vector2(7f, 4.5f);
+        [Tooltip("The glass opening in the warehouse roof, in metres. The one patch of real sun indoors, " +
+                 "which also makes the time of day readable without stepping outside.")]
+        public Vector2 skylightSize = new Vector2(5f, 4f);
 
-        [Tooltip("Where the skylight sits on the hall's roof.")]
-        public Vector2 skylightOffset = Vector2.zero;
+        [Tooltip("Where the skylight sits on the warehouse roof.")]
+        public Vector2 skylightOffset = new Vector2(0f, 1f);
 
-        [Header("Truck bay (west of the hall; pallets stand here)")]
-        [Tooltip("The garage doorway has no width of its own - it is cut to the vehicle that seals it, " +
-                 "which is what makes walking out to the street impossible rather than merely discouraged.")]
-        public Vector2 truckBaySize = new Vector2(12f, 12f);
+        [Header("Street and yard")]
+        [Tooltip("From the warehouse's north wall to the middle of the road.")]
+        public float roadDistance = 11f;
 
-        [Tooltip("Gap between pallet spots along the bay, and how far into the bay they stand.")]
+        public float roadWidth = 6f;
 
+        [Tooltip("The garage gates (8) in the warehouse's east wall. Wider than the truck (§4.3), so a player " +
+                 "can still step outside past a docked one.")]
+        public float gateWidth = 5f;
+
+        [Tooltip("Where along the east wall the gates are centred. The truck docks on the same line.")]
+        public float gateCentreZ = 2f;
+
+        [Tooltip("The gap at the yard's north-east corner where the footpath leads up to the road.")]
+        public float yardFootpathWidth = 2.5f;
+
+        [Tooltip("The large skip outdoors by the unloading area (§6.1). Scenery until T08 makes it work.")]
+        public FloorSpot skipSpot = new FloorSpot(16.8f, -2.4f, 0f);
+
+        public Vector3 skipSize = new Vector3(2f, 1.3f, 1.4f);
+
+        [Header("The pallet")]
         public float palletBaseHeight = 0.12f;
         public Color palletBaseColor = new Color(0.5f, 0.4f, 0.24f);
 
@@ -75,11 +140,15 @@ namespace BoxCo.Data
                  "of how much work is left, not a wall.")]
         public Color palletFilmColor = new Color(0.75f, 0.8f, 0.85f, 0.35f);
 
+        [Tooltip("Where the first day's pallet stands, inside the gates. Later pallets arrive on the " +
+                 "vehicle and go wherever the crew roll them.")]
+        public Vector2 firstPalletSpot = new Vector2(4.6f, 4.4f);
+
         [Header("Moving furniture (night; the ghost that shows where a piece would go)")]
         public Color furnitureGhostFree = new Color(0.45f, 0.85f, 0.5f, 0.35f);
         public Color furnitureGhostBlocked = new Color(0.9f, 0.35f, 0.3f, 0.35f);
 
-        [Header("The vehicle (parked in the bay, open end facing the hall)")]
+        [Header("The vehicle (backs into the gates from the east, open end west)")]
         [Tooltip("The cargo bed, in storage cells. It only accepts outbound-flagged cargo, and its area " +
                  "is the evening's shipping capacity (placeholder B8: what does not fit ships tomorrow).")]
         public Vector2Int truckBedCells = new Vector2Int(30, 25);
@@ -94,42 +163,44 @@ namespace BoxCo.Data
         public float truckPanelThickness = 0.12f;
         public Color truckColor = new Color(0.3f, 0.36f, 0.44f);
 
-        [Tooltip("How far west of its docked position the vehicle waits between evenings, out on the street.")]
+        [Tooltip("How far east of its docked position the vehicle waits between evenings, past the yard.")]
         public float truckStreetDistance = 14f;
 
-        [Tooltip("Window beside the garage door. High enough that nobody can step through it, which is " +
-                 "the only reason the crew is allowed to see the street at all.")]
-        public float dockWindowWidth = 2.4f;
-
-        public float dockWindowSillHeight = 1.2f;
-        public float dockWindowHeight = 1.3f;
-        public float dockWindowOffset = 3.2f;
-
-        [Header("Dispatch button (red, on the bay wall)")]
+        [Header("Dispatch button (red, inside the warehouse, beside the gates)")]
         public float dispatchButtonHeight = 1.3f;
         public Vector3 dispatchButtonSize = new Vector3(0.5f, 0.5f, 0.12f);
         public Color dispatchButtonColor = new Color(0.72f, 0.24f, 0.2f);
 
-        [Header("Customer room (north of the hall)")]
-        public Vector2 customerRoomSize = new Vector2(14f, 7f);
+        [Header("Client zone: the counter (13) and the queue (14)")]
+        [Tooltip("How many service counters there are. The scheme has one; any more stand further south " +
+                 "along the same line.")]
         public int serviceWindowCount = 1;
-        public float serviceWindowWidth = 3f;
-        public float windowSillHeight = 1.1f;
-        public float windowOpeningHeight = 1.4f;
 
-        [Tooltip("The counter inside each window, in storage cells deep. This is where a parcel " +
-                 "physically changes hands in either direction, so it is a storage surface like any shelf.")]
+        [Tooltip("The middle of the first counter. It runs north to south near the client zone's east wall; " +
+                 "clients stand west of it, the crew east of it, reached through door 18.")]
+        public Vector2 serviceCounterSpot = new Vector2(-10.8f, 6f);
+
+        [Tooltip("The counter in storage cells: its length north to south, its depth across, and the clear " +
+                 "space above. This is where a parcel physically changes hands in either direction, so it " +
+                 "is a storage surface like any shelf.")]
+        public int serviceCounterLengthCells = 30;
+
         public int serviceCounterDepthCells = 10;
-
         public int serviceCounterHeadroomCells = 13;
+        public float serviceCounterHeight = 0.95f;
 
-        [Tooltip("How far outside the wall the first client stands, and the gap between those behind them.")]
-        public float customerStandOffset = 1.1f;
+        [Tooltip("How far west of the counter's edge a client stands.")]
+        public float customerStandOffset = 0.7f;
+
+        [Tooltip("Where the front of the queue stands along the counter, from its middle. The queue runs " +
+                 "north from there, towards the street door.")]
+        public float customerQueueStart = -1f;
 
         public float customerQueueSpacing = 1.3f;
 
-        [Tooltip("How far beyond the back of the queue a client appears and starts walking in from.")]
-        public float customerApproachDistance = 6f;
+        [Tooltip("How far north of their place in the queue a client appears - out on the road - and walks " +
+                 "in from.")]
+        public float customerApproachDistance = 13f;
 
         [Tooltip("Where over a client's feet their speech bubble hangs, in metres.")]
         public float customerSpeechHeight = 2.05f;
@@ -138,45 +209,52 @@ namespace BoxCo.Data
                  "so a street full of people does not become a wall of codes.")]
         public float customerSpeechDistance = 9f;
 
-        [Header("Open button (green, beside the service window, inside)")]
+        [Tooltip("Waiting chairs (15) along the client zone's west wall, facing into the room. Each has a " +
+                 "seat point (DepotGreyboxBuilder.WaitingSeat) for clients to sit on.")]
+        public int waitingChairCount = 4;
+
+        [Tooltip("The northernmost chair; the rest follow it south.")]
+        public Vector2 waitingChairsStart = new Vector2(-19.85f, 6.5f);
+
+        public float waitingChairSpacing = 1f;
+
+        [Tooltip("The water cooler (16) and the small bin (17), in the client zone's south-west corner.")]
+        public Vector2 coolerSpot = new Vector2(-19.75f, -2.9f);
+
+        public Vector2 clientBinSpot = new Vector2(-18.7f, -3f);
+
+        [Header("Open button (green, on the client zone's east wall behind the counter)")]
+        [Tooltip("Where along that wall it hangs.")]
+        public float openButtonZ = 3.8f;
+
         public float openButtonHeight = 1.3f;
         public Vector3 openButtonSize = new Vector3(0.5f, 0.5f, 0.12f);
         public Color openButtonColor = new Color(0.35f, 0.6f, 0.38f);
 
-        [Header("The mail car (docked against the hall's east wall)")]
-        [Tooltip("The crew's lobby is a train car sitting flush against the depot, windows facing away. " +
-                 "The doorway in the hall's east wall is sealed by the car itself, truck-and-garage style.")]
-        public float trainCarLength = 12f;
+        [Header("Staff room: the lobby before the first shift")]
+        [Tooltip("Where the crew appears - before the first shift and whenever somebody joins later.")]
+        public Vector2 crewSpawnSpot = new Vector2(0f, -14.5f);
 
-        public float trainCarWidth = 3f;
-        public float trainInteriorHeight = 2.5f;
-        public float trainPanelThickness = 0.12f;
+        [Tooltip("Sideways gap between players appearing together.")]
+        public float crewSpacing = 1.6f;
 
-        [Tooltip("Floor lip above the depot floor. Must stay under the character controller's 0.3 m step.")]
-        public float trainFloorHeight = 0.15f;
-
-        public float trainDoorWidth = 2f;
-        public float trainDoorHeight = 2.4f;
-        public int trainWindowCount = 3;
-        public float trainWindowWidth = 1.6f;
-        public float trainWindowSillHeight = 1.05f;
-        public float trainWindowHeight = 1f;
-        public Color trainColor = new Color(0.24f, 0.34f, 0.31f);
-
-        [Tooltip("The fake world outside the windows: how far away it stands, how long the loop is, and " +
-                 "how densely the posts and buildings come.")]
-        public float sceneryDistance = 5f;
-
-        public float sceneryLength = 90f;
-        public float sceneryPostSpacing = 7.5f;
+        [Tooltip("The invite and start buttons, on the staff room's north wall: x of the pair's middle.")]
+        public float lobbyButtonsX = -3f;
 
         public float waitingButtonHeight = 1.3f;
         public Vector3 waitingButtonSize = new Vector3(0.6f, 0.6f, 0.14f);
         public Color inviteButtonColor = new Color(0.36f, 0.52f, 0.72f);
         public Color startButtonColor = new Color(0.35f, 0.6f, 0.38f);
 
-        [Tooltip("Sideways gap between players standing in a row, in the car and on arrival.")]
-        public float crewSpacing = 1.6f;
+        [Tooltip("The corner sofa (1): the seat in its corner. One arm runs north from it along the east " +
+                 "wall, the other west along the south wall.")]
+        public FloorSpot sofaSpot = new FloorSpot(7.35f, -18.85f, 0f);
+
+        [Tooltip("Coffee table (2), floor plant (6) and the coffee corner (7) along the south wall.")]
+        public Vector2 coffeeTableSpot = new Vector2(5.6f, -16.8f);
+
+        public Vector2 plantSpot = new Vector2(-7.3f, -18.95f);
+        public FloorSpot coffeeCornerSpot = new FloorSpot(-1.2f, -19.05f, 0f);
 
         [Header("Zones (placeholder B4: labels name the racks, codes are ЗОНА-NNNN)")]
         [Tooltip("One rack per zone. The two-letter label is what a client reads out and what the rack " +
@@ -193,8 +271,8 @@ namespace BoxCo.Data
         };
 
         [Header("The fridge (cold cargo spends the night here or it goes off)")]
-        [Tooltip("Where along the hall's north wall the fridge stands, and how much it holds.")]
-        public float fridgeOffsetX = -7.5f;
+        [Tooltip("Where a fridge stands once bought: against the warehouse's north wall, west of the scanner.")]
+        public FloorSpot fridgeSpot = new FloorSpot(-5.3f, 8.35f, 0f);
 
         public Vector2Int fridgeCells = new Vector2Int(20, 8);
         public int fridgeShelfCount = 2;
@@ -204,8 +282,9 @@ namespace BoxCo.Data
                  "content gate), which is what makes buying it a decision rather than a chore.")]
         public bool startsWithFridge = false;
 
-        [Header("The packing bench (spoiled cargo is restored here, one kit at a time)")]
-        public float benchOffsetX = 4.5f;
+        [Header("The repair table (10; spoiled cargo is restored here, one kit at a time)")]
+        [Tooltip("Against the warehouse's east wall, south of the gates, its kit shelf facing into the room.")]
+        public FloorSpot benchSpot = new FloorSpot(7.25f, -6.6f, 90f);
         public Vector2Int benchCells = new Vector2Int(15, 10);
         public int benchHeadroomCells = 15;
         public float benchHeight = 0.75f;
@@ -219,9 +298,9 @@ namespace BoxCo.Data
         [Tooltip("The ink the stamp prints in, and the colour a rubbed-off mark leaves behind.")]
         public Color stampInkColor = new Color(0.16f, 0.17f, 0.2f);
 
-        [Tooltip("Where the base desk stands, from the hall's west wall and along it. §02.1 says this " +
-                 "desk will later carry the money, the purchases and the upgrades as well.")]
-        public Vector2 baseDeskOffset = new Vector2(2.4f, 1.8f);
+        [Tooltip("The player's desk (4) in the staff room, against its west wall: the laptop that buys " +
+                 "things and the tablet that edits the stamp. Whoever uses it stands on its local -Z side.")]
+        public FloorSpot baseDeskSpot = new FloorSpot(-7.2f, -13.6f, -90f);
 
         public float baseDeskHeight = 0.8f;
 
@@ -241,40 +320,37 @@ namespace BoxCo.Data
         [Tooltip("Where the stamp comes up to when its drum is being rolled - close, and square on.")]
         public Vector3 stampFocusOffset = new Vector3(0.04f, -0.08f, 0.3f);
 
-        [Header("Fitting cabins (GDD v2.1 §05)")]
+        [Header("Fitting cabins (12; GDD v2.1 §05)")]
         [Tooltip("How many cabins the depot starts with. The next one is bought from the ledger, and the " +
                  "whole point of the first being alone is that the crew want the second.")]
         public int startingCabins = 1;
 
+        [Tooltip("Where each cabin stands, by number: along the client zone's south wall from its east " +
+                 "corner, doors facing north. A cabin past the end of the list follows on westward.")]
+        public FloorSpot[] cabinSpots =
+        {
+            new FloorSpot(-9f, -2.6f, 180f),
+            new FloorSpot(-10.8f, -2.6f, 180f),
+            new FloorSpot(-12.6f, -2.6f, 180f)
+        };
+
         public Vector3 fittingCabinSize = new Vector3(1.4f, 2.2f, 1.4f);
-        public float fittingCabinSpacing = 1.7f;
-
-        [Tooltip("Where the row starts, along the street wall and out from it.")]
-        public Vector2 fittingRowOffset = new Vector2(-4.5f, 1.2f);
-
         public float fittingShelfHeight = 0.9f;
         public Color fittingCabinColor = new Color(0.46f, 0.42f, 0.45f);
         public Color fittingDoorColor = new Color(0.34f, 0.31f, 0.34f);
 
-        [Tooltip("Where a client stands to hand the box back, beside the window and out of the queue.")]
-        public Vector2 fittingReturnOffset = new Vector2(1.6f, 0.9f);
-
-        [Tooltip("Where the first day's pallet stands, from the bay's middle. Later pallets arrive on the " +
-                 "vehicle and go wherever the crew roll them.")]
-        public Vector2 firstPalletOffset = new Vector2(1.5f, 0f);
-
         [Header("Rubbish")]
-        [Tooltip("Where the bin stands in the bay, from the bay's middle.")]
-        public Vector2 rubbishBinOffset = new Vector2(-1.5f, -4.2f);
+        [Tooltip("Where the mobile bin stands in the warehouse, beside the scales. T10 puts it on a pallet.")]
+        public Vector2 rubbishBinSpot = new Vector2(3.6f, -0.6f);
 
         [Tooltip("Where a carried heap of film sits in the hands.")]
         public Vector3 rubbishHandOffset = new Vector3(0f, -0.2f, 0.1f);
 
         [Header("The pallet jack")]
-        [Tooltip("Where the jack is parked in the bay, from the bay's middle.")]
-        public Vector2 jackHomeOffset = new Vector2(-1.5f, 3.5f);
+        [Tooltip("Where the jack (11) is parked: the warehouse's north-east corner, near the gates.")]
+        public Vector2 jackHomeSpot = new Vector2(3.8f, 7.6f);
 
-        public float jackHomeYaw = 90f;
+        public float jackHomeYaw = 180f;
 
         [Tooltip("Where the jack rolls relative to whoever is pushing it: ahead of their feet.")]
         public Vector3 jackHandOffset = new Vector3(0f, 0f, 0.55f);
@@ -283,14 +359,20 @@ namespace BoxCo.Data
         public Vector3 jackForkOffset = new Vector3(0f, 0.06f, 0.95f);
 
         [Header("Tools")]
-        [Tooltip("Where the mop's bracket is, from the hall's south wall and along it.")]
-        public Vector2 mopBracketOffset = new Vector2(-2.6f, 0.45f);
+        [Tooltip("The tool panel (21): a pegboard on the warehouse's west wall holding the stamp, the knife " +
+                 "and the rag on a ledge. Flat on the wall, so it takes no floor. z along the wall.")]
+        public float toolPanelZ = 0.9f;
 
-        [Tooltip("The news board on the hall's south wall: x along the wall, y the height of its centre.")]
-        public Vector2 newsBoardOffset = new Vector2(-6.5f, 1.55f);
+        [Tooltip("Height of the ledge the tools stand on.")]
+        public float toolPanelHeight = 1.15f;
 
-        [Tooltip("How high up the wall the mop hangs.")]
-        public float mopRestHeight = 1.25f;
+        public float toolPanelWidth = 1.2f;
+
+        [Tooltip("The mop in its bucket (22), in the staff room's north-west corner.")]
+        public Vector2 mopBucketSpot = new Vector2(-6.9f, -10.2f);
+
+        [Tooltip("The news board (3) on the staff room's north wall: x along the wall, y the height of its centre.")]
+        public Vector2 newsBoardSpot = new Vector2(5f, 1.55f);
 
         public float mopLength = 1.3f;
 
@@ -300,11 +382,12 @@ namespace BoxCo.Data
         public Vector3 mopHandAngles = new Vector3(-22f, 0f, 14f);
 
         [Header("Intake: the scanner and the scales")]
-        [Tooltip("Where the pair stands, measured from the hall's west wall inwards and from its middle.")]
-        public Vector2 intakeOffset = new Vector2(2.2f, -1.6f);
+        [Tooltip("The scanner (19), against the warehouse's north wall near the door to the client zone.")]
+        public Vector2 scannerSpot = new Vector2(-2.2f, 8.1f);
 
-        [Tooltip("Distance between the two instruments along the wall.")]
-        public float intakeSpacing = 2f;
+        [Tooltip("Where the scales (20) stand once bought: the middle of the warehouse. T10 puts them on a " +
+                 "pallet.")]
+        public FloorSpot scalesSpot = new FloorSpot(0f, 1.5f, 0f);
 
         [Tooltip("Whether the depot owns the scales on day one. Without them no heavy cargo arrives.")]
         public bool startsWithScales = false;
@@ -342,6 +425,10 @@ namespace BoxCo.Data
         public Color scalesNeedleColor = new Color(0.15f, 0.15f, 0.17f);
 
         [Header("The utiliser (hopeless cargo goes down here for a pittance)")]
+        [Tooltip("Not on the scheme (§04 «ящик утилизации» still exists): kept in the warehouse, next to the " +
+                 "repair table (tech plan C164).")]
+        public Vector2 utiliserSpot = new Vector2(6.9f, -3.3f);
+
         public Vector3 utiliserSize = new Vector3(1.6f, 1.1f, 1.6f);
         public Color utiliserColor = new Color(0.3f, 0.32f, 0.3f);
 
@@ -349,15 +436,19 @@ namespace BoxCo.Data
         public Color puddleColor = new Color(0.35f, 0.5f, 0.62f, 0.6f);
 
         [Header("Racks (measured in storage cells, not metres)")]
-        [Tooltip("Zones alternate between the two rows: even zones south, odd zones north.")]
-        public float rackRowSouthZ = -3.4f;
-
-        public float rackRowNorthZ = 3.4f;
-        public float rackSpacing = 5.4f;
+        [Tooltip("Where each zone's rack stands, by zone. Zone 0 is the starting shelf (9) along the " +
+                 "warehouse's west wall; the others are where a bought one lands until it is moved.")]
+        public FloorSpot[] rackSpots =
+        {
+            new FloorSpot(-7.4f, -5.6f, 90f),
+            new FloorSpot(-4.2f, -8.4f, 0f),
+            new FloorSpot(-7.4f, -2.6f, 90f),
+            new FloorSpot(-1f, -8.4f, 0f)
+        };
 
         [Tooltip("Racks the depot opens with, zone 0 upwards. The rest of the zones are bought, and cargo " +
                  "is only ever addressed to a zone that has a rack.")]
-        public int startingRacks = 2;
+        public int startingRacks = 1;
         public int rackShelfCount = 2;
         public int shelfCellsWide = 20;
         public int shelfCellsDeep = 8;
@@ -465,7 +556,7 @@ namespace BoxCo.Data
                  "and this is what turns each step into a slide. Lower is dreamier, higher is snappier.")]
         public float skyEaseSpeed = 0.8f;
 
-        [Header("Depot lamps (the hall has no roof, so these are what night leaves behind)")]
+        [Header("Depot lamps (under the roofs, these are most of what the crew works by)")]
         public float lampHeight = 3.6f;
 
         [Tooltip("Brightest each lamp burns, at full night.")]
@@ -477,8 +568,10 @@ namespace BoxCo.Data
         [Header("Colours")]
         public Color floorColor = new Color(0.32f, 0.32f, 0.34f);
         public Color wallColor = new Color(0.55f, 0.53f, 0.48f);
-        public Color dockFloorColor = new Color(0.42f, 0.36f, 0.24f);
-        public Color customerFloorColor = new Color(0.26f, 0.33f, 0.4f);
+        [Tooltip("The yard's asphalt apron.")]
+        public Color dockFloorColor = new Color(0.36f, 0.37f, 0.39f);
+        public Color customerFloorColor = new Color(0.78f, 0.74f, 0.66f);
+        public Color staffFloorColor = new Color(0.62f, 0.5f, 0.36f);
 
         /// <summary>Zone label for a zone index, safe against a short or empty list.</summary>
         public string ZoneLabel(int zone)

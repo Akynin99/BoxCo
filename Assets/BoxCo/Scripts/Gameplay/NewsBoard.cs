@@ -5,7 +5,7 @@ using UnityEngine;
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// The board on the hall wall where the day's news is pinned (GDD §01: the morning shows "новости
+    /// The board on the staff room wall where the day's news is pinned (GDD §01: the morning shows "новости
     /// мира, события и изменившиеся условия"). Aiming at it reads the headline; the hud opens the full
     /// item while it is aimed at, and on its own for the length of the morning.
     ///
@@ -29,12 +29,16 @@ namespace BoxCo.Gameplay
 
     public static class NewsBoardBuilder
     {
-        /// <summary>A cork board with a few sheets pinned to it, facing +Z, its back against a wall at `at`.</summary>
-        public static void Build(Transform root, VisualTheme theme, Vector3 at)
+        /// <summary>
+        /// A cork board with a few sheets pinned to it, its back against a wall at `at`, facing local +Z
+        /// turned by `yaw`. Flat on the wall, so it takes no floor (prototype scene §4.2).
+        /// </summary>
+        public static void Build(Transform root, VisualTheme theme, Vector3 at, float yaw)
         {
             var board = new GameObject("NewsBoard").transform;
             board.SetParent(root, false);
             board.localPosition = at;
+            board.localRotation = Quaternion.Euler(0f, yaw, 0f);
 
             var size = new Vector3(1.3f, 0.9f, 0.04f);
             PartKit.Box(board, "Frame", Vector3.zero, size + new Vector3(0.08f, 0.08f, 0f),

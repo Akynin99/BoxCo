@@ -2,8 +2,8 @@
 {
     /// <summary>
     /// What part of the day the depot is in. No phase ends on a timer: each one ends with an event or a
-    /// button, which is GDD v2's first law. The two vehicle phases and the mail car are theatre with a
-    /// fixed length, which is pacing rather than pressure - nothing can be lost during them.
+    /// button, which is GDD v2's first law. The two vehicle phases are theatre with a fixed length,
+    /// which is pacing rather than pressure - nothing can be lost during them.
     ///
     /// This is also the gate on what the host will accept at all - a request that makes no sense in the
     /// current phase is refused rather than defended against everywhere it could go wrong.
@@ -14,16 +14,10 @@
         Idle = 0,
 
         /// <summary>
-        /// The crew is aboard the mail car and the depot is empty. This is where a session sits between
-        /// being created and being started, however long that takes. Late joiners skip it entirely.
+        /// The crew is gathered in the staff room and the day has not begun. This is where a session sits
+        /// between being created and being started, however long that takes. Late joiners skip it entirely.
         /// </summary>
         Waiting = 4,
-
-        /// <summary>
-        /// The mail car is pulling in: scenery outside its windows slows to a stop, and its door opens
-        /// at the end. Only ever happens once per session - later days start from the depot floor.
-        /// </summary>
-        TrainArriving = 7,
 
         /// <summary>
         /// The look-around beat: yesterday's pallet stands untouched, the night's consequences are on

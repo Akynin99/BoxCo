@@ -60,9 +60,7 @@ namespace BoxCo.Gameplay
                 source.maxDistance = audio.ambienceMaxDistance;
                 source.dopplerLevel = 0f;
 
-                // Not registered with the audio bus: the gate owns this volume outright, every frame,
-                // sliders included, because two writers taking turns is how a volume ends up wrong.
-                go.AddComponent<AmbienceGate>().Configure(source, audio.ambienceVolume);
+                AudioBuses.Register(source, AudioBus.Effects, audio.ambienceVolume);
 
                 // Offset the start of each loop so four copies of one clip do not phase into a single tone.
                 source.time = Random.Range(0f, audio.ambienceLoop.length);

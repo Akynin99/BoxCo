@@ -54,11 +54,6 @@ namespace BoxCo.Gameplay
         /// </summary>
         private readonly SyncVar<uint> _phaseStartTick = new SyncVar<uint>(0);
 
-        /// <summary>
-        /// The tick the empty mail car was released, or zero while it is still docked. Set once, when the
-        /// last player steps off after the first morning begins; every client derives the departure from it.
-        /// </summary>
-        private readonly SyncVar<uint> _trainLeftTick = new SyncVar<uint>(0);
         private readonly SyncVar<ShiftReport> _report = new SyncVar<ShiftReport>(default);
 
         /// <summary>Everything that happened today, in order, with whose fault it was.</summary>
@@ -414,9 +409,6 @@ namespace BoxCo.Gameplay
                     case ShiftPhase.Morning:
                         return Fraction(balance.morningSeconds);
 
-                    case ShiftPhase.TrainArriving:
-                        return Fraction(balance.trainArrivalSeconds);
-
                     case ShiftPhase.TruckArriving:
                         return Fraction(balance.truckArrivalSeconds);
 
@@ -445,24 +437,6 @@ namespace BoxCo.Gameplay
 
         /// <summary>Tunables, for presentation that has to agree with the host about how long things take.</summary>
         public BalanceConfig Balance => _registry != null ? _registry.Balance : null;
-
-        public bool TrainDeparted => _trainLeftTick.Value != 0;
-
-        public float SecondsSinceTrainLeft
-        {
-            get
-            {
-                if (_trainLeftTick.Value == 0)
-                {
-                    return 0f;
-                }
-
-                uint now = TimeManager.Tick;
-                return now <= _trainLeftTick.Value
-                    ? 0f
-                    : (float)((now - _trainLeftTick.Value) * TimeManager.TickDelta);
-            }
-        }
 
         public override void OnStartClient()
         {
@@ -508,8 +482,8 @@ namespace BoxCo.Gameplay
 
             SeedStartingEquipment();
 
-            // The day does not start with the session. Everyone waits aboard the car until somebody
-            // presses the button, which is the entire point of having a car.
+            // The day does not start with the session. Everyone waits in the staff room until somebody
+            // presses the button on its wall.
             SetPhase(ShiftPhase.Waiting);
         }
 
@@ -534,10 +508,6 @@ namespace BoxCo.Gameplay
             {
                 uint slept = TimeManager.Tick - _pausedAtTick;
                 _phaseStartTick.Value += slept;
-                if (_trainLeftTick.Value != 0)
-                {
-                    _trainLeftTick.Value += slept;
-                }
             }
 
             Time.timeScale = paused ? 0f : 1f;
@@ -573,17 +543,6 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            if (_phase.Value == ShiftPhase.TrainArriving)
-            {
-                if (SecondsInPhase >= _registry.Balance.trainArrivalSeconds)
-                {
-                    SetPhase(ShiftPhase.Morning);
-                }
-
-                return;
-            }
-
-            ReleaseTrainWhenEmpty();
             RemoveEmptyPallets();
             ServerUpdateWorkProgress();
 
@@ -625,56 +584,6 @@ namespace BoxCo.Gameplay
 
                     break;
             }
-        }
-
-        /// <summary>
-        /// Lets the mail car go once the first morning has begun and nobody is left aboard or in its
-        /// doorway. The host is the only machine that can decide this, because it is the only one holding
-        /// everyone's replicated position. It stamps a tick and never touches the car itself.
-        /// </summary>
-        private void ReleaseTrainWhenEmpty()
-        {
-            if (_trainLeftTick.Value != 0 || _registry.Greybox == null)
-            {
-                return;
-            }
-
-            // Never while the crew is still boarding. This ran during Waiting once, and at session start the
-            // avatar list is briefly empty because nobody has spawned yet - which read as "everyone has
-            // left", released the car, and squeezed the first player through the wall of a carriage that was
-            // already pulling out from under them.
-            if (_phase.Value == ShiftPhase.Idle || _phase.Value == ShiftPhase.Waiting
-                || _phase.Value == ShiftPhase.TrainArriving)
-            {
-                return;
-            }
-
-            Bounds clearance = DepotGreyboxBuilder.TrainClearance(_registry.Greybox);
-            bool anyoneKnown = false;
-            foreach (NetworkPlayer player in NetworkPlayer.All)
-            {
-                if (player == null)
-                {
-                    continue;
-                }
-
-                anyoneKnown = true;
-                if (clearance.Contains(player.transform.position))
-                {
-                    return;
-                }
-            }
-
-            // An empty list is somebody who has not spawned, not somebody who has left. The host always has
-            // an avatar once the session is really running, so a car released off an empty list is always
-            // wrong.
-            if (!anyoneKnown)
-            {
-                return;
-            }
-
-            _trainLeftTick.Value = TimeManager.Tick;
-            Debug.Log("[BOXCO] Everyone is off the mail car, so it pulls out.");
         }
 
         /// <summary>
@@ -771,7 +680,7 @@ namespace BoxCo.Gameplay
         // impatient press.
         // -------------------------------------------------------------------------------------------------
 
-        /// <summary>Starts the session's first day and brings the crew in aboard the mail car.</summary>
+        /// <summary>Starts the session's first day. The crew is already in the depot, so the morning begins at once.</summary>
         [ServerRpc(RequireOwnership = false)]
         public void ServerRequestStartShift(NetworkConnection sender = null)
         {
@@ -781,7 +690,7 @@ namespace BoxCo.Gameplay
             }
 
             PrepareDayOne();
-            SetPhase(ShiftPhase.TrainArriving);
+            SetPhase(ShiftPhase.Morning);
         }
 
         /// <summary>The red button in the bay: sends the loaded vehicle away.</summary>
@@ -1050,12 +959,7 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>Where the first day's pallet stands: in the bay, clear of the vehicle's run.</summary>
-        private Vector3 FirstPalletSpot()
-        {
-            DepotGreyboxConfig greybox = _registry.Greybox;
-            float bayCentreX = -(greybox.hallSize.x * 0.5f + greybox.truckBaySize.x * 0.5f);
-            return new Vector3(bayCentreX + greybox.firstPalletOffset.x, 0f, greybox.firstPalletOffset.y);
-        }
+        private Vector3 FirstPalletSpot() => DepotGreyboxBuilder.FirstPalletSpot(_registry.Greybox);
 
         public IEnumerable<RubbishRecord> RubbishRecords => _rubbish;
 

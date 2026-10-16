@@ -179,7 +179,7 @@ namespace BoxCo.Gameplay
         }
     }
 
-    /// <summary>Builds cabins for the customer side, beside the queue - one per equipment record.</summary>
+    /// <summary>Builds cabins in the client zone - one per equipment record.</summary>
     public static class FittingRoomBuilder
     {
         /// <summary>
@@ -261,13 +261,33 @@ namespace BoxCo.Gameplay
             return cabin;
         }
 
-        /// <summary>Where one cabin stands: in a row on the customer side, clear of the queue.</summary>
-        public static Vector3 CabinSpot(DepotGreyboxConfig config, int index)
+        /// <summary>
+        /// Where one cabin stands and which way its door faces: along the client zone's south wall, clear
+        /// of the queue. A cabin past the end of the list carries on the row at the last two spots' step.
+        /// </summary>
+        public static FloorSpot CabinPlacement(DepotGreyboxConfig config, int index)
         {
-            float wallZ = config.hallSize.y * 0.5f + config.customerRoomSize.y;
-            float x = config.fittingRowOffset.x + index * config.fittingCabinSpacing;
-            return new Vector3(x, 0f, wallZ + config.fittingRowOffset.y);
+            FloorSpot[] spots = config.cabinSpots;
+            if (spots == null || spots.Length == 0)
+            {
+                return new FloorSpot(0f, 0f, 0f);
+            }
+
+            if (index < spots.Length)
+            {
+                return spots[Mathf.Max(0, index)];
+            }
+
+            FloorSpot last = spots[spots.Length - 1];
+            Vector2 step = spots.Length > 1 ? last.position - spots[spots.Length - 2].position : new Vector2(-1.8f, 0f);
+            return new FloorSpot(
+                last.position.x + step.x * (index - spots.Length + 1),
+                last.position.y + step.y * (index - spots.Length + 1),
+                last.yaw);
         }
+
+        /// <summary>Where one cabin stands, without its facing.</summary>
+        public static Vector3 CabinSpot(DepotGreyboxConfig config, int index) => CabinPlacement(config, index).Point;
 
         private static void CreateBox(Transform parent, string name, Vector3 centre, Vector3 size, Material material)
         {

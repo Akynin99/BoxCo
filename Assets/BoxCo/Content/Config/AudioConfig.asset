@@ -16,12 +16,6 @@ MonoBehaviour:
   ambienceVolume: 0.7
   ambienceMinDistance: 3
   ambienceMaxDistance: 22
-  trainWheelLoop: {fileID: 8300000, guid: 74dc3e6d62e7980438a3a76f27215d7b, type: 3}
-  trainVolume: 0.85
-  trainPitchSlow: 0.72
-  trainPitchCruise: 1
-  trainMinDistance: 6
-  trainMaxDistance: 45
   truckEngineLoop: {fileID: 8300000, guid: 991dd599a73a86e48b13912622264b95, type: 3}
   truckVolume: 0.8
   truckPitchIdle: 0.8

@@ -29,7 +29,6 @@
 
 | Поле в конфиге | Что искать | Длина | Заметки |
 |---|---|---|---|
-| `trainWheelLoop` | стук колёс поезда изнутри вагона | 5–15 с | Тот самый. Ровный ритм без гудков и объявлений — код сам меняет высоту и громкость по скорости |
 | `truckEngineLoop` | дизельный двигатель грузовика на ходу | 5–10 с | Ровные обороты, без запуска и глушения — они получатся сами |
 | `garageDoorLoop` | роллетные / секционные ворота, движение | 2–5 с | Рокот и лязг цепи. Играет ровно пока ворота едут |
 | `fittingRustle` | шуршание плёнки и скотча за закрытой дверью | 3–8 с | Играет, пока клиент в примерочной |
@@ -66,7 +65,7 @@
 Audio](https://pixabay.com/sound-effects/), [Kenney](https://kenney.nl/assets?q=audio) — у Kenney
 готовые наборы UI-щелчков под CC0, для `uiClick` и `uiHover` это самый быстрый путь.
 
-Поисковые слова: `train wheels loop interior`, `truck diesel idle loop`, `rolling shutter door`,
+Поисковые слова: `truck diesel idle loop`, `rolling shutter door`,
 `air brake hiss`, `industrial button click`, `ui click`.
 
 ## Что уже озвучено кодом

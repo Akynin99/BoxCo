@@ -50,7 +50,7 @@ namespace BoxCo.Gameplay
         private void BuildGround(VisualTheme theme)
         {
             // One big soft-green slab. No collider: the visitor's height is held by the controller, and
-            // an exhibition where you can stand inside the train is a feature.
+            // an exhibition where you can stand inside the truck is a feature.
             PartKit.Box(transform, "Ground", new Vector3(0f, -0.11f, 0f),
                 new Vector3(160f, 0.2f, 160f), MaterialKit.Matte(theme.grass));
         }
@@ -62,9 +62,6 @@ namespace BoxCo.Gameplay
         private void BuildExhibits(VisualTheme theme, DepotGreyboxConfig greybox, BalanceConfig balance)
         {
             // Vehicles.
-            Transform train = TrainBuilder.Build(greybox, new Vector3(-12f, 0f, 14f), transform);
-            EnvironmentKit.Rails(train, theme, greybox.trainCarLength + 6f, 1.6f);
-
             Transform truck = TruckBuilder.Build(greybox, balance, new Vector3(8f, 0f, 14f), transform);
             truck.localRotation = Quaternion.Euler(0f, 25f, 0f);
 

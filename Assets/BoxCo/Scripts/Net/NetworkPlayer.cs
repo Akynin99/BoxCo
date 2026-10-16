@@ -241,23 +241,12 @@ namespace BoxCo.Net
         }
 
         /// <summary>
-        /// Puts a newly spawned player where the session currently is.
-        ///
-        /// Somebody arriving before the shift starts belongs in the waiting room; somebody who joined halfway
-        /// through a day belongs on the depot floor, because the room they missed has nothing in it and no
-        /// way out. One check, and late joining needs no special case anywhere else.
+        /// Puts a newly spawned player in the staff room. It is the lobby before the first shift and the
+        /// door into the depot after it, so a late joiner needs no special case.
         /// </summary>
         private void PlaceOnArrival()
         {
-            GameSession session = GameSession.Instance;
-            bool aboard = session == null
-                          || session.Phase == ShiftPhase.Idle
-                          || session.Phase == ShiftPhase.Waiting
-                          || session.Phase == ShiftPhase.TrainArriving;
-
-            Teleport(aboard
-                ? DepotGreyboxBuilder.WaitingStand(Greybox, OwnerId)
-                : DepotGreyboxBuilder.CrewSpawn(Greybox, OwnerId));
+            Teleport(DepotGreyboxBuilder.CrewSpawn(Greybox, OwnerId));
         }
 
         /// <summary>

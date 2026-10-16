@@ -275,20 +275,20 @@ namespace BoxCo.Gameplay
     public static class ToolRackBuilder
     {
         /// <summary>
-        /// The base desk: the stamp in its holder, the rag beside it, the tablet that opens the
-        /// editor, and the unrolled drum lying ready but switched off.
-        ///
-        /// One piece of furniture rather than two, because §02.1's holder and the stamp's home are the
-        /// same thing - "put the stamp back" and "put the stamp in the machine" are one gesture.
+        /// The player's desk in the staff room (prototype scene, 4): the laptop that buys things at night,
+        /// the tablet that opens the stamp editor, and the unrolled drum lying ready but switched off.
+        /// Whoever uses it stands on its local -Z side.
         /// </summary>
         public static void BuildBaseDesk(
-            Transform root, DepotGreyboxConfig config, BalanceConfig balance, VisualTheme theme, Vector3 at)
+            Transform root, DepotGreyboxConfig config, BalanceConfig balance, VisualTheme theme, Vector3 at,
+            float yaw)
         {
             Visual.StampSlots.Ensure(balance.stampSlots, config.stampInkColor);
 
             var desk = new GameObject("BaseDesk").transform;
             desk.SetParent(root, false);
             desk.localPosition = at;
+            desk.localRotation = Quaternion.Euler(0f, yaw, 0f);
 
             float top = config.baseDeskHeight;
             Material metal = MaterialKit.Matte(theme.metalDark);
@@ -300,6 +300,11 @@ namespace BoxCo.Gameplay
                 PartKit.Box(desk, "Leg", new Vector3(s * 0.62f, top * 0.5f, 0f),
                     new Vector3(0.07f, top, 0.5f), metal);
             }
+
+            // Solid below the top only, so the laptop and the tablet above it are still what the aim finds.
+            var body = desk.gameObject.AddComponent<BoxCollider>();
+            body.center = new Vector3(0f, (top - 0.04f) * 0.5f, 0f);
+            body.size = new Vector3(1.4f, top - 0.04f, 0.6f);
 
             // The tablet: a slate of card on a little easel, pressed to start drawing.
             var tablet = new GameObject("Tablet").transform;
@@ -319,23 +324,13 @@ namespace BoxCo.Gameplay
                 out Renderer field, out Transform pencil, out Transform doneTab, out Transform viewPose,
                 out Transform rig);
 
-            BuildTool(desk, ToolKind.Stamp, new Vector3(-0.45f, top + 0.03f, 0f), config, theme, balance);
-            BuildTool(desk, ToolKind.Rag, new Vector3(-0.15f, top + 0.03f, 0.02f), config, theme, balance);
-            BuildTool(desk, ToolKind.Knife, new Vector3(0.1f, top + 0.03f, -0.12f), config, theme, balance);
-
-            // The ledger: a closed book at the other end of the desk, where the money goes at night.
-            var ledger = new GameObject("Ledger").transform;
-            ledger.SetParent(desk, false);
-            ledger.localPosition = new Vector3(-0.42f, top + 0.03f, 0.02f);
-            ledger.localRotation = Quaternion.Euler(0f, -8f, 0f);
-            PartKit.Box(ledger, "Cover", new Vector3(0f, 0.02f, 0f), new Vector3(0.24f, 0.04f, 0.32f),
-                MaterialKit.Matte(theme.cardboardDark), 0.004f);
-            PartKit.Box(ledger, "Pages", new Vector3(0.01f, 0.02f, 0f), new Vector3(0.22f, 0.03f, 0.3f),
-                MaterialKit.Matte(theme.label));
-            var ledgerProbe = ledger.gameObject.AddComponent<BoxCollider>();
-            ledgerProbe.center = new Vector3(0f, 0.03f, 0f);
-            ledgerProbe.size = new Vector3(0.28f, 0.08f, 0.36f);
-            ledger.gameObject.AddComponent<ShopLedger>();
+            // The laptop at the other end of the desk, screen towards whoever stands there: purchases,
+            // expansion and, later, letters and progression (prototype scene §5.1).
+            Transform laptop = DecorKit.Laptop(desk, theme, new Vector3(-0.4f, top + 0.003f, 0.05f), 180f);
+            var laptopProbe = laptop.gameObject.AddComponent<BoxCollider>();
+            laptopProbe.center = new Vector3(0f, 0.1f, 0f);
+            laptopProbe.size = new Vector3(0.38f, 0.24f, 0.3f);
+            laptop.gameObject.AddComponent<ShopLedger>();
 
             // Added last, when everything it is handed already exists.
             tablet.gameObject.AddComponent<BaseDesk>()
@@ -429,13 +424,33 @@ namespace BoxCo.Gameplay
             return panels;
         }
 
+        /// <summary>
+        /// The tool panel on the warehouse wall (prototype scene, 21): a pegboard with the stamp, the knife
+        /// and the rag standing on its ledge. `at` is the middle of the ledge, against the wall face; the
+        /// panel faces local +Z, away from the wall.
+        /// </summary>
+        public static void BuildToolPanel(
+            Transform root, DepotGreyboxConfig config, BalanceConfig balance, VisualTheme theme, Vector3 at,
+            float yaw)
+        {
+            Visual.StampSlots.Ensure(balance.stampSlots, config.stampInkColor);
+
+            Transform panel = DecorKit.Pegboard(root, theme, at, yaw, config.toolPanelWidth);
+            panel.name = "ToolPanel";
+
+            float step = config.toolPanelWidth / 3f;
+            BuildTool(panel, ToolKind.Stamp, new Vector3(-step, 0f, 0.07f), config, theme, balance);
+            BuildTool(panel, ToolKind.Knife, new Vector3(0f, 0f, 0.07f), config, theme, balance);
+            BuildTool(panel, ToolKind.Rag, new Vector3(step, 0f, 0.07f), config, theme, balance);
+        }
+
         /// <summary>One tool, its home, and the little extras a tool with a face needs.</summary>
         private static void BuildTool(
-            Transform desk, ToolKind kind, Vector3 at, DepotGreyboxConfig config, VisualTheme theme,
+            Transform holder, ToolKind kind, Vector3 at, DepotGreyboxConfig config, VisualTheme theme,
             BalanceConfig balance)
         {
             var home = new GameObject($"{kind}Home").transform;
-            home.SetParent(desk, false);
+            home.SetParent(holder, false);
             home.localPosition = at;
 
             Transform tool;
@@ -464,8 +479,8 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// The pallet jack, parked against the bay wall. It is the one tool with no hook: it stands on
-        /// the floor, and "in its place" is a painted rectangle.
+        /// The pallet jack, parked in the warehouse by the gates. It is the one tool with no hook: it stands
+        /// on the floor, and "in its place" is a painted rectangle.
         /// </summary>
         public static void BuildJack(Transform root, DepotGreyboxConfig config, VisualTheme theme, Vector3 at)
         {
@@ -483,25 +498,17 @@ namespace BoxCo.Gameplay
             shared.ConfigureGrounded();
         }
 
-        public static void Build(Transform root, DepotGreyboxConfig config, VisualTheme theme, Vector3 at)
+        /// <summary>The mop standing in its bucket in the staff room (prototype scene, 22).</summary>
+        public static void BuildMopBucket(Transform root, DepotGreyboxConfig config, VisualTheme theme, Vector3 at)
         {
-            var bracket = new GameObject("MopBracket").transform;
-            bracket.SetParent(root, false);
-            bracket.localPosition = at;
+            Transform bucket = DecorKit.MopBucket(root, theme, at);
 
-            Material metal = MaterialKit.Matte(theme.metalDark);
-            PartKit.Box(bracket, "Plate", new Vector3(0f, config.mopRestHeight, -0.06f),
-                new Vector3(0.1f, 0.24f, 0.05f), metal);
-
-            PartKit.Cylinder(bracket, "Hook", new Vector3(0f, config.mopRestHeight, -0.02f),
-                0.02f, 0.1f, metal, 6).transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
-
-            // "In its place" is a transform, not a position: the mop stands on the floor and leans
-            // back into the hook, which is where a mop actually lives and what the hook is for.
+            // "In its place" is a transform, not a position: the mop stands in the bucket, leaning on its
+            // rim, which is where a mop actually lives.
             var home = new GameObject("MopHome").transform;
-            home.SetParent(bracket, false);
-            home.localPosition = new Vector3(0f, 0.02f, 0f);
-            home.localRotation = Quaternion.Euler(14f, 0f, 0f);
+            home.SetParent(bucket, false);
+            home.localPosition = new Vector3(0f, 0.04f, -0.04f);
+            home.localRotation = Quaternion.Euler(-8f, 0f, 0f);
 
             Transform mop = ToolKit.Mop(root, theme, config.mopLength);
             mop.SetParent(home, false);

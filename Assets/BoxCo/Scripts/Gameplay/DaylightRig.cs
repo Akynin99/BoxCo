@@ -162,13 +162,8 @@ namespace BoxCo.Gameplay
                 case ShiftPhase.Waiting:
                     return 0f;
 
-                case ShiftPhase.TrainArriving:
-                    from = 0f;
-                    to = 0.04f;
-                    break;
-
                 case ShiftPhase.Morning:
-                    from = 0.04f;
+                    from = 0f;
                     to = 0.12f;
                     break;
 

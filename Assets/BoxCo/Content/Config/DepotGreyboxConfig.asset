@@ -12,17 +12,34 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b0c00008000000000000000000000000, type: 3}
   m_Name: DepotGreyboxConfig
   m_EditorClassIdentifier:
-  hallSize: {x: 24, y: 16}
+  warehouseSize: {x: 16, y: 18}
   wallHeight: 4
   wallThickness: 0.3
-  doorWidth: 3
+  doorWidth: 1.6
+  doorHeight: 2.3
+  clientZoneSize: {x: 12.5, y: 12.5}
+  staffRoomSize: {x: 16, y: 10.5}
+  yardSize: {x: 11, y: 13}
+  yardWallHeight: 2.4
+  clientDoorZ: 6
+  staffDoorX: 1.5
+  entranceWidth: 2
   ceilingColor: {r: 0.42, g: 0.44, b: 0.48, a: 1}
-  skylightSize: {x: 7, y: 4.5}
-  skylightOffset: {x: 0, y: 0}
-  truckBaySize: {x: 12, y: 12}
+  skylightSize: {x: 5, y: 4}
+  skylightOffset: {x: 0, y: 1}
+  roadDistance: 11
+  roadWidth: 6
+  gateWidth: 5
+  gateCentreZ: 2
+  yardFootpathWidth: 2.5
+  skipSpot:
+    position: {x: 16.8, y: -2.4}
+    yaw: 0
+  skipSize: {x: 2, y: 1.3, z: 1.4}
   palletBaseHeight: 0.12
   palletBaseColor: {r: 0.5, g: 0.4, b: 0.24, a: 1}
   palletFilmColor: {r: 0.75, g: 0.8, b: 0.85, a: 0.35}
+  firstPalletSpot: {x: 4.6, y: 4.4}
   furnitureGhostFree: {r: 0.45, g: 0.85, b: 0.5, a: 0.35}
   furnitureGhostBlocked: {r: 0.9, g: 0.35, b: 0.3, a: 0.35}
   truckBedCells: {x: 30, y: 25}
@@ -31,48 +48,45 @@ MonoBehaviour:
   truckPanelThickness: 0.12
   truckColor: {r: 0.3, g: 0.36, b: 0.44, a: 1}
   truckStreetDistance: 14
-  dockWindowWidth: 2.4
-  dockWindowSillHeight: 1.2
-  dockWindowHeight: 1.3
-  dockWindowOffset: 3.2
   dispatchButtonHeight: 1.3
   dispatchButtonSize: {x: 0.5, y: 0.5, z: 0.12}
   dispatchButtonColor: {r: 0.72, g: 0.24, b: 0.2, a: 1}
-  customerRoomSize: {x: 14, y: 7}
   serviceWindowCount: 1
-  serviceWindowWidth: 3
-  windowSillHeight: 1.1
-  windowOpeningHeight: 1.4
+  serviceCounterSpot: {x: -10.8, y: 6}
+  serviceCounterLengthCells: 30
   serviceCounterDepthCells: 10
   serviceCounterHeadroomCells: 13
-  customerStandOffset: 1.1
+  serviceCounterHeight: 0.95
+  customerStandOffset: 0.7
+  customerQueueStart: -1
   customerQueueSpacing: 1.3
-  customerApproachDistance: 6
+  customerApproachDistance: 13
   customerSpeechHeight: 2.05
   customerSpeechDistance: 9
+  waitingChairCount: 4
+  waitingChairsStart: {x: -19.85, y: 6.5}
+  waitingChairSpacing: 1
+  coolerSpot: {x: -19.75, y: -2.9}
+  clientBinSpot: {x: -18.7, y: -3}
+  openButtonZ: 3.8
   openButtonHeight: 1.3
   openButtonSize: {x: 0.5, y: 0.5, z: 0.12}
   openButtonColor: {r: 0.35, g: 0.6, b: 0.38, a: 1}
-  trainCarLength: 12
-  trainCarWidth: 3
-  trainInteriorHeight: 2.5
-  trainPanelThickness: 0.12
-  trainFloorHeight: 0.15
-  trainDoorWidth: 2
-  trainDoorHeight: 2.4
-  trainWindowCount: 3
-  trainWindowWidth: 1.6
-  trainWindowSillHeight: 1.05
-  trainWindowHeight: 1
-  trainColor: {r: 0.24, g: 0.34, b: 0.31, a: 1}
-  sceneryDistance: 5
-  sceneryLength: 90
-  sceneryPostSpacing: 7.5
+  crewSpawnSpot: {x: 0, y: -14.5}
+  crewSpacing: 1.6
+  lobbyButtonsX: -3
   waitingButtonHeight: 1.3
   waitingButtonSize: {x: 0.6, y: 0.6, z: 0.14}
   inviteButtonColor: {r: 0.36, g: 0.52, b: 0.72, a: 1}
   startButtonColor: {r: 0.35, g: 0.6, b: 0.38, a: 1}
-  crewSpacing: 1.6
+  sofaSpot:
+    position: {x: 7.35, y: -18.85}
+    yaw: 0
+  coffeeTableSpot: {x: 5.6, y: -16.8}
+  plantSpot: {x: -7.3, y: -18.95}
+  coffeeCornerSpot:
+    position: {x: -1.2, y: -19.05}
+    yaw: 0
   rackZones:
   - "АД"
   - "БХ"
@@ -83,35 +97,26 @@ MonoBehaviour:
   - {r: 0.35, g: 0.55, b: 0.8, a: 1}
   - {r: 0.45, g: 0.7, b: 0.4, a: 1}
   - {r: 0.7, g: 0.45, b: 0.7, a: 1}
-  fridgeOffsetX: -7.5
+  fridgeSpot:
+    position: {x: -5.3, y: 8.35}
+    yaw: 0
   fridgeCells: {x: 20, y: 8}
   fridgeShelfCount: 2
   fridgeColor: {r: 0.42, g: 0.62, b: 0.78, a: 1}
   startsWithFridge: 0
-  benchOffsetX: 4.5
+  benchSpot:
+    position: {x: 7.25, y: -6.6}
+    yaw: 90
   benchCells: {x: 15, y: 10}
   benchHeadroomCells: 15
   benchHeight: 0.75
   benchColor: {r: 0.52, g: 0.44, b: 0.3, a: 1}
   kitShelfCapacity: 6
   kitColor: {r: 0.8, g: 0.72, b: 0.45, a: 1}
-  startingCabins: 1
-  fittingCabinSize: {x: 1.4, y: 2.2, z: 1.4}
-  fittingCabinSpacing: 1.7
-  fittingRowOffset: {x: -4.5, y: 1.2}
-  fittingShelfHeight: 0.9
-  fittingCabinColor: {r: 0.46, g: 0.42, b: 0.45, a: 1}
-  fittingDoorColor: {r: 0.34, g: 0.31, b: 0.34, a: 1}
-  fittingReturnOffset: {x: 1.6, y: 0.9}
-  rubbishBinOffset: {x: -1.5, y: -4.2}
-  rubbishHandOffset: {x: 0, y: -0.2, z: 0.1}
-  firstPalletOffset: {x: 1.5, y: 0}
-  jackHomeOffset: {x: -1.5, y: 3.5}
-  jackHomeYaw: 90
-  jackHandOffset: {x: 0, y: 0, z: 0.55}
-  jackForkOffset: {x: 0, y: 0.06, z: 0.95}
   stampInkColor: {r: 0.16, g: 0.17, b: 0.2, a: 1}
-  baseDeskOffset: {x: 2.4, y: 1.8}
+  baseDeskSpot:
+    position: {x: -7.2, y: -13.6}
+    yaw: -90
   baseDeskHeight: 0.8
   editorFieldSize: 0.26
   editorViewHeight: 0.42
@@ -119,14 +124,36 @@ MonoBehaviour:
   stampHandOffset: {x: 0.14, y: -0.32, z: 0.06}
   stampHandAngles: {x: -16, y: 0, z: -8}
   stampFocusOffset: {x: 0.04, y: -0.08, z: 0.3}
-  mopBracketOffset: {x: -2.6, y: 0.45}
-  newsBoardOffset: {x: -6.5, y: 1.55}
-  mopRestHeight: 1.25
+  startingCabins: 1
+  cabinSpots:
+  - position: {x: -9, y: -2.6}
+    yaw: 180
+  - position: {x: -10.8, y: -2.6}
+    yaw: 180
+  - position: {x: -12.6, y: -2.6}
+    yaw: 180
+  fittingCabinSize: {x: 1.4, y: 2.2, z: 1.4}
+  fittingShelfHeight: 0.9
+  fittingCabinColor: {r: 0.46, g: 0.42, b: 0.45, a: 1}
+  fittingDoorColor: {r: 0.34, g: 0.31, b: 0.34, a: 1}
+  rubbishBinSpot: {x: 3.6, y: -0.6}
+  rubbishHandOffset: {x: 0, y: -0.2, z: 0.1}
+  jackHomeSpot: {x: 3.8, y: 7.6}
+  jackHomeYaw: 180
+  jackHandOffset: {x: 0, y: 0, z: 0.55}
+  jackForkOffset: {x: 0, y: 0.06, z: 0.95}
+  toolPanelZ: 0.9
+  toolPanelHeight: 1.15
+  toolPanelWidth: 1.2
+  mopBucketSpot: {x: -6.9, y: -10.2}
+  newsBoardSpot: {x: 5, y: 1.55}
   mopLength: 1.3
   mopHandOffset: {x: 0.05, y: -0.55, z: -0.15}
   mopHandAngles: {x: -22, y: 0, z: 14}
-  intakeOffset: {x: 2.2, y: -1.6}
-  intakeSpacing: 2
+  scannerSpot: {x: -2.2, y: 8.1}
+  scalesSpot:
+    position: {x: 0, y: 1.5}
+    yaw: 0
   startsWithScales: 0
   scannerCells: 8
   scannerHeadroomCells: 10
@@ -145,13 +172,20 @@ MonoBehaviour:
   scalesLightColor: {r: 0.25, g: 0.26, b: 0.28, a: 1}
   scalesHeavyColor: {r: 0.78, g: 0.22, b: 0.2, a: 1}
   scalesNeedleColor: {r: 0.15, g: 0.15, b: 0.17, a: 1}
+  utiliserSpot: {x: 6.9, y: -3.3}
   utiliserSize: {x: 1.6, y: 1.1, z: 1.6}
   utiliserColor: {r: 0.3, g: 0.32, b: 0.3, a: 1}
   puddleColor: {r: 0.35, g: 0.5, b: 0.62, a: 0.6}
-  rackRowSouthZ: -3.4
-  rackRowNorthZ: 3.4
-  rackSpacing: 5.4
-  startingRacks: 2
+  rackSpots:
+  - position: {x: -7.4, y: -5.6}
+    yaw: 90
+  - position: {x: -4.2, y: -8.4}
+    yaw: 0
+  - position: {x: -7.4, y: -2.6}
+    yaw: 90
+  - position: {x: -1, y: -8.4}
+    yaw: 0
+  startingRacks: 1
   rackShelfCount: 2
   shelfCellsWide: 20
   shelfCellsDeep: 8
@@ -161,12 +195,12 @@ MonoBehaviour:
   rackShelfThickness: 0.08
   rackSignHeight: 0.16
   rackColor: {r: 0.44, g: 0.43, b: 0.4, a: 1}
-  parcelColor: {r: 0.62, g: 0.5, b: 0.36, a: 1}
   conditionColors:
   - {r: 0.62, g: 0.5, b: 0.36, a: 1}
   - {r: 0.34, g: 0.33, b: 0.3, a: 1}
   - {r: 0.46, g: 0.38, b: 0.29, a: 1}
   - {r: 0.58, g: 0.52, b: 0.44, a: 1}
+  parcelColor: {r: 0.62, g: 0.5, b: 0.36, a: 1}
   storageStripeColors:
   - {r: 0.55, g: 0.55, b: 0.55, a: 1}
   - {r: 0.3, g: 0.55, b: 0.85, a: 1}
@@ -217,5 +251,6 @@ MonoBehaviour:
   lampColor: {r: 1, g: 0.93, b: 0.78, a: 1}
   floorColor: {r: 0.32, g: 0.32, b: 0.34, a: 1}
   wallColor: {r: 0.55, g: 0.53, b: 0.48, a: 1}
-  dockFloorColor: {r: 0.42, g: 0.36, b: 0.24, a: 1}
-  customerFloorColor: {r: 0.26, g: 0.33, b: 0.4, a: 1}
+  dockFloorColor: {r: 0.36, g: 0.37, b: 0.39, a: 1}
+  customerFloorColor: {r: 0.78, g: 0.74, b: 0.66, a: 1}
+  staffFloorColor: {r: 0.62, g: 0.5, b: 0.36, a: 1}

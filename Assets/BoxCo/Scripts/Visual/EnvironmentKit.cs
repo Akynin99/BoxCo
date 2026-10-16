@@ -178,32 +178,6 @@ namespace BoxCo.Visual
             return root;
         }
 
-        /// <summary>A run of track: two rails on sleepers, along Z. Replaces the two long boxes.</summary>
-        public static Transform Rails(Transform parent, VisualTheme theme, float length, float gauge)
-        {
-            var root = new GameObject("Rails").transform;
-            root.SetParent(parent, false);
-
-            Material steel = MaterialKit.Matte(theme.metal);
-            Material sleeperM = MaterialKit.Matte(theme.wood);
-
-            foreach (int s in new[] { -1, 1 })
-            {
-                PartKit.Box(root, "Rail", new Vector3(s * gauge * 0.5f, 0.14f, 0f),
-                    new Vector3(0.1f, 0.12f, length), steel, 0.02f);
-            }
-
-            int sleepers = Mathf.Max(2, Mathf.FloorToInt(length / 0.8f));
-            for (int i = 0; i < sleepers; i++)
-            {
-                float z = -length * 0.5f + (i + 0.5f) * (length / sleepers);
-                PartKit.Box(root, "Sleeper", new Vector3(0f, 0.045f, z),
-                    new Vector3(gauge + 0.7f, 0.09f, 0.24f), sleeperM, 0.015f);
-            }
-
-            return root;
-        }
-
         /// <summary>A stretch of fence: posts and two horizontal bars, along Z.</summary>
         public static Transform Fence(Transform parent, VisualTheme theme, Vector3 at, float length, int seed)
         {

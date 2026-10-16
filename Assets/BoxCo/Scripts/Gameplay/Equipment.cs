@@ -105,54 +105,44 @@ namespace BoxCo.Gameplay
     }
 
     /// <summary>
-    /// Where equipment stands when nobody has said otherwise: the spots the greybox used to build it
-    /// on, kept so a purchase lands somewhere sensible until the crew move it (M9.2). The rack row is
-    /// laid out for the full set of zones so a rack bought later does not shuffle the ones before it.
+    /// Where equipment stands, and which way it faces, when nobody has said otherwise: the spots of the
+    /// prototype scene, kept so a purchase lands somewhere sensible until the crew move it (M9.2). Every
+    /// zone has its own rack spot, so a rack bought later does not shuffle the ones before it.
     /// </summary>
     public static class EquipmentSpots
     {
-        public static Vector3 Default(EquipmentKind kind, int index, DepotGreyboxConfig config, BalanceConfig balance)
+        public static FloorSpot Default(EquipmentKind kind, int index, DepotGreyboxConfig config)
         {
             switch (kind)
             {
                 case EquipmentKind.Rack:
                     return Rack(config, index);
                 case EquipmentKind.Fridge:
-                    return Fridge(config, balance);
+                    return config.fridgeSpot;
                 case EquipmentKind.Scales:
-                    return Scales(config);
+                    return config.scalesSpot;
                 case EquipmentKind.FittingCabin:
-                    return FittingRoomBuilder.CabinSpot(config, index);
+                    return FittingRoomBuilder.CabinPlacement(config, index);
                 default:
-                    return Vector3.zero;
+                    return default;
             }
         }
 
-        public static Vector3 Rack(DepotGreyboxConfig config, int zone)
+        /// <summary>
+        /// A zone's rack spot. Past the end of the list - more zones than spots - racks line up along
+        /// the warehouse's south wall, east of the last spot, rather than piling onto one point.
+        /// </summary>
+        public static FloorSpot Rack(DepotGreyboxConfig config, int zone)
         {
-            int zones = config.rackZones != null ? Mathf.Max(1, config.rackZones.Length) : 1;
-            int southCount = (zones + 1) / 2;
-            int northCount = zones / 2;
+            FloorSpot[] spots = config.rackSpots;
+            if (spots != null && zone >= 0 && zone < spots.Length)
+            {
+                return spots[zone];
+            }
 
-            bool south = zone % 2 == 0;
-            int count = south ? southCount : northCount;
-            int position = zone / 2;
-
-            float x = -(count - 1) * config.rackSpacing * 0.5f + position * config.rackSpacing;
-            float z = south ? config.rackRowSouthZ : config.rackRowNorthZ;
-            return new Vector3(x, 0f, z);
-        }
-
-        public static Vector3 Fridge(DepotGreyboxConfig config, BalanceConfig balance)
-        {
-            float depth = Mathf.Max(1, config.fridgeCells.y) * balance.cellSize;
-            return new Vector3(config.fridgeOffsetX, 0f, config.hallSize.y * 0.5f - depth * 0.5f - 0.4f);
-        }
-
-        public static Vector3 Scales(DepotGreyboxConfig config)
-        {
-            float hallHalfX = config.hallSize.x * 0.5f;
-            return new Vector3(-hallHalfX + config.intakeOffset.x, 0f, config.intakeOffset.y + config.intakeSpacing);
+            int past = spots != null ? zone - spots.Length + 1 : zone + 1;
+            float z = -config.warehouseSize.y * 0.5f + 0.6f;
+            return new FloorSpot(-config.warehouseSize.x * 0.5f + 1.5f + past * 2.4f, z, 0f);
         }
     }
 
@@ -271,15 +261,15 @@ namespace BoxCo.Gameplay
         public static EquipmentRecord Make(
             ushort number, EquipmentKind kind, int index, DepotGreyboxConfig config, BalanceConfig balance)
         {
-            Vector3 at = EquipmentSpots.Default(kind, index, config, balance);
+            FloorSpot at = EquipmentSpots.Default(kind, index, config);
             return new EquipmentRecord
             {
                 Number = number,
                 Kind = (byte)kind,
                 Index = (byte)index,
-                X = at.x,
-                Z = at.z,
-                Yaw = 0f
+                X = at.position.x,
+                Z = at.position.y,
+                Yaw = at.yaw
             };
         }
 

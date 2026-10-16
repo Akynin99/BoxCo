@@ -23,24 +23,6 @@ namespace BoxCo.Data
         public float ambienceMinDistance = 3f;
         public float ambienceMaxDistance = 22f;
 
-        [Header("The mail car")]
-        [Tooltip("Looping wheels-on-rails clatter. Played while the car is travelling and while it pulls " +
-                 "out; its speed drives both the volume and the pitch, so slowing down is heard, not timed.")]
-        public AudioClip trainWheelLoop;
-
-        public float trainVolume = 0.85f;
-
-        [Tooltip("Pitch at a crawl and at full cruise. The gap between them is how much the ear notices " +
-                 "the train slowing; too wide and it sounds like a tape winding down.")]
-        public float trainPitchSlow = 0.72f;
-
-        public float trainPitchCruise = 1f;
-
-        [Tooltip("Heard across the car's interior, gone by the far side of the depot.")]
-        public float trainMinDistance = 6f;
-
-        public float trainMaxDistance = 45f;
-
         [Header("The vehicle")]
         [Tooltip("Looping engine, played only while the vehicle is actually moving. Its speed drives the " +
                  "volume and pitch, so the lorry revs up and settles as it rolls in.")]
