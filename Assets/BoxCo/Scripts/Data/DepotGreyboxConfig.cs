@@ -471,6 +471,9 @@ namespace BoxCo.Data
         [Tooltip("Cells of the scanner's bed. Eight takes the widest shape, which is the point of it.")]
         public int scannerCells = 8;
 
+        [Tooltip("Overall length of the belt, including input, tunnel and output, in metres.")]
+        public float scannerBeltLength = 2.4f;
+
         public int scannerHeadroomCells = 10;
         public float scannerHeight = 0.8f;
         public Color scannerColor = new Color(0.58f, 0.6f, 0.64f);

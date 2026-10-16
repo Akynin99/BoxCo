@@ -61,6 +61,8 @@ namespace BoxCo.Gameplay
         private readonly SyncVar<short> _recipient = new SyncVar<short>(-1);
         private readonly SyncVar<bool> _namePrinted = new SyncVar<bool>(false);
         private readonly SyncVar<byte> _nameFace = new SyncVar<byte>(0);
+        private readonly SyncVar<uint> _scannerEntryTick = new SyncVar<uint>(0);
+        private readonly SyncVar<bool> _scannerFinished = new SyncVar<bool>(false);
         /// <summary>
         /// The marks the crew have put on this box. Replicated, because a mark is the crew's own memory
         /// of what is inside and losing it on a rejoin would lose the whole point of marking.
@@ -115,6 +117,8 @@ namespace BoxCo.Gameplay
         public bool IsOutbound => _outbound.Value;
         public int Recipient => _recipient.Value;
         public bool NamePrinted => _namePrinted.Value;
+        public uint ScannerEntryTick => _scannerEntryTick.Value;
+        public bool ScannerFinished => _scannerFinished.Value;
         public byte NameFace => _nameFace.Value;
 
         /// <summary>Size in cells in the box's own frame: x wide, y tall, z deep. Always whole cells, by design.</summary>
@@ -414,6 +418,25 @@ namespace BoxCo.Gameplay
             _namePrinted.Value = true;
         }
 
+        internal void ServerStartScan(uint tick)
+        {
+            if (!IsServerStarted)
+            {
+                return;
+            }
+
+            _scannerFinished.Value = false;
+            _scannerEntryTick.Value = tick + 1;
+        }
+
+        internal void ServerFinishScan()
+        {
+            if (IsServerStarted)
+            {
+                _scannerFinished.Value = true;
+            }
+        }
+
         /// <summary>
         /// Host only: the client has had it open. Not damage (§02) - it is the ordinary outcome of a
         /// fitting, and the only thing it forbids is handing the same box to somebody else.
@@ -679,6 +702,12 @@ namespace BoxCo.Gameplay
             if (State == ParcelState.Held)
             {
                 reason = "Уже у кого-то в руках";
+                return false;
+            }
+
+            if (Surface != null && Surface.GetComponentInParent<Scanner>() != null && !ScannerFinished)
+            {
+                reason = "Сканер ещё работает";
                 return false;
             }
 

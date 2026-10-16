@@ -44,6 +44,9 @@ MonoBehaviour:
   scalesLight: {fileID: 0}
   scalesHeavy: {fileID: 0}
   scalesVolume: 0.75
+  scannerBeltLoop: {fileID: 0}
+  scannerBeep: {fileID: 0}
+  scannerVolume: 0.6
   placeRefused: {fileID: 0}
   placeRefusedVolume: 0.6
   placeRefusedMinDistance: 1.5

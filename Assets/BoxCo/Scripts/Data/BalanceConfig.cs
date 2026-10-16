@@ -28,6 +28,12 @@ namespace BoxCo.Data
                  "to it is worked out on each machine.")]
         public float customerWalkSpeed = 1.6f;
 
+        [Tooltip("Belt travel speed in metres per second; a pass ends when the parcel reaches the output.")]
+        public float scannerBeltSpeed = 0.65f;
+
+        [Tooltip("Seconds the scanner result remains visible after the parcel exits the tunnel (§02.1).")]
+        public float scannerResultSeconds = 5f;
+
         [Header("Volume (crew-scaled: two players land between the solo and four-player numbers)")]
         [Tooltip("Parcels in day one's pallet with a single player.")]
         public int parcelsDayOneSolo = 10;

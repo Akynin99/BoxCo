@@ -190,6 +190,7 @@ MonoBehaviour:
     yaw: 0
   startsWithScales: 0
   scannerCells: 8
+  scannerBeltLength: 2.4
   scannerHeadroomCells: 10
   scannerHeight: 0.8
   scannerColor: {r: 0.58, g: 0.6, b: 0.64, a: 1}
