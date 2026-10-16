@@ -138,6 +138,18 @@ namespace BoxCo.Gameplay
         private readonly List<PlannedClient> _todayPlan = new List<PlannedClient>();
         private readonly List<PlannedClient> _tomorrowPlan = new List<PlannedClient>();
         private readonly List<Parcel> _scratch = new List<Parcel>();
+
+        // Host only, and not replicated: the night pass is the only reader. Both are rebuilt every night
+        // from the parcels that still exist, so a despawned box leaves nothing behind.
+        private readonly Dictionary<int, int> _wetBlame = new Dictionary<int, int>();
+        private readonly Dictionary<int, CrushCount> _crushCounts = new Dictionary<int, CrushCount>();
+
+        /// <summary>How many layers a heavy box has pressed, and which box it was resting on when it did.</summary>
+        private struct CrushCount
+        {
+            public int Support;
+            public int Layers;
+        }
         private readonly List<Customer> _queue = new List<Customer>();
 
         /// <summary>
@@ -2589,21 +2601,21 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// What the night does to cargo left in the wrong place (GDD v2.1 §03).
+        /// What the night does to cargo left in the wrong place (GDD §03).
         ///
         /// Run as the night ends, so the svodka can name who left what where - and the morning is the
         /// first time anybody sees the damp boxes and the puddles under them. Splitting the accusation
         /// from the sight of it is deliberate, and is the co-op loop the GDD is built around.
         ///
-        /// Four passes, in an order that matters: yesterday's puddles soak what stands in them; cold
-        /// cargo out of the fridge goes damp and becomes a source; every source pushes the wet one
-        /// contact layer further down its tower; and wherever the wet reached a surface tonight, a
-        /// puddle appears there and soaks everything else touching it, the same night.
+        /// The passes, in an order that matters. What was already wet when the night began is remembered
+        /// first, because only that spreads tonight. Then yesterday's puddles soak what stands in them;
+        /// cold cargo out of the fridge goes wet and wets the box it rests on in the same night; every
+        /// box that was already wet wets the one directly under it; the heavy boxes press; and wherever
+        /// a wet box stands on a surface with nothing under it, a puddle appears and soaks what touches it.
         /// </summary>
         private void ServerRunTheNight()
         {
             BalanceConfig balance = _registry.Balance;
-            var wetTonight = new List<(Parcel parcel, int blame)>();
 
             var standing = new List<Puddle>();
             if (PuddleKeeper.Instance != null)
@@ -2620,6 +2632,17 @@ namespace BoxCo.Gameplay
                 }
             }
 
+            // The snapshot that makes the cascade one layer a night: a box first wetted below does not
+            // spread until the next night, whatever order the passes run in.
+            var wetBefore = new HashSet<Parcel>();
+            foreach (Parcel parcel in _scratch)
+            {
+                if (parcel.Wet)
+                {
+                    wetBefore.Add(parcel);
+                }
+            }
+
             // 1. Standing in a puddle. Only the box actually touching the surface - anything stacked on
             // it is above the wet, which is a reason to stack rather than scatter.
             foreach (Parcel parcel in _scratch)
@@ -2633,99 +2656,66 @@ namespace BoxCo.Gameplay
                 {
                     if (puddle != null && puddle.Covers(parcel.transform.position, parcel.BottomY))
                     {
-                        Wet(parcel, DamageCause.Soaked, parcel.LastHandledBy, wetTonight);
+                        Wet(parcel, DamageCause.Soaked, parcel.LastHandledBy);
                         break;
                     }
                 }
             }
 
             // 2. Cold cargo keeps only in the fridge. Stacked on a box that is in the fridge counts: what
-            // matters is the surface the whole tower stands on. A box that goes off this way is a source -
-            // the one the wet spreads from on the nights that follow.
+            // matters is the surface the whole tower stands on. The one exception to a layer a night: the
+            // box that goes off tonight wets the box it rests on in the same night.
             foreach (Parcel parcel in _scratch)
             {
-                if (parcel.Wet || parcel.Storage != StorageKind.Cold)
+                if (parcel.Storage != StorageKind.Cold || wetBefore.Contains(parcel))
                 {
                     continue;
                 }
 
                 StorageSurface support = parcel.StackRoot.Surface;
-                if (support == null || !support.KeepsCold)
+                if (support != null && support.KeepsCold)
                 {
-                    parcel.IsDampSource = true;
-                    Wet(parcel, DamageCause.WentWarm, parcel.LastHandledBy, wetTonight);
+                    continue;
+                }
+
+                Wet(parcel, DamageCause.WentWarm, parcel.LastHandledBy);
+                Parcel under = SupportOf(parcel);
+                if (under != null)
+                {
+                    Wet(under, DamageCause.Seeped, BlameOf(parcel));
                 }
             }
 
-            // 3. One layer down per night, from every source, through boxes already wet to the first
-            // whole one. A source moved to a fresh tower starts a fresh cascade; the old wet boxes stay
-            // wet but, with nothing above them any more, spread no further.
-            foreach (Parcel source in SurfaceRegistry.AllParcels)
+            // 3. Every box that was wet before tonight wets the one directly under it, whatever made it
+            // wet and wherever the box that started it is now. Never sideways, and with no depth limit: a
+            // wet box is a source for as long as it stays wet.
+            foreach (Parcel source in _scratch)
             {
-                if (source == null || !source.IsDampSource)
+                if (!wetBefore.Contains(source))
                 {
                     continue;
                 }
 
-                if (!source.Wet)
+                Parcel under = SupportOf(source);
+                if (under != null)
                 {
-                    source.IsDampSource = false;
-                    continue;
-                }
-
-                Parcel below = source.Surface != null ? source.Surface.Owner : null;
-                while (below != null && below.Wet)
-                {
-                    below = below.Surface != null ? below.Surface.Owner : null;
-                }
-
-                if (below != null)
-                {
-                    Wet(below, DamageCause.Seeped, source.LastHandledBy, wetTonight);
+                    Wet(under, DamageCause.Seeped, BlameOf(source));
                 }
             }
 
-            // 3b. Weight. A heavy box presses the box under it, and one more the night after if it has
-            // not been moved - two layers and no further (§03). Separate from the wet, and able to land
-            // on the same box: a crushed box that is also soaked is still one spoiled box.
-            int maxDepth = Mathf.Max(1, balance.heavyCrushLayers);
+            // 3b. Weight. A heavy box presses the box it rests on, and one layer further the next night if
+            // it has not been moved onto something else - two layers and no further (§03). Separate from
+            // the wet, and able to land on the same box: a crushed box that is also soaked is still one
+            // spoiled box.
+            ServerPressHeavyBoxes(Mathf.Max(1, balance.heavyCrushLayers));
+
+            // 4. A wet box standing on a surface with nothing under it leaves a puddle there, the night the
+            // wet reaches the surface and every night after while no puddle covers it. The puddle takes
+            // every other whole box touching that surface within it, the same night.
+            var soaked = new List<(Parcel parcel, int blame)>();
             foreach (Parcel parcel in _scratch)
             {
-                if (!parcel.Heavy || parcel.CrushDepth >= maxDepth)
-                {
-                    continue;
-                }
-
-                // Down past everything already spoiled: a crushed box stays where it is, so the press
-                // carries on through it rather than stopping at it.
-                Parcel under = parcel.Surface != null ? parcel.Surface.Owner : null;
-                for (int depth = 0; depth < parcel.CrushDepth && under != null; depth++)
-                {
-                    under = under.Surface != null ? under.Surface.Owner : null;
-                }
-
-                while (under != null && under.Crushed)
-                {
-                    under = under.Surface != null ? under.Surface.Owner : null;
-                }
-
-                if (under == null)
-                {
-                    continue;
-                }
-
-                ServerReportDamage(under, DamageCause.Pressed, parcel.LastHandledBy);
-                under.ServerCrush();
-                parcel.CrushDepth++;
-            }
-
-            // 4. Wet that reached a surface tonight - a box standing on the floor, a shelf, a table -
-            // leaves a puddle there, and the puddle takes everything else touching that surface within it.
-            var soaked = new List<(Parcel parcel, int blame)>();
-            for (int i = 0; i < wetTonight.Count; i++)
-            {
-                (Parcel parcel, int blame) = wetTonight[i];
-                if (parcel == null || parcel.RestsOnParcel)
+                if (!parcel.Wet || parcel.RestsOnParcel)
                 {
                     continue;
                 }
@@ -2737,6 +2727,7 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
+                int blame = BlameOf(parcel);
                 SpawnPuddle(at, y, balance.puddleRadius);
                 foreach (Parcel other in _scratch)
                 {
@@ -2750,13 +2741,107 @@ namespace BoxCo.Gameplay
 
             foreach ((Parcel parcel, int blame) in soaked)
             {
-                Wet(parcel, DamageCause.Soaked, blame, wetTonight);
+                Wet(parcel, DamageCause.Soaked, blame);
             }
 
+            ForgetWhatIsGone();
             _scratch.Clear();
         }
 
-        private void Wet(Parcel parcel, DamageCause cause, int blame, List<(Parcel parcel, int blame)> wetTonight)
+        /// <summary>
+        /// The one box this one rests on directly - or null on a surface of the depot. A box has a single
+        /// support however many boxes stand on it, so "the layer under" is never ambiguous.
+        /// </summary>
+        private static Parcel SupportOf(Parcel parcel) =>
+            parcel.Surface != null ? parcel.Surface.Owner : null;
+
+        /// <summary>
+        /// Who the wet on this box is down to: whoever started the cascade, carried down the stack, so a
+        /// layer five boxes below the cold one is still the cold box's owner's doing.
+        /// </summary>
+        private int BlameOf(Parcel parcel) =>
+            _wetBlame.TryGetValue(parcel.ObjectId, out int blame) ? blame : parcel.LastHandledBy;
+
+        /// <summary>
+        /// Presses the box under every heavy box (§03). The count belongs to the heavy box and the box it
+        /// is resting on: put it down on a different box and it starts again from one layer, take it off
+        /// onto a surface and the old stack is left as it is.
+        /// </summary>
+        private void ServerPressHeavyBoxes(int maxLayers)
+        {
+            var kept = new Dictionary<int, CrushCount>();
+            foreach (Parcel heavy in _scratch)
+            {
+                if (!heavy.Heavy)
+                {
+                    continue;
+                }
+
+                Parcel support = SupportOf(heavy);
+                if (support == null)
+                {
+                    continue;
+                }
+
+                if (!_crushCounts.TryGetValue(heavy.ObjectId, out CrushCount count)
+                    || count.Support != support.ObjectId)
+                {
+                    count = new CrushCount { Support = support.ObjectId, Layers = 0 };
+                }
+
+                // Layers are counted by place, not by state: the second night presses the box two down
+                // whether or not the first one was already broken by something else.
+                Parcel target = support;
+                for (int layer = 0; layer < count.Layers && target != null; layer++)
+                {
+                    target = SupportOf(target);
+                }
+
+                if (count.Layers < maxLayers && target != null)
+                {
+                    ServerReportDamage(target, DamageCause.Pressed, heavy.LastHandledBy);
+                    target.ServerCrush();
+                    count.Layers++;
+                }
+
+                kept[heavy.ObjectId] = count;
+            }
+
+            _crushCounts.Clear();
+            foreach (KeyValuePair<int, CrushCount> entry in kept)
+            {
+                _crushCounts[entry.Key] = entry.Value;
+            }
+        }
+
+        /// <summary>Drops the blame of boxes that are dry again or gone, so a restored box starts clean.</summary>
+        private void ForgetWhatIsGone()
+        {
+            var live = new HashSet<int>();
+            foreach (Parcel parcel in SurfaceRegistry.AllParcels)
+            {
+                if (parcel != null && parcel.Wet)
+                {
+                    live.Add(parcel.ObjectId);
+                }
+            }
+
+            var gone = new List<int>();
+            foreach (int id in _wetBlame.Keys)
+            {
+                if (!live.Contains(id))
+                {
+                    gone.Add(id);
+                }
+            }
+
+            foreach (int id in gone)
+            {
+                _wetBlame.Remove(id);
+            }
+        }
+
+        private void Wet(Parcel parcel, DamageCause cause, int blame)
         {
             if (parcel == null || parcel.Wet)
             {
@@ -2765,7 +2850,7 @@ namespace BoxCo.Gameplay
 
             ServerReportDamage(parcel, cause, blame);
             parcel.ServerWet();
-            wetTonight.Add((parcel, blame));
+            _wetBlame[parcel.ObjectId] = blame;
         }
 
         private bool AnyPuddleCovers(List<Puddle> puddles, Vector3 at, float bottomY)
