@@ -176,8 +176,9 @@ namespace BoxCo.Gameplay
 
                 // The top of a box in somebody's arms, of one still sealed on a pallet, or of one lying on
                 // its side is not a place: there is no top face there to build on.
+                // Once the film is cut, the tops of the boxes standing on the pallet are places like any other.
                 return Owner.State != ParcelState.Held
-                       && Owner.PalletLayer == null
+                       && (Owner.PalletLayer == null || !Owner.PalletLayer.IsSealed)
                        && !(Owner.State == ParcelState.Loose && !Owner.IsUpright);
             }
         }

@@ -43,7 +43,9 @@ namespace BoxCo.Gameplay
     /// The base board, its one storage surface and the film are built by every machine from the
     /// record; the boxes are networked parcels parked on the base and stacked on each other like
     /// anywhere else, which is what lets the crew take any bottom box with its tower and is why late
-    /// join is free. The film is the only thing with a life of its own: sealed until one cut, then gone.
+    /// join is free. The film is the only thing with a life of its own: sealed until one cut, then gone -
+    /// and with it the lock on the base, so an opened pallet is an ordinary place to put boxes (§10.1).
+    /// A pallet outlives its cargo: emptied, it stays where it is until somebody wheels it to the skip.
     ///
     /// Where the whole thing stands is decided every frame from the record by the keeper, the way a
     /// client's position is decided from their queue slot: nothing about the pose is animated on the
@@ -118,6 +120,14 @@ namespace BoxCo.Gameplay
             }
 
             IsCut = true;
+
+            // The film was the only reason nothing could be put on it. From here the base offers placement
+            // under the ordinary rules, on the floor, on the jack and in the vehicle alike.
+            if (Base != null)
+            {
+                Base.SetPlacementLocked(null);
+            }
+
             if (_film == null)
             {
                 return;
@@ -179,6 +189,13 @@ namespace BoxCo.Gameplay
         {
             PalletRecord record = Record;
 
+            // An opened pallet with a box in the hands is a place to put it, and the surface answers for it.
+            if (IsCut && interactor.Carrier.IsCarrying)
+            {
+                prompt = null;
+                return false;
+            }
+
             if (record.IsCarried)
             {
                 prompt = record.Carrier == LocalClientId
@@ -215,8 +232,8 @@ namespace BoxCo.Gameplay
     }
 
     /// <summary>
-    /// Marks the pallet base as belonging to a pallet, which is what the film rule and the
-    /// no-putting-back rule hang off. The surface itself is an ordinary StorageSurface.
+    /// Marks the pallet base as belonging to a pallet, which is what the film rule hangs off. The surface
+    /// itself is an ordinary StorageSurface.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class PalletLayer : MonoBehaviour
@@ -230,11 +247,9 @@ namespace BoxCo.Gameplay
             Surface = surface;
         }
 
-        /// <summary>Nothing comes off a pallet until the film has been cut.</summary>
+        /// <summary>Nothing comes off a pallet, and nothing goes on it, until the film has been cut.</summary>
         public bool IsSealed => Owner != null && !Owner.IsCut;
 
-        /// <summary>Nothing comes off a pallet that is being wheeled about either.</summary>
-        public bool IsMoving => Owner != null && Owner.Record.IsCarried;
     }
 
     /// <summary>
@@ -265,12 +280,6 @@ namespace BoxCo.Gameplay
                 return _pallet.TryGetPrompt(interactor, out prompt);
             }
 
-            if (_pallet.Record.IsOnBed || _pallet.Record.IsCarried)
-            {
-                prompt = "Плёнка — сначала поставить паллет на пол";
-                return true;
-            }
-
             prompt = interactor.HeldTool == ToolKind.Knife
                 ? "[ЛКМ] Разрезать плёнку"
                 : "Плёнка — нужен нож";
@@ -290,7 +299,9 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            if (interactor.HeldTool == ToolKind.Knife && !_pallet.Record.IsOnBed && !_pallet.Record.IsCarried)
+            // Wherever it is: a pallet with boxes cannot be set down (Q2), so one on the jack has to be opened
+            // there or it could never be emptied.
+            if (interactor.HeldTool == ToolKind.Knife)
             {
                 GameSession.Instance?.RequestCutPallet(_pallet.Number);
             }

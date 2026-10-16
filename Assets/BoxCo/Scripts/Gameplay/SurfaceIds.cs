@@ -16,7 +16,7 @@ namespace BoxCo.Gameplay
         public const int TruckBed = 1000;
         public const int ServiceWindow = 1100;
 
-        /// <summary>Pallet bases: sixteen rotating slots, 1200-1215 (the range once held layers too).</summary>
+        /// <summary>Pallet bases: rotating slots, 1200-1389 (pallets outlive their cargo, so many can stand).</summary>
         public const int Pallet = 1200;
 
         public const int Fridge = 1400;

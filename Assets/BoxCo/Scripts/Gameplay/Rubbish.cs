@@ -118,6 +118,52 @@ namespace BoxCo.Gameplay
     }
 
     /// <summary>
+    /// The large skip outdoors by the unloading yard (prototype scene §6.1): the final point for rubbish.
+    /// A heap of film carried to it is gone, and so is an empty pallet wheeled up on the jack - the two
+    /// things the depot has to get rid of that no bin inside will take.
+    /// </summary>
+    [DisallowMultipleComponent]
+    public sealed class SkipBin : MonoBehaviour, IInteractable
+    {
+        public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
+        {
+            if (interactor.CarriedRubbish != null)
+            {
+                prompt = "[ЛКМ] Выбросить плёнку";
+                return true;
+            }
+
+            Pallet pallet = interactor.CarriedPallet;
+            if (pallet != null)
+            {
+                prompt = pallet.IsEmpty
+                    ? "[ЛКМ] Выбросить пустой паллет"
+                    : "Паллет с коробками не выбросить";
+                return true;
+            }
+
+            prompt = "Большой контейнер для мусора";
+            return true;
+        }
+
+        public void Interact(PlayerInteractor interactor)
+        {
+            Rubbish heap = interactor.CarriedRubbish;
+            if (heap != null)
+            {
+                GameSession.Instance?.RequestBinRubbish(heap.Number);
+                return;
+            }
+
+            Pallet pallet = interactor.CarriedPallet;
+            if (pallet != null && pallet.IsEmpty)
+            {
+                GameSession.Instance?.RequestDisposePallet(pallet.Number);
+            }
+        }
+    }
+
+    /// <summary>
     /// Keeps the local rubbish matching the session's list, the same way the pallet and puddle
     /// keepers do: a reconcile every frame on every machine, no callbacks, nothing special for a
     /// late joiner. Carried rubbish rides the carrier's hand; the rest lies where the host said.

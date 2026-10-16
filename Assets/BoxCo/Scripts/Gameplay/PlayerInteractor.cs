@@ -109,7 +109,8 @@ namespace BoxCo.Gameplay
         }
 
         private static bool CanLowerPallet(Pallet pallet) =>
-            PalletKeeper.IsFloorFree(pallet.Footprint, pallet.transform.position, pallet.transform.eulerAngles.y, pallet);
+            pallet.IsEmpty
+            && PalletKeeper.IsFloorFree(pallet.Footprint, pallet.transform.position, pallet.transform.eulerAngles.y, pallet);
 
         /// <summary>The pallet riding this player's jack, or null.</summary>
         public Pallet CarriedPallet
@@ -475,14 +476,21 @@ namespace BoxCo.Gameplay
             // A pallet on the jack is a wall of boxes in front of the camera: whatever the aim finds is the
             // load itself, and the floor cannot be aimed at through it. So nothing is a target while one
             // rides the forks, and the pallet goes down where it is - a jack is lowered, not aimed.
+            // The one thing worth aiming at from the jack is the skip: an empty pallet goes in it.
             Pallet riding = CarriedPallet;
-            if (riding != null)
+            if (riding != null && _target is SkipBin)
+            {
+                focus = null;
+            }
+            else if (riding != null)
             {
                 _target = null;
                 focus = null;
-                Prompt = CanLowerPallet(riding)
-                    ? "[ЛКМ] Опустить паллет"
-                    : "Здесь паллет не встанет — отвезите туда, где свободно";
+                Prompt = !riding.IsEmpty
+                    ? "Паллет не опустить, пока на нём лежат коробки"
+                    : CanLowerPallet(riding)
+                        ? "[ЛКМ] Опустить паллет"
+                        : "Здесь паллет не встанет — отвезите туда, где свободно";
             }
 
             // Carrying something and aiming at nothing useful still has an answer, so say what it is.
@@ -600,8 +608,15 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            // A pallet on the jack goes down exactly where it is riding, if the floor under it is free.
+            // A pallet on the jack goes down exactly where it is riding, if it is empty and the floor under it
+            // is free - or into the skip, when that is what the aim is on.
             Pallet carried = CarriedPallet;
+            if (carried != null && _target is SkipBin)
+            {
+                _target.Interact(this);
+                return;
+            }
+
             if (carried != null)
             {
                 if (CanLowerPallet(carried))

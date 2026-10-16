@@ -682,13 +682,9 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
+            // Only the film stops a box coming off a pallet. One on the jack gives its boxes up like any other:
+            // a pallet with boxes cannot be set down (§10.1), so this is how it is ever emptied.
             PalletLayer layer = PalletLayer;
-            if (layer != null && layer.IsMoving)
-            {
-                reason = "Сначала поставить паллет";
-                return false;
-            }
-
             if (layer != null && layer.IsSealed)
             {
                 reason = "Сначала разрезать плёнку";

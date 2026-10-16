@@ -12,13 +12,16 @@ namespace BoxCo.Gameplay
     /// record every frame, because a pallet is never in one place for long - it arrives on the vehicle,
     /// rides a jack, and stands wherever the crew found floor for it.
     ///
-    /// The base is placement-locked: parcels come off a pallet and never go back on (GDD v2 §04), and
-    /// the lock is what enforces it on host and prediction alike.
+    /// The base is placement-locked while the film is on (§10.1: nothing goes on a wrapped pallet). The lock
+    /// comes off in <see cref="Pallet.SetCut"/>, and from then on it is a surface like any shelf.
     /// </summary>
     public static class PalletBuilder
     {
-        /// <summary>Surface ids rotate through a window of slots so live pallets can never collide.</summary>
-        private const int IdSlots = 16;
+        /// <summary>
+        /// Surface ids rotate through a window of slots so live pallets can never collide. Pallets outlive
+        /// their cargo now, so there can be many standing at once: the whole range up to the fridge.
+        /// </summary>
+        private const int IdSlots = 190;
 
         public static Pallet Build(
             DepotGreyboxConfig config, BalanceConfig balance, PalletRecord record, Transform parent)
@@ -51,7 +54,16 @@ namespace BoxCo.Gameplay
             var surface = anchor.gameObject.AddComponent<StorageSurface>();
             surface.Configure(new Vector2Int(cells, cells), heightCells, cell, "паллет");
             surface.AssignShelfId(BaseId(record.Number));
-            surface.SetPlacementLocked("Обратно на паллет не ставят");
+            surface.SetPlacementLocked("Пока плёнка не снята, на паллет не ставят");
+
+            // What a ray resolves to a surface through: the base board belongs to the pallet (it is what the
+            // jack is aimed at), so the surface gets a thin plate of its own a hair above it. A ray from above
+            // meets the plate first when the surface has something to say, and falls through to the board - and
+            // so to the pallet - when it has not.
+            var plate = new GameObject("Base_Plate").transform;
+            plate.SetParent(anchor, false);
+            plate.localPosition = new Vector3(width * 0.5f, 0.008f, width * 0.5f);
+            plate.gameObject.AddComponent<BoxCollider>().size = new Vector3(width, 0.012f, width);
 
             anchor.gameObject.AddComponent<PalletLayer>().Configure(pallet, surface);
 

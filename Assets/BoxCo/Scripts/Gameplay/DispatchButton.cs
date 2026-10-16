@@ -4,7 +4,8 @@ using UnityEngine;
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// The red button on the bay wall: sends the loaded vehicle away.
+    /// The red button inside the gates: sends the loaded vehicle away. The vehicle leaves by itself when its
+    /// pallet is out and nothing is waiting to ship; this is for when something was.
     ///
     /// One verb now - the day no longer restarts here, it flows through the night and the svodka. The
     /// phase decides whether the press means anything, and the phase is decided by the host, so there is
@@ -29,9 +30,20 @@ namespace BoxCo.Gameplay
                     return true;
 
                 case ShiftPhase.Evening:
-                    prompt = session.PalletOnBed
-                        ? "Сначала выгрузить паллет"
-                        : "[ЛКМ] Отправить машину";
+                    // Once the pallet is out the vehicle leaves by itself unless something is waiting to be
+                    // shipped; the button is for the crew who have loaded it and are done.
+                    if (session.PalletOnBed)
+                    {
+                        prompt = "Сначала выгрузить паллет";
+                    }
+                    else
+                    {
+                        int waiting = session.OutboundWaiting;
+                        prompt = waiting > 0
+                            ? $"[ЛКМ] Отправить машину  ·  ещё не погружено: {waiting}"
+                            : "[ЛКМ] Отправить машину";
+                    }
+
                     return true;
 
                 case ShiftPhase.TruckLeaving:

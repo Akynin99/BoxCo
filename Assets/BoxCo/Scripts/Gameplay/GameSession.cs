@@ -178,6 +178,9 @@ namespace BoxCo.Gameplay
         // How many clients today started with, so what is left can be read as a fraction.
         private int _clientsToday;
         private ushort _palletCounter;
+
+        // Host only: whether tonight's vehicle has already been told to stay or go once its pallet was out.
+        private bool _departureDecided;
         private ushort _puddleCounter;
         private bool _worldPaused;
         private uint _pausedAtTick;
@@ -290,6 +293,20 @@ namespace BoxCo.Gameplay
         {
             if (sender != null && kind < _toolHolders.Count && _toolHolders[kind] == sender.ClientId)
             {
+                // A jack with a pallet on it is a commitment (Q2): it is not hung up while boxes are on the
+                // pallet. Leaving the session is the one way out, handled by ServerReleaseToolsOf.
+                if (kind == (byte)ToolKind.Jack)
+                {
+                    foreach (PalletRecord record in _pallets)
+                    {
+                        if (record.Carrier == sender.ClientId && !CanLower(record.Number))
+                        {
+                            NetworkPlayer.Find(sender.ClientId)?.Notice("Рохля занята — на паллете остались коробки");
+                            return;
+                        }
+                    }
+                }
+
                 ServerSetToolHolder(kind, -1);
             }
         }
@@ -549,7 +566,6 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            RemoveEmptyPallets();
             ServerUpdateWorkProgress();
 
             switch (_phase.Value)
@@ -582,6 +598,10 @@ namespace BoxCo.Gameplay
 
                     break;
 
+                case ShiftPhase.Evening:
+                    ServerCheckAutoDeparture();
+                    break;
+
                 case ShiftPhase.TruckLeaving:
                     if (SecondsInPhase >= _registry.Balance.truckDepartureSeconds)
                     {
@@ -589,6 +609,49 @@ namespace BoxCo.Gameplay
                     }
 
                     break;
+            }
+        }
+
+        /// <summary>
+        /// The moment the evening's pallet is fully out of the bed (§10.1, §04): if nothing is waiting to be
+        /// shipped anywhere in the depot, the vehicle leaves by itself; otherwise it stays, and the red
+        /// button is the way to send it off once the crew have loaded it (tech plan C35, revised by C110).
+        /// Decided once, at that moment, and not again: a vehicle that drove off the instant the last
+        /// waiting box was loaded would not wait for the crew to finish.
+        /// </summary>
+        private void ServerCheckAutoDeparture()
+        {
+            if (_departureDecided || PalletOnBed)
+            {
+                return;
+            }
+
+            _departureDecided = true;
+            if (OutboundWaiting == 0)
+            {
+                Debug.Log("[BOXCO] The pallet is out and nothing is waiting to ship, so the vehicle leaves.");
+                Dispatch();
+            }
+        }
+
+        /// <summary>
+        /// Outbound boxes that are not on the vehicle: on the counter, on a shelf, in somebody's arms. What
+        /// the vehicle would be leaving behind.
+        /// </summary>
+        public int OutboundWaiting
+        {
+            get
+            {
+                int waiting = 0;
+                foreach (Parcel parcel in SurfaceRegistry.AllParcels)
+                {
+                    if (parcel != null && parcel.IsOutbound && parcel.StackRoot.Surface != _bed)
+                    {
+                        waiting++;
+                    }
+                }
+
+                return waiting;
             }
         }
 
@@ -648,25 +711,6 @@ namespace BoxCo.Gameplay
             return total == 0 ? 1f : (float)loaded / total;
         }
 
-        /// <summary>A pallet unpacked to bare boards stops existing, and every machine sweeps it away.</summary>
-        private void RemoveEmptyPallets()
-        {
-            PalletKeeper keeper = PalletKeeper.Instance;
-            if (keeper == null)
-            {
-                return;
-            }
-
-            for (int i = _pallets.Count - 1; i >= 0; i--)
-            {
-                Pallet pallet = keeper.Find(_pallets[i].Number);
-                if (pallet != null && pallet.IsEmpty)
-                {
-                    _pallets.RemoveAt(i);
-                }
-            }
-        }
-
         /// <summary>
         /// The only way the phase ever changes, so its start tick can never go unstamped.
         /// </summary>
@@ -674,6 +718,7 @@ namespace BoxCo.Gameplay
         {
             _phase.Value = phase;
             _phaseStartTick.Value = TimeManager.Tick;
+            _departureDecided = false;
 
             // Each phase measures its own work from zero. Cleared here rather than by each caller, for the
             // same reason the tick is stamped here: one place, and it cannot be forgotten.
@@ -1163,7 +1208,49 @@ namespace BoxCo.Gameplay
         // The jack. Lifting and setting down are the host's decisions, like everything that moves cargo.
         // -------------------------------------------------------------------------------------------------
 
+        /// <summary>
+        /// The jack is busy while its forks are under a pallet (§10.1): it moves that pallet and cannot take
+        /// another. One jack in the prototype, so one pallet at most is ever carried.
+        /// </summary>
+        public bool JackBusy
+        {
+            get
+            {
+                foreach (PalletRecord record in _pallets)
+                {
+                    if (record.IsCarried)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// Whether a pallet may be taken - off the vehicle or off the floor - right now: only by a free jack,
+        /// so while one pallet is being wheeled about the next cannot be extracted. The rule T09's driving
+        /// asks before the forks go under anything.
+        /// </summary>
+        public bool CanExtract() => !JackBusy;
+
+        /// <summary>
+        /// Whether this pallet may be set down (Q2, decided): the forks cannot be lowered while at least
+        /// one box stands on the pallet. An unfinished pallet stays on the jack, and so the jack stays busy,
+        /// until somebody has emptied it. Boxes only count once parked on the pallet, which is where every
+        /// box that is on it has been put.
+        /// </summary>
+        public bool CanLower(ushort number)
+        {
+            Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(number) : null;
+            return pallet != null && pallet.IsEmpty;
+        }
+
         public void RequestLiftPallet(ushort number) => ServerRequestLiftPallet(number);
+
+        /// <summary>Asks the host to throw an empty pallet on the jack into the skip outside.</summary>
+        public void RequestDisposePallet(ushort number) => ServerRequestDisposePallet(number);
 
         public void RequestDropPallet(ushort number, Vector3 at, float yaw) =>
             ServerRequestDropPallet(number, at, yaw);
@@ -1176,13 +1263,11 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            // One pallet per jack, and a pallet only from where it stands.
-            for (int i = 0; i < _pallets.Count; i++)
+            // A busy jack takes nothing else, and that includes the evening's pallet in the vehicle (§10.1).
+            if (!CanExtract())
             {
-                if (_pallets[i].Carrier == sender.ClientId)
-                {
-                    return;
-                }
+                NetworkPlayer.Find(sender.ClientId)?.Notice("Рохля занята — сначала освободить её");
+                return;
             }
 
             for (int i = 0; i < _pallets.Count; i++)
@@ -1242,6 +1327,12 @@ namespace BoxCo.Gameplay
                     return;
                 }
 
+                if (!CanLower(number))
+                {
+                    player.Notice("Паллет не опустить — на нём остались коробки");
+                    return;
+                }
+
                 if (!PalletKeeper.IsFloorFree(pallet.Footprint, at, yaw, pallet))
                 {
                     player.Notice("Здесь паллет не встанет");
@@ -1253,6 +1344,48 @@ namespace BoxCo.Gameplay
                 record.Z = at.z;
                 record.Yaw = yaw;
                 _pallets[i] = record;
+                return;
+            }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestDisposePallet(ushort number, NetworkConnection sender = null)
+        {
+            if (sender == null || _registry == null || _registry.Greybox == null)
+            {
+                return;
+            }
+
+            NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
+            for (int i = 0; i < _pallets.Count; i++)
+            {
+                if (_pallets[i].Number != number || _pallets[i].Carrier != sender.ClientId)
+                {
+                    continue;
+                }
+
+                if (player == null || !CanLower(number))
+                {
+                    player?.Notice("Выбросить можно только пустой паллет");
+                    return;
+                }
+
+                // At the skip, not anywhere: it is the aim that chose it, and this is what keeps the request
+                // honest about where the player is.
+                DepotGreyboxConfig greybox = _registry.Greybox;
+                Vector3 gap = greybox.skipSpot.Point - player.transform.position;
+                gap.y = 0f;
+                float reach = _registry.Balance.interactReach
+                              + Mathf.Max(greybox.skipSize.x, greybox.skipSize.z) * 0.5f + 0.6f;
+                if (gap.magnitude > reach)
+                {
+                    player.Notice("Слишком далеко");
+                    return;
+                }
+
+                // The record is all there is to a pallet, so this is the whole of throwing it away: every
+                // machine sweeps the scenery on its next frame, and the jack is free.
+                _pallets.RemoveAt(i);
                 return;
             }
         }
@@ -2585,6 +2718,7 @@ namespace BoxCo.Gameplay
         [ServerRpc(RequireOwnership = false)]
         private void ServerRequestCutPallet(ushort number, NetworkConnection sender = null)
         {
+            NetworkPlayer cutter = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
             for (int i = 0; i < _pallets.Count; i++)
             {
                 if (_pallets[i].Number != number || _pallets[i].IsCut)
@@ -2600,10 +2734,20 @@ namespace BoxCo.Gameplay
 
                 // The film does not vanish: it lands beside the pallet, and from there it is the
                 // crew's to carry to the bin or to trip over (§04 v2.2).
+                // A pallet in the vehicle or on the jack is not on the floor, so the film cannot lie beside it:
+                // it lands at the feet of whoever cut it. A pallet standing on the floor keeps its film beside.
                 Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(number) : null;
-                Vector3 beside = pallet != null
-                    ? pallet.transform.position + pallet.transform.right * (pallet.Footprint.x * 0.5f + 0.6f)
-                    : new Vector3(record.X + 1.2f, 0f, record.Z);
+                Vector3 beside;
+                if ((record.IsOnBed || record.IsCarried) && cutter != null)
+                {
+                    beside = cutter.transform.position + cutter.transform.forward * 0.8f;
+                }
+                else
+                {
+                    beside = pallet != null
+                        ? pallet.transform.position + pallet.transform.right * (pallet.Footprint.x * 0.5f + 0.6f)
+                        : new Vector3(record.X + 1.2f, 0f, record.Z);
+                }
 
                 _rubbishCounter++;
                 _rubbish.Add(new RubbishRecord

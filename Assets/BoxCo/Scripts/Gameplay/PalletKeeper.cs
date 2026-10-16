@@ -72,8 +72,8 @@ namespace BoxCo.Gameplay
                 Place(pallet, record, greybox);
             }
 
-            // Tear down what the list no longer holds. The host removes a record once a pallet is bare
-            // boards; every machine sweeps the scenery away on its next frame.
+            // Tear down what the list no longer holds. The host removes a record when a pallet is thrown into
+            // the skip; every machine sweeps the scenery away on its next frame.
             _stale.Clear();
             foreach (KeyValuePair<ushort, Pallet> entry in _built)
             {

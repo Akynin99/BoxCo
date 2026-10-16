@@ -515,6 +515,7 @@ namespace BoxCo.Gameplay
 
             Transform skip = DecorKit.Skip(root, theme, config.skipSpot.Point, config.skipSpot.yaw, config.skipSize);
             Solid(skip, new Vector3(0f, config.skipSize.y * 0.5f, 0f), config.skipSize);
+            skip.gameObject.AddComponent<SkipBin>();
         }
 
         // -------------------------------------------------------------------------------------------------
