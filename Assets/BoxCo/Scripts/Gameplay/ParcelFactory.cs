@@ -1,5 +1,6 @@
 ﻿using BoxCo.Data;
 using FishNet;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -14,15 +15,13 @@ namespace BoxCo.Gameplay
         /// <summary>Heavy enough to crush what it stands on overnight. Unrelated to size (§02.1).</summary>
         public bool Heavy;
 
-        public short Zone;
-
         /// <summary>Born flagged for the evening vehicle - a return a client brought in.</summary>
         public bool Outbound;
     }
 
     /// <summary>
     /// Spawns parcels. There is one parcel prefab in the game; everything a box is arrives as a spec,
-    /// and the label number is handed out here so no two boxes in a session read alike.
+    /// and an unused recipient is picked here so no two live boxes have the same name.
     ///
     /// Only the server may create parcels. A client that spawned its own would be inventing cargo, and
     /// the host would have no idea it existed - the first rule of the whole architecture is that game
@@ -30,10 +29,6 @@ namespace BoxCo.Gameplay
     /// </summary>
     public static class ParcelFactory
     {
-        // Handed out in order rather than rolled, so codes never repeat within a session. Four digits on
-        // the label; starts high enough to look like a real waybill rather than a counter.
-        private static short _nextNumber = 999;
-
         public static Parcel Create(
             DefinitionRegistry registry,
             Vector3 position,
@@ -58,6 +53,40 @@ namespace BoxCo.Gameplay
                 return null;
             }
 
+            string[] names = registry.CustomerLines != null ? registry.CustomerLines.recipientNames : null;
+            if (names == null || names.Length == 0)
+            {
+                Debug.LogError("[BOXCO] Cannot spawn a parcel without recipient names.");
+                return null;
+            }
+
+            var usedNames = new HashSet<string>();
+            foreach (Parcel live in SurfaceRegistry.AllParcels)
+            {
+                if (live != null && live.Recipient >= 0 && live.Recipient < names.Length)
+                {
+                    usedNames.Add(names[live.Recipient]);
+                }
+            }
+
+            int start = Random.Range(0, names.Length);
+            int recipient = -1;
+            for (int i = 0; i < names.Length; i++)
+            {
+                int candidate = (start + i) % names.Length;
+                if (!string.IsNullOrWhiteSpace(names[candidate]) && !usedNames.Contains(names[candidate]))
+                {
+                    recipient = candidate;
+                    break;
+                }
+            }
+
+            if (recipient < 0)
+            {
+                Debug.LogError("[BOXCO] Cannot spawn a parcel: all recipient names are in use.");
+                return null;
+            }
+
             GameObject instance = Object.Instantiate(registry.ParcelPrefab, position, Quaternion.identity, parent);
             var parcel = instance.GetComponent<Parcel>();
             if (parcel == null)
@@ -67,11 +96,9 @@ namespace BoxCo.Gameplay
                 return null;
             }
 
-            _nextNumber = (short)(_nextNumber >= 9999 ? 1000 : _nextNumber + 1);
-
             // Set before spawning: the spec rides along with the spawn message, so a client never sees a
             // parcel that exists but has no idea what it is.
-            parcel.ServerInitialize(spec, _nextNumber);
+            parcel.ServerInitialize(spec, (short)recipient);
             InstanceFinder.ServerManager.Spawn(parcel.gameObject);
 
             return parcel;

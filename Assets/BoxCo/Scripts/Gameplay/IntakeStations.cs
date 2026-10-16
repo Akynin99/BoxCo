@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using BoxCo.Core;
 using BoxCo.Data;
+using FishNet;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -91,10 +92,33 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            if (InstanceFinder.IsServerStarted && !_reading.NamePrinted)
+            {
+                _reading.ServerPrintName(ScreenFacingFace(_reading));
+            }
+
             // Both symbols at once when a box is both, which is the case the screen exists for.
             SetSymbol(_cold, _reading.Storage == StorageKind.Cold);
             SetSymbol(_fragile, _reading.Fragile);
             SetScreen(true);
+        }
+
+        private byte ScreenFacingFace(Parcel parcel)
+        {
+            Vector3 towardScreen = parcel.transform.InverseTransformDirection(-transform.forward);
+            byte face = 0;
+            float best = float.NegativeInfinity;
+            foreach (byte side in new byte[] { 0, 1, 4, 5 })
+            {
+                float facing = Vector3.Dot(StampPrint.NormalOf(side), towardScreen);
+                if (facing > best)
+                {
+                    best = facing;
+                    face = side;
+                }
+            }
+
+            return face;
         }
 
         private void Clear()

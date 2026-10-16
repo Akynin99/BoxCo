@@ -49,8 +49,6 @@ namespace BoxCo.UI
         private Label _newsHeadline;
         private Label _newsBody;
         private VisualElement _addressCard;
-        private VisualElement _sectorChip;
-        private Label _sectorLetter;
         private Label _parcelTitle;
         private Label _parcelShape;
         private Label _parcelStatus;
@@ -149,8 +147,7 @@ namespace BoxCo.UI
             _newsHeadline = _root.Q<Label>("news-headline");
             _newsBody = _root.Q<Label>("news-body");
             _addressCard = _root.Q<VisualElement>("address-card");
-            _sectorChip = _root.Q<VisualElement>("sector-chip");
-            _sectorLetter = _root.Q<Label>("sector-letter");
+            MenuScreens.SetVisible(_root.Q<VisualElement>("sector-chip"), false);
             _parcelTitle = _root.Q<Label>("parcel-title");
             _parcelShape = _root.Q<Label>("parcel-shape");
             _parcelStatus = _root.Q<Label>("parcel-status");
@@ -317,17 +314,7 @@ namespace BoxCo.UI
                 return;
             }
 
-            DepotGreyboxConfig greybox =
-                GameContext.Instance != null && GameContext.Instance.Registry != null
-                    ? GameContext.Instance.Registry.Greybox
-                    : null;
-
-            // The chip repeats the zone tab on the box and the sign above the rack, so matching a box to
-            // a rack is one colour comparison rather than reading two words.
-            _sectorChip.style.backgroundColor = greybox != null ? greybox.ZoneColor(parcel.Zone) : Color.grey;
-            _sectorLetter.text = greybox != null ? greybox.ZoneLabel(parcel.Zone) : "??";
-
-            _parcelTitle.text = carried ? parcel.Code + "  (в руках)" : parcel.Code;
+            _parcelTitle.text = carried ? parcel.DisplayName + "  (в руках)" : parcel.DisplayName;
             _parcelShape.text = Shape(parcel);
             _parcelStatus.text = Status(parcel);
         }

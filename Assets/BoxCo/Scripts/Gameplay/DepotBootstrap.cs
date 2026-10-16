@@ -112,10 +112,7 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            // Cycle through the shapes and zones so the row exercises the whole generator, not one box.
-            int zones = registry.Greybox != null && registry.Greybox.rackZones != null
-                ? Mathf.Clamp(registry.Greybox.startingRacks, 1, Mathf.Max(1, registry.Greybox.rackZones.Length))
-                : 1;
+            // Cycle through the shapes so the row exercises the whole generator, not one box.
 
             ParcelShapeEntry[] shapes = registry.Balance.parcelShapes;
             int shapeCount = shapes != null ? shapes.Length : 0;
@@ -128,7 +125,6 @@ namespace BoxCo.Gameplay
                     Shape = shapeCount > 0 ? shapes[i % shapeCount].shape : ParcelShape.Standard,
                     Storage = StorageKind.Normal,
                     Fragile = i % 4 == 1,
-                    Zone = (short)(i % zones),
                     Outbound = false
                 }, parent);
             }

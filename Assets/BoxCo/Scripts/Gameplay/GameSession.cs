@@ -129,8 +129,7 @@ namespace BoxCo.Gameplay
         {
             public CustomerErrand Errand;
             public int ParcelObjectId;
-            public short Zone;
-            public short Number;
+            public short Recipient;
             public int BringCount;
         }
 
@@ -357,12 +356,6 @@ namespace BoxCo.Gameplay
         public int RackCount => Owned(EquipmentKind.Rack);
         public bool HasFridge => Owned(EquipmentKind.Fridge) > 0;
         public bool HasScales => Owned(EquipmentKind.Scales) > 0;
-
-        /// <summary>
-        /// Zones cargo may be addressed to: one per rack the depot owns. §03's content gate, read for
-        /// shelves - a box for a rack that does not exist would have nowhere to go.
-        /// </summary>
-        private int ZonesInUse => Mathf.Max(1, RackCount);
 
         public int KitShelfCapacity => _registry != null && _registry.Greybox != null
             ? Mathf.Max(1, _registry.Greybox.kitShelfCapacity)
@@ -911,9 +904,7 @@ namespace BoxCo.Gameplay
             // Specs first, boxes later: the record has to exist before a single parcel can be parked.
             var specs = new List<ParcelSpec>(target);
             // §03's content gate: special cargo does not arrive before the thing that handles it.
-            // No fridge, no cold; no scales, no heavy; and a box is only ever addressed to a rack
-            // that stands in the hall.
-            int zones = ZonesInUse;
+            // No fridge, no cold; no scales, no heavy.
             bool cold = HasFridge;
             bool heavy = HasScales;
             List<ParcelShape> shapes = DealShapes(balance, target);
@@ -926,7 +917,6 @@ namespace BoxCo.Gameplay
                     Storage = cold && Random.value < balance.coldChance ? StorageKind.Cold : StorageKind.Normal,
                     Fragile = Random.value < balance.fragileChance,
                     Heavy = heavy && Random.value < balance.heavyChance,
-                    Zone = (short)Random.Range(0, zones),
                     Outbound = false
                 });
             }
@@ -1320,17 +1310,9 @@ namespace BoxCo.Gameplay
         // lines are worth pressing, and it refuses for the same words the host will.
         // -------------------------------------------------------------------------------------------------
 
-        /// <summary>How many of a line may be owned. Racks are also capped by the zones that exist.</summary>
+        /// <summary>How many of a line may be owned.</summary>
         public int LimitOf(ShopEntry entry)
         {
-            if (entry.kind == EquipmentKind.Rack)
-            {
-                int zones = _registry != null && _registry.Greybox != null && _registry.Greybox.rackZones != null
-                    ? _registry.Greybox.rackZones.Length
-                    : 0;
-                return Mathf.Min(entry.maxOwned, zones);
-            }
-
             return entry.maxOwned;
         }
 
@@ -1409,7 +1391,7 @@ namespace BoxCo.Gameplay
             }
             else
             {
-                // The next of its kind, on the spot the greybox would have built it: zone n for the
+                // The next of its kind, on the spot the greybox would have built it: index n for the
                 // n-th rack, cabin n for the n-th cabin. Moving it is M9.2's business.
                 _equipmentCounter++;
                 _equipment.Add(EquipmentKeeper.Make(
@@ -1607,8 +1589,7 @@ namespace BoxCo.Gameplay
                 {
                     Errand = CustomerErrand.Collect,
                     ParcelObjectId = parcel.ObjectId,
-                    Zone = (short)parcel.Zone,
-                    Number = parcel.CodeNumber
+                    Recipient = (short)parcel.Recipient
                 });
             }
 
@@ -1998,14 +1979,12 @@ namespace BoxCo.Gameplay
                 windowIndex: 0,
                 queueSlot: _queue.Count,
                 parcelObjectId: plan.ParcelObjectId,
-                zone: plan.Zone,
-                number: plan.Number,
+                recipient: plan.Errand == CustomerErrand.Collect ? plan.Recipient : (short)-1,
                 bringCount: plan.BringCount);
 
             if (plan.Errand != CustomerErrand.Collect)
             {
                 BalanceConfig balance = _registry.Balance;
-                int zones = ZonesInUse;
 
                 // A sender's box is their own and arrives sealed, so it can be anything a pallet box can
                 // be - under the same content gates. Returns stay plain, as they always were.
@@ -2021,7 +2000,6 @@ namespace BoxCo.Gameplay
                             : StorageKind.Normal,
                         Fragile = Random.value < balance.fragileChance,
                         Heavy = own && HasScales && Random.value < balance.heavyChance,
-                        Zone = (short)Random.Range(0, zones),
                         Outbound = true
                     });
                 }
@@ -2032,15 +2010,15 @@ namespace BoxCo.Gameplay
 
             Debug.Log(plan.Errand == CustomerErrand.Bring ? $"[BOXCO] A client is bringing {plan.BringCount} returns."
                 : plan.Errand == CustomerErrand.Ship ? $"[BOXCO] A client is sending {plan.BringCount} parcels."
-                : $"[BOXCO] A client is coming for {customer.WantedCode()}.");
+                : $"[BOXCO] A client is coming for {customer.WantedName()}.");
         }
 
         /// <summary>
         /// Watches every counter for the parcel its client is waiting for.
         ///
-        /// Handing over is not an action a player takes: a client reads the code off the box in front of
+        /// Handing over is not an action a player takes: a client recognizes the box in front of
         /// them and either it is theirs or it is not. That makes the counter a search rather than a decision,
-        /// which is the right shape - the hard part of this job is finding БХ-4471 on a rack, not passing it
+        /// which is the right shape - the hard part of this job is finding the named box, not passing it
         /// through a window once found.
         /// </summary>
         private void WatchCounters(BalanceConfig balance)
@@ -2074,7 +2052,7 @@ namespace BoxCo.Gameplay
                     // Newly arrived and not theirs. Said to whoever put it there, and only once.
                     if (wanted != null && seen.Add(parcel.ObjectId))
                     {
-                        Notify(parcel.LastHandledBy, $"Не моя — я за {customer.WantedCode()}");
+                        Notify(parcel.LastHandledBy, $"Не моя — я за {customer.WantedName()}");
                     }
                 }
 
@@ -2485,7 +2463,7 @@ namespace BoxCo.Gameplay
             _report.Value = report;
 
             Log(ShiftEventKind.Spoiled, clientId, -penalty, 0);
-            Debug.Log($"[BOXCO] {parcel.Code} spoiled: {cause}.");
+            Debug.Log($"[BOXCO] Parcel {parcel.ObjectId} spoiled: {cause}.");
         }
 
         /// <summary>Host side: one kit off the bench, and a box that is whole again.</summary>

@@ -87,16 +87,6 @@ MonoBehaviour:
   coffeeCornerSpot:
     position: {x: -1.2, y: -19.05}
     yaw: 0
-  rackZones:
-  - "АД"
-  - "БХ"
-  - "ВК"
-  - "ГМ"
-  zoneColors:
-  - {r: 0.85, g: 0.6, b: 0.25, a: 1}
-  - {r: 0.35, g: 0.55, b: 0.8, a: 1}
-  - {r: 0.45, g: 0.7, b: 0.4, a: 1}
-  - {r: 0.7, g: 0.45, b: 0.7, a: 1}
   fridgeSpot:
     position: {x: -5.3, y: 8.35}
     yaw: 0
@@ -193,7 +183,6 @@ MonoBehaviour:
   topShelfHeadroomCells: 7
   rackFirstShelfHeight: 0.55
   rackShelfThickness: 0.08
-  rackSignHeight: 0.16
   rackColor: {r: 0.44, g: 0.43, b: 0.4, a: 1}
   conditionColors:
   - {r: 0.62, g: 0.5, b: 0.36, a: 1}

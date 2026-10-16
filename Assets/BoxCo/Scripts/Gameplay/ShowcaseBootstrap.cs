@@ -85,16 +85,16 @@ namespace BoxCo.Gameplay
             int shapeCount = balance.parcelShapes != null ? balance.parcelShapes.Length : 0;
             for (int i = 0; i < shapeCount; i++)
             {
-                BuildParcelExhibit(theme, greybox, balance, balance.parcelShapes[i].shape, i,
+                BuildParcelExhibit(theme, greybox, balance, balance.parcelShapes[i].shape,
                     new Vector3(7f + i * 1.2f, 0f, 2f), ParcelFlags.None);
             }
 
             float spoiledX = 7f + shapeCount * 1.2f;
-            BuildParcelExhibit(theme, greybox, balance, ParcelShape.Standard, 0,
+            BuildParcelExhibit(theme, greybox, balance, ParcelShape.Standard,
                 new Vector3(spoiledX, 0f, 2f), ParcelFlags.Wet);
-            BuildParcelExhibit(theme, greybox, balance, ParcelShape.Standard, 0,
+            BuildParcelExhibit(theme, greybox, balance, ParcelShape.Standard,
                 new Vector3(spoiledX + 1.2f, 0f, 2f), ParcelFlags.Crushed);
-            BuildParcelExhibit(theme, greybox, balance, ParcelShape.Standard, 0,
+            BuildParcelExhibit(theme, greybox, balance, ParcelShape.Standard,
                 new Vector3(spoiledX + 2.4f, 0f, 2f), ParcelFlags.Wet | ParcelFlags.Crushed);
 
             // Landscape, in a loose arc so the fog and the parallax pieces can be judged at depth.
@@ -133,13 +133,13 @@ namespace BoxCo.Gameplay
         /// <summary>A parcel's look without a parcel: no network, no collider, just the kit's output.</summary>
         private void BuildParcelExhibit(
             VisualTheme theme, DepotGreyboxConfig greybox, BalanceConfig balance,
-            ParcelShape shape, int zone, Vector3 at, ParcelFlags flags)
+            ParcelShape shape, Vector3 at, ParcelFlags flags)
         {
             Vector3 dims = balance.GetParcelDimensions(shape);
             Transform stand = Pedestal($"Parcel_{shape}_{flags}", at + Vector3.up * (dims.y * 0.5f));
 
             MeshRenderer body = ParcelVisualKit.Build(
-                stand, theme, greybox, dims, greybox.ZoneColor(zone), out Transform visualRoot);
+                stand, theme, dims, out Transform visualRoot);
 
             // The same face the game pulls, applied by hand because there is no Parcel here to pull it.
             Color[] tints = greybox.conditionColors;
