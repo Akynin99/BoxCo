@@ -607,7 +607,9 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 | T14 — queue of two and the waiting chairs | ✅ merged, not yet played | 3fb0fa3 |
 | T08 — pallet v2, the skip, the vehicle leaving by itself | ✅ merged, not yet played; fixed in review | 160dc39 + review fix |
 | T11 — scanner conveyor, one box per station | ✅ merged, not yet played | f61d567 |
-| T09 — driving the jack | ✅ accepted, merging | 68814ab |
+| T09 — driving the jack | ✅ merged, not yet played | 68814ab |
+| T10 — scales and rubbish bin on pallets | ✅ accepted, merging | 13e0697 |
+| T15 — stamp polish | ✅ accepted, merging | d0e7c46 |
 
 ### T01 (C40–C44)
 
@@ -808,6 +810,34 @@ Expected in play, to tune or to put to the designer:
   visible. Debt for a later task.
 - The tallest stack on a raised pallet in the vehicle clips the roof by about 1 cm (the film; collision passes).
 - Debt: `DepotGreyboxConfig.jackHandOffset` / `jackForkOffset` unused; a stale jack comment in `ParcelCarrier.cs`.
+
+### T10 (C130–C133)
+
+- **C130.** The rubbish bin's pose and fill live in their own `RubbishBinRecord` (one bin, not shop equipment); the
+  scales stay an `EquipmentRecord`, riding the jack's seat while carried. Both are `JackLoad`s
+  (`JackLoadKind.Scales`, `RubbishBin`), attached and set down in the same two host steps as pallets.
+- **C131.** The bin is emptied by acting on the outdoor skip while it is raised on the jack beside it, the player on
+  foot (the C125 pattern).
+- **C132. The scales exist from the start and are no longer sold** (prototype scene §5.3 item 20); the night
+  furniture mover refuses them — «Весы переставляют рохлей».
+- **C133.** `binCapacity` = 5; the fill shows on the model in steps of that.
+
+### T15 (C180–C183)
+
+Found in review of M8.5: **stamp drawings were never saved.** The tablet opened only while nobody held the stamp,
+and the host accepts a drawing only from whoever holds it. Now a desk holder takes the stamp (ЛКМ), the tablet works
+only with it inserted, every changed slot is sent on «Готово» (unchanged ones are not), the strip shows current
+drawings, the pencil really turns over onto its rubber, and the «Готово» tab no longer creeps 3 cm per use.
+
+- **C180. One home, one stand.** The stamp's home is the pegboard; the desk holder is a stand its holder puts it in
+  to draw. "Inserted" is local to the drawing player's machine (a copy shows in the holder, the real stamp is hidden
+  in the hand); to the host and everyone else the stamp is still in that player's hands, so it stays the one shared
+  stamp and the host accepts the drawings. Visible after taking it out, hanging it up, inspecting, or walking more
+  than `2 × interactReach` from the desk. Debt: others see it in the drawer's hand, and the drawer's hands count as
+  full while it stands in the holder.
+- **C181.** The «Готово» tab slides 3 cm toward the player on hover.
+- **C182.** The editor draws in the print's black (`StampSlots.Ink`); `stampInkColor` stays for the stamp's model.
+- **C183.** Both mouse buttons together erase.
 
 ### T13 (C160–C169)
 

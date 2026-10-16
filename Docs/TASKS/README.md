@@ -60,6 +60,12 @@ Commit message: type(scope): ...
 
 GUIDs are 32 hex digits: the 8 above followed by 24 zeros.
 
+## Status — 17 October 2026
+
+All fifteen briefs are done and merged or merging (see `Docs/TECH_PLAN.md` §12 for every decision, C40–C183).
+**None of it has been played yet.** The next work is the first play-through and the fixes it produces, then the
+debts listed at the end of this file.
+
 ## The tasks
 
 | # | Task | GDD | Depends on | Size |
@@ -128,6 +134,17 @@ The answers below are decisions, not placeholders. Executors follow them as writ
   the crew spawn in the staff room, the waiting-room lobby stays a lobby. **Decided.**
 - **Q5 (no task blocked).** Restoration is «не брать в разработку» in §02/§03, but the packing bench
   and kits work today. Kept as is; the scene's «стол для починки» is that bench.
+
+## Debts left by the pack (candidates for the next round)
+
+- **Jack view (T09):** with §10.2's starting coefficients the handle and its arrows are probably below the frame;
+  tune `jackCameraRaise`, `jackCameraBack` and the work pitch, and report the numbers to the designer.
+- **First-person hands** on the jack's handle (§10.2) — no first-person arm model exists.
+- **Stamp in the desk holder is local (T15, C180):** others see it in the drawer's hand; the drawer's hands count as full.
+- **QR material cache keyed by network id** grows for the whole session (T12).
+- Small leftovers: unused `Parcel.SetHandRotation`, `DepotGreyboxConfig.jackHandOffset` / `jackForkOffset`; a stale jack
+  comment in `ParcelCarrier`; old ambience points in `Depot.unity` (one in the client zone); a train comment in `Sfx.cs`;
+  a box released next to a wall can appear inside it (T07); the jack steps onto the truck bed instantly (T09).
 
 ## Not in this pack, and why
 
