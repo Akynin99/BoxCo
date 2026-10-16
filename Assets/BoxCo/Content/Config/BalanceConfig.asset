@@ -15,6 +15,8 @@ MonoBehaviour:
   morningSeconds: 10
   activeQueueSize: 2
   customerWalkSpeed: 1.6
+  scannerBeltSpeed: 0.65
+  scannerResultSeconds: 5
   parcelsDayOneSolo: 10
   parcelsDayOneFourPlayers: 26
   parcelsPerDayGrowth: 2

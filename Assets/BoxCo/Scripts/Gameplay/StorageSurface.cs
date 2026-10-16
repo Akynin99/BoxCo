@@ -64,6 +64,9 @@ namespace BoxCo.Gameplay
         /// <summary>Cold cargo left here overnight keeps. Anywhere else it goes off.</summary>
         public bool KeepsCold { get; set; }
 
+        /// <summary>Station beds accept one centred parcel and never a tower.</summary>
+        public bool SingleItemOnly { get; set; }
+
         /// <summary>
         /// Network identity for a shelf, assigned in build order. Negative means this surface is not a shelf
         /// and is identified by its owning parcel instead.
@@ -185,6 +188,13 @@ namespace BoxCo.Gameplay
         /// <summary>Cell the player is pointing at, shifted so the footprint centres on it and stays inside.</summary>
         public Vector2Int GetOriginCell(Vector3 worldPoint, Vector2Int footprint)
         {
+            if (SingleItemOnly)
+            {
+                return new Vector2Int(
+                    Mathf.Max(0, (cells.x - footprint.x) / 2),
+                    Mathf.Max(0, (cells.y - footprint.y) / 2));
+            }
+
             Vector3 local = transform.InverseTransformPoint(worldPoint);
             int x = Mathf.RoundToInt(local.x / cellSize - footprint.x * 0.5f);
             int y = Mathf.RoundToInt(local.z / cellSize - footprint.y * 0.5f);
@@ -233,6 +243,17 @@ namespace BoxCo.Gameplay
             // A box still sealed on a pallet, in somebody's arms or lying on its side has no top to build
             // on; one that is still moving has no settled top yet.
             if (Owner != null && (!OffersPlacement || Owner.IsUnsettled))
+            {
+                return false;
+            }
+
+            if (Owner != null && Owner.Surface != null && Owner.Surface.SingleItemOnly)
+            {
+                return false;
+            }
+
+            if (SingleItemOnly && (!Grid.IsEmpty || parcel.HasStackedParcels
+                                   || origin != GetOriginCell(Vector3.zero, parcel.FootprintOn(orientation))))
             {
                 return false;
             }

@@ -9,42 +9,68 @@ namespace BoxCo.Gameplay
     /// <summary>
     /// The X-ray scanner: the only place in the game that says a box is cold or fragile.
     ///
-    /// Nothing about it is game state. The properties are already replicated on the parcel - what this
-    /// adds is the one surface in the depot where they are *shown*, which is what makes them hidden
-    /// everywhere else. So every machine runs its own scanner over its own copy of the cargo, and two
-    /// players at the same scanner see the same screen because they are reading the same parcel.
-    ///
-    /// The result lives while the box does. Lift it off and the screen clears (tech plan C9): a reading
-    /// that lingered would let the crew scan once and queue boxes behind it.
+    /// The host starts and finishes a pass; every machine derives belt position and screen content from
+    /// the entry tick carried by the parked parcel. No parcel physics or per-frame network transform.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class Scanner : MonoBehaviour
     {
-        /// <summary>How long the box takes to go through before the screen answers.</summary>
-        private const float SweepSeconds = 0.8f;
-
         private StorageSurface _surface;
         private Transform _cold;
         private Transform _fragile;
         private Transform _sweep;
+        private Renderer _name;
         private Renderer _screen;
         private Color _idleColor;
         private Color _liveColor;
-
+        private Color _nameInk;
+        private float _travelDistance;
+        private float _beltSpeed;
+        private float _resultSeconds;
+        private AudioConfig _audio;
+        private AudioSource _belt;
+        private Transform _carrier;
         private Parcel _reading;
-        private float _startedAt = -1f;
+        private bool _beeped;
+        private bool _lastCold;
+        private bool _lastFragile;
+        private string _lastName;
+        private uint _lastExitTick;
 
         public void Configure(
-            StorageSurface surface, Renderer screen, Transform cold, Transform fragile, Transform sweep,
-            Color idleColor, Color liveColor)
+            StorageSurface surface, Renderer screen, Renderer name, Transform cold, Transform fragile,
+            Transform sweep, Color idleColor, Color liveColor, float travelDistance,
+            BalanceConfig balance)
         {
             _surface = surface;
+            _carrier = new GameObject("BeltCarrier").transform;
+            _carrier.SetParent(surface.transform, false);
             _screen = screen;
+            _name = name;
             _cold = cold;
             _fragile = fragile;
             _sweep = sweep;
             _idleColor = idleColor;
             _liveColor = liveColor;
+            _nameInk = GameContext.Instance != null && GameContext.Instance.Registry != null
+                       && GameContext.Instance.Registry.Theme != null
+                ? GameContext.Instance.Registry.Theme.printInk : Color.black;
+            _travelDistance = travelDistance;
+            _beltSpeed = Mathf.Max(0.01f, balance.scannerBeltSpeed);
+            _resultSeconds = balance.scannerResultSeconds;
+            _audio = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Audio : null;
+            _belt = gameObject.AddComponent<AudioSource>();
+            _belt.playOnAwake = false;
+            _belt.spatialBlend = 1f;
+            _belt.loop = true;
+            if (_audio != null)
+            {
+                _belt.clip = _audio.scannerBeltLoop;
+                _belt.volume = _audio.scannerVolume;
+                _belt.minDistance = _audio.buttonMinDistance;
+                _belt.maxDistance = _audio.buttonMaxDistance;
+            }
             Clear();
         }
 
@@ -68,44 +94,120 @@ namespace BoxCo.Gameplay
             if (on != _reading)
             {
                 _reading = on;
-                _startedAt = on != null ? Time.time : -1f;
-                Clear();
+                _beeped = false;
+                if (on != null)
+                {
+                    _carrier.position = _surface.GetPlacementPosition(on, on.OriginCell, on.Orientation);
+                    _carrier.rotation = _surface.transform.rotation;
+                    on.transform.SetParent(_carrier, true);
+                    on.transform.localPosition = Vector3.zero;
+                    on.transform.localRotation = ParcelOrientation.Get(on.Orientation);
+                }
+
+                if (on != null && InstanceFinder.IsServerStarted)
+                {
+                    on.ServerStartScan(InstanceFinder.TimeManager.Tick);
+                }
             }
 
             if (_reading == null)
             {
+                bool lingering = _lastExitTick != 0
+                    && Elapsed(_lastExitTick) < _resultSeconds;
+                ShowResult(lingering && _lastCold, lingering && _lastFragile,
+                    lingering ? _lastName : null);
+                SetScreen(lingering);
+                SetBelt(false);
+                if (_sweep != null)
+                {
+                    _sweep.gameObject.SetActive(false);
+                }
                 return;
             }
 
-            float t = Mathf.Clamp01((Time.time - _startedAt) / SweepSeconds);
+            uint entry = _reading.ScannerEntryTick;
+            float duration = _travelDistance / _beltSpeed;
+            float elapsed = entry == 0 ? 0f : Elapsed(entry);
+            float t = Mathf.Clamp01(elapsed / duration);
+            Vector3 input = _surface.GetPlacementPosition(
+                _reading, _reading.OriginCell, _reading.Orientation);
+            _carrier.position = input + transform.forward * (_travelDistance * t);
+            bool travelling = !_reading.ScannerFinished;
+            SetBelt(travelling);
 
             if (_sweep != null)
             {
-                // A bar of light crossing the screen while it works, then parked out of the way.
-                _sweep.gameObject.SetActive(t < 1f);
+                _sweep.gameObject.SetActive(travelling);
                 Vector3 at = _sweep.localPosition;
                 _sweep.localPosition = new Vector3(Mathf.Lerp(-0.13f, 0.13f, t), at.y, at.z);
             }
 
-            if (t < 1f)
+            if (entry != 0 && t >= 0.5f && !_beeped)
+            {
+                _beeped = true;
+                if (_audio != null)
+                {
+                    Sfx.PlayAt(_audio.scannerBeep, transform.position, _audio.scannerVolume,
+                        _audio.buttonMinDistance, _audio.buttonMaxDistance);
+                }
+            }
+
+            if (InstanceFinder.IsServerStarted && entry != 0)
+            {
+                if (t >= 0.5f && !_reading.NamePrinted)
+                {
+                    _reading.ServerPrintName(ScreenFacingFace(_reading));
+                }
+
+                if (t >= 1f && !_reading.ScannerFinished)
+                {
+                    _reading.ServerFinishScan();
+                }
+            }
+
+            if (entry != 0 && t >= 1f)
+            {
+                _lastExitTick = entry + (uint)Mathf.CeilToInt(duration
+                    / (float)InstanceFinder.TimeManager.TickDelta);
+                _lastCold = _reading.Storage == StorageKind.Cold;
+                _lastFragile = _reading.Fragile;
+                _lastName = _reading.RecipientName;
+            }
+
+            bool showing = entry != 0 && t >= 0.5f
+                && (t < 1f || Elapsed(_lastExitTick) < _resultSeconds);
+            ShowResult(showing && _reading.Storage == StorageKind.Cold,
+                showing && _reading.Fragile, showing ? _reading.RecipientName : null);
+            SetScreen(showing);
+        }
+
+        private static float Elapsed(uint startTick)
+        {
+            uint now = InstanceFinder.TimeManager.Tick;
+            return now < startTick ? 0f
+                : (float)((now - startTick) * InstanceFinder.TimeManager.TickDelta);
+        }
+
+        private void SetBelt(bool moving)
+        {
+            if (_belt == null || _belt.clip == null)
             {
                 return;
             }
 
-            if (InstanceFinder.IsServerStarted && !_reading.NamePrinted)
+            if (moving && !_belt.isPlaying)
             {
-                _reading.ServerPrintName(ScreenFacingFace(_reading));
+                _belt.Play();
             }
-
-            // Both symbols at once when a box is both, which is the case the screen exists for.
-            SetSymbol(_cold, _reading.Storage == StorageKind.Cold);
-            SetSymbol(_fragile, _reading.Fragile);
-            SetScreen(true);
+            else if (!moving && _belt.isPlaying)
+            {
+                _belt.Stop();
+            }
         }
 
         private byte ScreenFacingFace(Parcel parcel)
         {
-            Vector3 towardScreen = parcel.transform.InverseTransformDirection(-transform.forward);
+            Vector3 towardScreen = parcel.transform.InverseTransformDirection(-transform.right);
             byte face = 0;
             float best = float.NegativeInfinity;
             foreach (byte side in new byte[] { 0, 1, 4, 5 })
@@ -123,13 +225,26 @@ namespace BoxCo.Gameplay
 
         private void Clear()
         {
-            SetSymbol(_cold, false);
-            SetSymbol(_fragile, false);
+            ShowResult(false, false, null);
             SetScreen(false);
 
             if (_sweep != null)
             {
                 _sweep.gameObject.SetActive(false);
+            }
+        }
+
+        private void ShowResult(bool cold, bool fragile, string name)
+        {
+            SetSymbol(_cold, cold);
+            SetSymbol(_fragile, fragile);
+            if (_name != null)
+            {
+                _name.transform.parent.gameObject.SetActive(!string.IsNullOrEmpty(name));
+                if (!string.IsNullOrEmpty(name))
+                {
+                    _name.sharedMaterial = Visual.ParcelPrintKit.Name(name, _nameInk);
+                }
             }
         }
 
@@ -254,59 +369,67 @@ namespace BoxCo.Gameplay
         {
             int cells = Mathf.Max(1, config.scannerCells);
             float width = cells * cell;
+            float length = Mathf.Max(width * 3f, config.scannerBeltLength);
             float height = config.scannerHeight;
 
             var station = new GameObject("Scanner").transform;
             station.SetParent(root, false);
             station.localPosition = at;
+            station.localRotation = Quaternion.Euler(0f, -90f, 0f);
 
             Material shell = GreyboxMaterials.Shared(config.scannerColor);
 
             CreateBox(station, "Body", new Vector3(0f, height * 0.5f, 0f),
-                new Vector3(width + 0.2f, height, width + 0.2f), shell);
+                new Vector3(width + 0.2f, height, length + 0.2f), shell);
+            CreateBox(station, "Belt", new Vector3(0f, height - 0.02f, 0f),
+                new Vector3(width, 0.04f, length), GreyboxMaterials.Shared(config.scannerScreenIdle));
 
-            // The arch the box passes under - what makes it an X-ray cabinet rather than a table.
+            float tunnelHeight = Mathf.Max(config.scannerHeadroomCells * cell, 0.75f);
             foreach (int s in new[] { -1, 1 })
             {
-                CreateBox(station, "Post", new Vector3(s * (width * 0.5f + 0.06f), height + 0.3f, 0f),
-                    new Vector3(0.09f, 0.6f, width * 0.9f), shell);
+                CreateBox(station, "TunnelWall",
+                    new Vector3(s * (width * 0.5f + 0.06f), height + tunnelHeight * 0.5f, 0f),
+                    new Vector3(0.1f, tunnelHeight, width * 0.85f), shell);
             }
 
-            CreateBox(station, "Hood", new Vector3(0f, height + 0.62f, 0f),
-                new Vector3(width + 0.24f, 0.12f, width * 0.95f), shell);
+            CreateBox(station, "TunnelRoof", new Vector3(0f, height + tunnelHeight + 0.06f, 0f),
+                new Vector3(width + 0.24f, 0.12f, width * 0.85f), shell);
 
             var anchor = new GameObject("Surface").transform;
             anchor.SetParent(station, false);
-            anchor.localPosition = new Vector3(-width * 0.5f, height, -width * 0.5f);
+            anchor.localPosition = new Vector3(-width * 0.5f, height, -length * 0.5f);
 
             var surface = anchor.gameObject.AddComponent<StorageSurface>();
             surface.Configure(new Vector2Int(cells, cells), Mathf.Max(1, config.scannerHeadroomCells),
                 cell, "сканер");
+            surface.SingleItemOnly = true;
             surface.AssignShelfId(SurfaceIds.Scanner);
 
-            // The screen: on the near side, angled up, where somebody standing at the machine reads it.
+            // The screen faces the player along the long side of the tunnel.
             var panel = new GameObject("Screen").transform;
             panel.SetParent(station, false);
-            panel.localPosition = new Vector3(0f, height + 0.42f, -(width * 0.5f + 0.16f));
-            panel.localRotation = Quaternion.Euler(-18f, 180f, 0f);
+            panel.localPosition = new Vector3(-(width * 0.5f + 0.18f), height + 0.52f, 0f);
+            panel.localRotation = Quaternion.Euler(-18f, -90f, 0f);
 
             GameObject glassPane = Visual.PartKit.Box(panel, "Pane", Vector3.zero,
-                new Vector3(0.44f, 0.3f, 0.02f), GreyboxMaterials.Shared(config.scannerScreenIdle));
+                new Vector3(0.54f, 0.36f, 0.02f), GreyboxMaterials.Shared(config.scannerScreenIdle));
 
             Material inkM = GreyboxMaterials.Shared(config.scannerInkColor);
             Transform cold = Visual.StationKit.Snowflake(panel, inkM, 0.15f);
-            cold.localPosition = new Vector3(-0.1f, 0f, -0.018f);
+            cold.localPosition = new Vector3(-0.1f, 0.055f, 0.018f);
 
             Transform fragile = Visual.StationKit.Glass(panel, inkM, 0.2f);
-            fragile.localPosition = new Vector3(0.1f, 0f, -0.018f);
+            fragile.localPosition = new Vector3(0.1f, 0.055f, 0.018f);
 
-            GameObject sweep = Visual.PartKit.Box(panel, "Sweep", new Vector3(0f, 0f, -0.016f),
+            Renderer name = Visual.StationKit.NamePlate(panel, inkM);
+
+            GameObject sweep = Visual.PartKit.Box(panel, "Sweep", new Vector3(0f, 0f, 0.016f),
                 new Vector3(0.02f, 0.28f, 0.006f), GreyboxMaterials.Shared(config.scannerInkColor));
 
             // Added last, when the surface and the screen it reads already exist.
             station.gameObject.AddComponent<Scanner>().Configure(
-                surface, glassPane.GetComponent<Renderer>(), cold, fragile, sweep.transform,
-                config.scannerScreenIdle, config.scannerScreenLive);
+                surface, glassPane.GetComponent<Renderer>(), name, cold, fragile, sweep.transform,
+                config.scannerScreenIdle, config.scannerScreenLive, length - width, balance);
         }
 
         /// <summary>Builds the scales at the root's origin; the equipment keeper stands them.</summary>
@@ -337,6 +460,7 @@ namespace BoxCo.Gameplay
             var surface = anchor.gameObject.AddComponent<StorageSurface>();
             surface.Configure(new Vector2Int(cells, cells), Mathf.Max(1, config.scalesHeadroomCells),
                 cell, "весы");
+            surface.SingleItemOnly = true;
             surface.AssignShelfId(SurfaceIds.Scales);
 
             // The dial on a stalk behind the pan, tilted towards whoever put the box on it.

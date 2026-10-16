@@ -88,6 +88,15 @@ namespace BoxCo.Data
 
         public float scalesVolume = 0.75f;
 
+        [Header("The scanner")]
+        [Tooltip("Quiet conveyor motor while a parcel travels through the tunnel.")]
+        public AudioClip scannerBeltLoop;
+
+        [Tooltip("Short confirmation when the name is printed in the tunnel.")]
+        public AudioClip scannerBeep;
+
+        public float scannerVolume = 0.6f;
+
         [Header("Placing things")]
         [Tooltip("One short dull sound when a placement is refused: the box stays in the hands and the " +
                  "ghost shakes (§10). Heard by the player it happened to and nobody else. An empty slot is " +

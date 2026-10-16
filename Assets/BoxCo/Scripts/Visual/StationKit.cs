@@ -13,6 +13,19 @@ namespace BoxCo.Visual
     /// </summary>
     public static class StationKit
     {
+        public static Renderer NamePlate(Transform panel, Material backing)
+        {
+            var readout = new GameObject("NameReadout").transform;
+            readout.SetParent(panel, false);
+            readout.localPosition = new Vector3(0f, -0.105f, 0f);
+            PartKit.Box(readout, "NameBacking", new Vector3(0f, 0f, 0.016f),
+                new Vector3(0.49f, 0.11f, 0.006f), backing);
+            GameObject plate = PartKit.Place(readout, "RecipientName",
+                new Vector3(0f, 0f, 0.024f), MeshKit.Decal(), backing);
+            plate.transform.localScale = new Vector3(0.48f, 0.09f, 1f);
+            return plate.GetComponent<Renderer>();
+        }
+
         /// <summary>
         /// A six-armed snowflake, flat in XY, `size` across. Cold.
         /// </summary>
