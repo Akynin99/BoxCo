@@ -21,8 +21,8 @@ namespace BoxCo.Data
                  "Pacing, not pressure: nothing is lost when it ends (placeholder B1).")]
         public float morningSeconds = 10f;
 
-        [Tooltip("How many people stand at one window at once, the one being served included.")]
-        public int customerQueueMax = 3;
+        [Tooltip("How many people stand in the active queue, the one being served included (§5.2).")]
+        public int activeQueueSize = 2;
 
         [Tooltip("How fast a client walks up. Presentation only - the queue slot replicates, the walk " +
                  "to it is worked out on each machine.")]

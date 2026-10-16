@@ -150,6 +150,7 @@ namespace BoxCo.Gameplay
             public int Layers;
         }
         private readonly List<Customer> _queue = new List<Customer>();
+        private readonly List<Customer> _waiting = new List<Customer>();
 
         /// <summary>
         /// Clients who have their box and are trying it on. Off the queue, so the window keeps
@@ -565,8 +566,8 @@ namespace BoxCo.Gameplay
 
                 case ShiftPhase.Day:
                     UpdateCustomers();
-                    _clientsLeft.Value = _todayPlan.Count + _queue.Count + _fitting.Count;
-                    if (_todayPlan.Count == 0 && _queue.Count == 0 && _fitting.Count == 0)
+                    _clientsLeft.Value = _todayPlan.Count + _queue.Count + _waiting.Count + _fitting.Count;
+                    if (_todayPlan.Count == 0 && _queue.Count == 0 && _waiting.Count == 0 && _fitting.Count == 0)
                     {
                         StartEvening();
                     }
@@ -607,7 +608,7 @@ namespace BoxCo.Gameplay
                 case ShiftPhase.Day:
                     done = _clientsToday <= 0
                         ? 1f
-                        : 1f - (float)(_todayPlan.Count + _queue.Count) / _clientsToday;
+                        : 1f - (float)(_todayPlan.Count + _queue.Count + _waiting.Count) / _clientsToday;
                     break;
 
                 case ShiftPhase.Evening:
@@ -1916,41 +1917,85 @@ namespace BoxCo.Gameplay
                 }
             }
 
+            for (int i = _waiting.Count - 1; i >= 0; i--)
+            {
+                Customer customer = _waiting[i];
+                if (customer == null)
+                {
+                    _waiting.RemoveAt(i);
+                }
+                else if (customer.Errand == CustomerErrand.Collect && customer.Wanted == null
+                         && !customer.ToldParcelGone)
+                {
+                    customer.ServerMarkParcelGone();
+                }
+            }
+
+            PromoteWaiting();
+
             WatchCounters(balance);
             UpdateFittings(balance);
 
-            // Nobody is waited for. The moment there is room in the queue the next person sets off, and
-            // what spaces them out is the walk itself: one steps into place, the next appears on the
-            // street. There used to be a countdown here between arrivals - the last real timer in the
-            // game - and it meant a crew who cleared the window fast then stood about for it.
+            int queueSize = Mathf.Max(1, balance.activeQueueSize);
+            int chairCount = _registry.Greybox != null ? Mathf.Max(0, _registry.Greybox.waitingChairCount) : 0;
             if (_todayPlan.Count > 0
-                && _queue.Count < Mathf.Max(1, balance.customerQueueMax)
-                && LastInQueueHasArrived())
+                && (_queue.Count < queueSize || _waiting.Count < chairCount)
+                && LastArrivingCustomerHasArrived())
             {
                 SpawnFromPlan();
             }
         }
 
-        /// <summary>
-        /// Whether the person at the back of the queue has finished walking in.
-        ///
-        /// Only the newest one is asked. Everyone ahead of them arrived long ago, and a queue shuffling
-        /// up after a service is exactly the moment the next arrival should be setting off.
-        /// </summary>
-        private bool LastInQueueHasArrived()
+        private bool LastArrivingCustomerHasArrived()
         {
-            if (_queue.Count == 0)
+            Customer last = _waiting.Count > 0 ? _waiting[_waiting.Count - 1]
+                : _queue.Count > 0 ? _queue[_queue.Count - 1] : null;
+            return last == null || last.HasArrived;
+        }
+
+        private int FirstFreeChair(int chairCount)
+        {
+            for (int i = 0; i < chairCount; i++)
             {
-                return true;
+                if (!_waiting.Exists(customer => customer != null && customer.ChairIndex == i))
+                {
+                    return i;
+                }
             }
 
-            Customer last = _queue[_queue.Count - 1];
-            return last == null || last.HasArrived;
+            return -1;
+        }
+
+        private void PromoteWaiting()
+        {
+            int queueSize = Mathf.Max(1, _registry.Balance.activeQueueSize);
+            while (_queue.Count < queueSize && _waiting.Count > 0)
+            {
+                Customer customer = _waiting[0];
+                _waiting.RemoveAt(0);
+                if (customer == null)
+                {
+                    continue;
+                }
+
+                customer.ServerSetQueueSlot(_queue.Count);
+                _queue.Add(customer);
+            }
         }
 
         private void SpawnFromPlan()
         {
             if (_registry.CustomerPrefab == null || _counters.Count == 0 || _todayPlan.Count == 0)
+            {
+                return;
+            }
+
+            int queueSize = Mathf.Max(1, _registry.Balance.activeQueueSize);
+            bool joinsQueue = _queue.Count < queueSize && _waiting.Count == 0;
+            int chairIndex = joinsQueue
+                ? -1
+                : FirstFreeChair(_registry.Greybox != null ? Mathf.Max(0, _registry.Greybox.waitingChairCount) : 0);
+            if (!joinsQueue && chairIndex < 0)
             {
                 return;
             }
@@ -1977,7 +2022,8 @@ namespace BoxCo.Gameplay
             customer.ServerInitialize(
                 plan.Errand,
                 windowIndex: 0,
-                queueSlot: _queue.Count,
+                queueSlot: joinsQueue ? _queue.Count : -1,
+                chairIndex: chairIndex,
                 parcelObjectId: plan.ParcelObjectId,
                 recipient: plan.Errand == CustomerErrand.Collect ? plan.Recipient : (short)-1,
                 bringCount: plan.BringCount);
@@ -2006,7 +2052,14 @@ namespace BoxCo.Gameplay
             }
 
             InstanceFinder.ServerManager.Spawn(instance);
-            _queue.Add(customer);
+            if (joinsQueue)
+            {
+                _queue.Add(customer);
+            }
+            else
+            {
+                _waiting.Add(customer);
+            }
 
             Debug.Log(plan.Errand == CustomerErrand.Bring ? $"[BOXCO] A client is bringing {plan.BringCount} returns."
                 : plan.Errand == CustomerErrand.Ship ? $"[BOXCO] A client is sending {plan.BringCount} parcels."
@@ -2210,6 +2263,8 @@ namespace BoxCo.Gameplay
                 {
                     _queue[i]?.ServerSetQueueSlot(i);
                 }
+
+                PromoteWaiting();
             }
 
             _fitting.Add(customer);
@@ -2390,6 +2445,8 @@ namespace BoxCo.Gameplay
                     _queue[i].ServerSetQueueSlot(i);
                 }
             }
+
+            PromoteWaiting();
         }
 
         /// <summary>
