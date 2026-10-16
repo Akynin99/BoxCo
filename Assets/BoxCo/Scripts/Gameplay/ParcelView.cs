@@ -8,7 +8,7 @@ namespace BoxCo.Gameplay
     /// <summary>
     /// Presentation for one parcel: the boxed-up look under a VisualRoot, the highlight, and the face
     /// it pulls when it is broken. The three reading distances of GDD v2 §02 - size and silhouette from
-    /// across the room and the name from the HUD card after scanning.
+    /// across the room, the QR on the lid nearby, and the printed name after scanning.
     ///
     /// A pure view. It owns no state, decides nothing and never talks to the network - the authoritative
     /// parcel state lives next to it on the same object and replicates separately.
@@ -24,37 +24,76 @@ namespace BoxCo.Gameplay
         private MaterialPropertyBlock _propertyBlock;
         private MeshRenderer _body;
         private Transform _visualRoot;
-        private Vector3 _rootScale = Vector3.one;
-        private DepotGreyboxConfig _greybox;
         private BalanceConfig _balance;
+        private VisualTheme _theme;
         private Parcel _parcel;
         private Transform _prints;
         private Transform _flaps;
+        private Transform _streaks;
+        private Transform _shading;
+        private Transform _qr;
+        private Transform _name;
         private Color _baseColor = Color.grey;
         private bool _highlighted;
+        private bool _wet;
+        private bool _crushed;
+        private int _objectId = -1;
+        private byte _shownNameFace = 255;
 
         /// <summary>Builds the whole look from what the parcel is. Called once, from the parcel's build.</summary>
         public void Build(Parcel parcel, DefinitionRegistry registry)
         {
-            if (parcel == null || registry == null || registry.Greybox == null || registry.Theme == null)
+            if (parcel == null || registry == null || registry.Balance == null || registry.Theme == null)
             {
                 Debug.LogError("[BOXCO] Cannot build a parcel view without the parcel and its configs.", this);
                 return;
             }
 
-            _greybox = registry.Greybox;
             _balance = registry.Balance;
+            _theme = registry.Theme;
             _parcel = parcel;
 
             _body = ParcelVisualKit.Build(
                 transform, registry.Theme, parcel.Dimensions, out _visualRoot);
 
-            _rootScale = _visualRoot.localScale;
             ApplyFlags(parcel.Flags);
+            if (_shading == null)
+            {
+                BuildShading();
+            }
+            RefreshIdentity();
 
             // Late join walks into a depot whose boxes are already marked, so the marks are part of
             // building the look and not only something that happens while somebody watches.
             ApplyPrints();
+        }
+
+        private void Update()
+        {
+            if (_parcel != null)
+            {
+                RefreshIdentity();
+            }
+        }
+
+        private void RefreshIdentity()
+        {
+            if (_parcel.ObjectId >= 0 && _parcel.ObjectId != _objectId)
+            {
+                _objectId = _parcel.ObjectId;
+                _baseColor = _wet ? _theme.cardboardWet : ParcelVisualKit.Cardboard(_theme, _objectId);
+                _body.sharedMaterial = MaterialKit.Matte(_baseColor);
+                BuildQr();
+                BuildStreaks();
+                Repaint();
+            }
+
+            byte face = _parcel.NamePrinted ? _parcel.NameFace : (byte)255;
+            if (face != _shownNameFace)
+            {
+                _shownNameFace = face;
+                BuildName();
+            }
         }
 
         /// <summary>
@@ -66,35 +105,151 @@ namespace BoxCo.Gameplay
             bool crushed = (flags & ParcelFlags.Crushed) != 0;
             bool opened = (flags & ParcelFlags.Opened) != 0;
 
-            if (_greybox != null)
+            bool shapeChanged = _crushed != crushed;
+            bool surfaceChanged = _wet != wet || shapeChanged;
+            _wet = wet;
+            _crushed = crushed;
+            _baseColor = wet ? _theme.cardboardWet : ParcelVisualKit.Cardboard(_theme, _objectId);
+            _body.sharedMaterial = MaterialKit.Matte(_baseColor);
+            Material tape = MaterialKit.Tape(wet ? _theme.tapeWet : _theme.tape);
+            foreach (string part in new[] { "Tape_Top", "Tape_Front", "Tape_Back" })
             {
-                int index = wet ? 1 : crushed ? 2 : opened ? 3 : 0;
-                Color[] colors = _greybox.conditionColors;
-                _baseColor = colors != null && index >= 0 && index < colors.Length
-                    ? colors[index]
-                    : _greybox.parcelColor;
+                Transform strip = _visualRoot.Find(part);
+                strip.GetComponent<MeshRenderer>().sharedMaterial = tape;
+                strip.gameObject.SetActive(!opened);
             }
-
-            if (_visualRoot != null)
+            if (shapeChanged)
             {
-                // Squashed a little and unevenly, so a broken box reads from across the room by
-                // silhouette and not only by tint - the far reading distance of the three.
-                _visualRoot.localScale = crushed
-                    ? Vector3.Scale(_rootScale, new Vector3(0.94f, 0.88f, 1.03f))
-                    : wet ? Vector3.Scale(_rootScale, new Vector3(1.02f, 0.90f, 1.02f)) : _rootScale;
+                ParcelVisualKit.SetShape(_visualRoot, _parcel.Dimensions, _theme, crushed);
+                BuildShading();
             }
-
+            if (surfaceChanged)
+            {
+                BuildQr();
+                BuildName();
+                BuildStreaks();
+                ApplyPrints();
+            }
+            if (_qr != null)
+            {
+                _qr.gameObject.SetActive(!opened);
+            }
             ApplyOpenFlaps(opened);
 
             Repaint();
         }
 
+        private void BuildQr()
+        {
+            if (_qr != null)
+            {
+                Destroy(_qr.gameObject);
+                _qr = null;
+            }
+
+            if (_objectId < 0)
+            {
+                return;
+            }
+
+            Vector3 size = _parcel.Dimensions;
+            float side = Mathf.Min(size.x * 0.23f, size.z * 0.28f, 0.085f);
+            Vector3 center = new Vector3(size.x * 0.29f, size.y * 0.5f, 0f);
+            _qr = PartKit.VisualRoot(transform, "QrPrint");
+            PlaceInk(_qr, "QR", 2, center, side, side,
+                ParcelPrintKit.Qr(_objectId, _theme.printInk));
+            _qr.gameObject.SetActive(!_parcel.Opened);
+        }
+
+        private void BuildName()
+        {
+            if (_name != null)
+            {
+                Destroy(_name.gameObject);
+                _name = null;
+            }
+
+            if (!_parcel.NamePrinted || _parcel.NameFace > 5)
+            {
+                return;
+            }
+
+            byte face = _parcel.NameFace;
+            StampPrint.AxesOf(face, out Vector3 across, out Vector3 up);
+            Vector3 normal = StampPrint.NormalOf(face);
+            Vector3 size = _parcel.Dimensions;
+            float width = Mathf.Abs(Vector3.Dot(size, across)) * 0.78f;
+            float height = Mathf.Min(size.y * 0.29f, 0.075f);
+            float halfOut = Mathf.Abs(Vector3.Dot(size, normal)) * 0.5f;
+            Vector3 center = normal * halfOut + up * (size.y * 0.06f);
+            _name = PartKit.VisualRoot(transform, "RecipientPrint");
+            PlaceInk(_name, "Name", face, center, width, height,
+                ParcelPrintKit.Name(_parcel.RecipientName, _theme.printInk));
+        }
+
+        private void BuildStreaks()
+        {
+            if (_streaks != null)
+            {
+                Destroy(_streaks.gameObject);
+                _streaks = null;
+            }
+
+            if (!_wet || _objectId < 0)
+            {
+                return;
+            }
+
+            _streaks = PartKit.VisualRoot(transform, "WetStreaks");
+            Vector3 size = _parcel.Dimensions;
+            foreach (byte face in new byte[] { 0, 1, 2, 4, 5 })
+            {
+                StampPrint.AxesOf(face, out Vector3 across, out Vector3 up);
+                Vector3 normal = StampPrint.NormalOf(face);
+                float width = Mathf.Abs(Vector3.Dot(size, across)) * 0.93f;
+                float height = Mathf.Abs(Vector3.Dot(size, up)) * 0.93f;
+                float halfOut = Mathf.Abs(Vector3.Dot(size, normal)) * 0.5f;
+                PlaceInk(_streaks, $"Streak_{face}", face, normal * (halfOut - 0.0005f), width, height,
+                    ParcelPrintKit.WetStreak(_objectId * 17 + face, _theme.cardboardWetStreak));
+            }
+        }
+
+        private void BuildShading()
+        {
+            if (_shading != null)
+            {
+                Destroy(_shading.gameObject);
+            }
+
+            _shading = PartKit.VisualRoot(transform, "CornerShade");
+            Vector3 size = _parcel.Dimensions;
+            foreach (byte face in new byte[] { 0, 1, 2, 4, 5 })
+            {
+                StampPrint.AxesOf(face, out Vector3 across, out Vector3 up);
+                Vector3 normal = StampPrint.NormalOf(face);
+                float width = Mathf.Abs(Vector3.Dot(size, across)) * 0.95f;
+                float height = Mathf.Abs(Vector3.Dot(size, up)) * 0.95f;
+                float halfOut = Mathf.Abs(Vector3.Dot(size, normal)) * 0.5f;
+                PlaceInk(_shading, $"Shade_{face}", face, normal * (halfOut - 0.001f), width, height,
+                    ParcelPrintKit.CornerShade());
+            }
+        }
+
+        private void PlaceInk(Transform parent, string name, byte face, Vector3 center,
+            float width, float height, Material material)
+        {
+            StampPrint.AxesOf(face, out Vector3 across, out Vector3 up);
+            Vector3 normal = StampPrint.NormalOf(face);
+            across = Vector3.Cross(up, normal);
+            Mesh mesh = MeshKit.FacePatch(_parcel.Dimensions, center, across, up, normal,
+                width, height, _crushed);
+            PartKit.Place(parent, name, Vector3.zero, mesh, material);
+        }
+
         /// <summary>
         /// The four flaps standing up off the lid of a box that has been opened.
         ///
-        /// §05 asks for a separate model with a recognisable silhouette, and this is it: a scale
-        /// change reads as damage, four flaps in the air read as "somebody has been in this". Built
-        /// and thrown away rather than hidden, because a box is opened once in its life.
+        /// Four flaps, the torn end of the tape and paper hide what was inside.
         /// </summary>
         private void ApplyOpenFlaps(bool opened)
         {
@@ -104,14 +259,14 @@ namespace BoxCo.Gameplay
                 _flaps = null;
             }
 
-            if (!opened || _parcel == null || _greybox == null)
+            if (!opened || _parcel == null || _theme == null)
             {
                 return;
             }
 
             Vector3 size = _parcel.Dimensions;
             float thickness = Mathf.Min(size.x, size.z) * 0.02f;
-            Material card = MaterialKit.Matte(_greybox.parcelColor);
+            Material card = MaterialKit.Matte(_baseColor);
 
             _flaps = PartKit.VisualRoot(transform, "Flaps");
 
@@ -127,6 +282,10 @@ namespace BoxCo.Gameplay
                 Vector3 hinge = alongX
                     ? new Vector3(0f, size.y * 0.5f, sign * half)
                     : new Vector3(sign * half, size.y * 0.5f, 0f);
+                if (_crushed)
+                {
+                    hinge = MeshKit.CrushPoint(hinge, size);
+                }
 
                 var flap = new GameObject($"Flap_{i}").transform;
                 flap.SetParent(_flaps, false);
@@ -143,6 +302,43 @@ namespace BoxCo.Gameplay
                         : new Vector3(thickness, length, span),
                     card);
             }
+
+            Vector3 opening = new Vector3(0f, size.y * 0.5f, 0f);
+            if (_crushed)
+            {
+                opening = MeshKit.CrushPoint(opening, size);
+            }
+            PartKit.Box(_flaps, "InnerShadow", opening + Vector3.up * 0.003f,
+                new Vector3(size.x * 0.85f, 0.004f, size.z * 0.85f),
+                MaterialKit.Matte(_theme.cardboardDark * 0.6f));
+
+            Material paper = MaterialKit.Matte(_theme.label);
+            float piece = Mathf.Min(size.x, size.z) * 0.17f;
+            for (int i = 0; i < 5; i++)
+            {
+                float x = ((i * 3) % 5 - 2) * size.x * 0.14f;
+                float z = ((i * 2) % 5 - 2) * size.z * 0.12f;
+                Vector3 paperAt = new Vector3(x, size.y * 0.5f, z);
+                if (_crushed)
+                {
+                    paperAt = MeshKit.CrushPoint(paperAt, size);
+                }
+                GameObject wad = PartKit.Rock(_flaps, $"Paper_{i}",
+                    paperAt + Vector3.up * (piece * 0.3f), piece, i + 13, paper);
+                wad.transform.localScale = new Vector3(1.2f, 0.38f, 0.9f);
+            }
+
+            var tornTape = PartKit.VisualRoot(_flaps, "TornTape");
+            Vector3 tapeAt = new Vector3(0f, size.y * 0.5f, size.z * 0.5f);
+            if (_crushed)
+            {
+                tapeAt = MeshKit.CrushPoint(tapeAt, size);
+            }
+            tornTape.localPosition = tapeAt + new Vector3(0f, piece * 0.45f, piece * 0.12f);
+            tornTape.localRotation = Quaternion.Euler(35f, 0f, 0f);
+            PartKit.Box(tornTape, "Fragment", Vector3.zero,
+                new Vector3(size.x * 0.16f, 0.003f, piece * 0.9f),
+                MaterialKit.Tape(_wet ? _theme.tapeWet : _theme.tape));
         }
 
         /// <summary>
@@ -152,8 +348,7 @@ namespace BoxCo.Gameplay
         /// most, they change a handful of times in its life, and a diff would be more machinery than
         /// the thing it manages.
         ///
-        /// The marks hang off the parcel rather than off the visual root, because the root is squashed
-        /// when a box is damaged and a mark that stretched with the dent would read as a smear.
+        /// Marks stay in the parcel frame; the same surface deformation bends their decal mesh.
         /// </summary>
         public void ApplyPrints()
         {
@@ -174,7 +369,7 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            StampSlots.Ensure(_balance.stampSlots, _greybox.stampInkColor);
+            StampSlots.Ensure(_balance.stampSlots, Color.black);
 
             _prints = PartKit.VisualRoot(transform, "Prints");
             Vector3 size = _parcel.Dimensions;
@@ -184,22 +379,15 @@ namespace BoxCo.Gameplay
             {
                 Material material = mark.IsSmudge
                     ? StampSlots.Smudge()
-                    : StampSlots.MaterialOf(mark.Slot, mark.Revision);
+                    : _wet ? StampSlots.WetMaterialOf(mark.Slot, mark.Revision)
+                        : StampSlots.MaterialOf(mark.Slot, mark.Revision);
                 if (material == null)
                 {
                     continue;
                 }
 
-                // A hair proud of the cardboard: enough to win the depth test, too little to see. The
-                // face's own up axis is the hint, so the turn is never asked to pick one for a normal
-                // that is already pointing at the world's up.
-                StampPrint.AxesOf(mark.Face, out Vector3 _, out Vector3 up);
-                GameObject quad = PartKit.Place(
-                    _prints, mark.IsSmudge ? "Smudge" : $"Print_{mark.Slot}",
-                    mark.LocalPosition(size, 0.004f), MeshKit.Decal(), material);
-
-                quad.transform.localRotation = Quaternion.LookRotation(StampPrint.NormalOf(mark.Face), up);
-                quad.transform.localScale = new Vector3(side, side, 1f);
+                PlaceInk(_prints, mark.IsSmudge ? "Smudge" : $"Print_{mark.Slot}", mark.Face,
+                    mark.LocalPosition(size, 0.003f), side, side, material);
             }
         }
 

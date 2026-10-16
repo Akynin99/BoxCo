@@ -15,13 +15,33 @@ namespace BoxCo.Visual
     {
         private static readonly System.Collections.Generic.Dictionary<Color, Material> EmissiveCache =
             new System.Collections.Generic.Dictionary<Color, Material>();
+        private static readonly System.Collections.Generic.Dictionary<Color, Material> TapeCache =
+            new System.Collections.Generic.Dictionary<Color, Material>();
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
         private static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+        private static readonly int SmoothnessId = Shader.PropertyToID("_Smoothness");
 
         /// <summary>The default surface: coloured, matte, shared.</summary>
         public static Material Matte(Color color) => GreyboxMaterials.Shared(color);
+
+        public static Material Tape(Color color)
+        {
+            if (TapeCache.TryGetValue(color, out Material cached))
+            {
+                return cached;
+            }
+
+            Material material = new Material(Matte(color)) { name = "Parcel_Tape" };
+            if (material.HasProperty(SmoothnessId))
+            {
+                material.SetFloat(SmoothnessId, 0.28f);
+            }
+
+            TapeCache[color] = material;
+            return material;
+        }
 
         /// <summary>See-through, for film and glass. Shared per colour.</summary>
         public static Material Translucent(Color color) => GreyboxMaterials.Translucent(color);
