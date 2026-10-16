@@ -43,11 +43,12 @@
 | `palletCut` | нож по натянутой плёнке, плёнка сползает | до 1 с |
 | `scalesLight` | тихий щелчок пружины весов | до 0.5 с |
 | `scalesHeavy` | звонок весов и дребезг пружины | 1–2 с |
+| `placeRefused` | короткий глухой стук — «сюда нельзя»: картон о дерево, приглушённый тычок, без звона и писка | до 0.4 с |
 | `fittingPleased` | довольное «ммм» из кабинки — значит, заберёт | до 1.5 с |
 | `uiClick` | клик по кнопке меню | до 0.3 с |
 | `uiHover` | наведение курсора — очень короткий и тихий | до 0.15 с |
 
-Восемь файлов. `uiHover` срабатывает чаще всего в игре — бери самый незаметный, почти шорох.
+Девять файлов. `uiHover` срабатывает чаще всего в игре — бери самый незаметный, почти шорох.
 
 ## Настройки импорта
 
@@ -66,7 +67,7 @@ Audio](https://pixabay.com/sound-effects/), [Kenney](https://kenney.nl/assets?q=
 готовые наборы UI-щелчков под CC0, для `uiClick` и `uiHover` это самый быстрый путь.
 
 Поисковые слова: `truck diesel idle loop`, `rolling shutter door`,
-`air brake hiss`, `industrial button click`, `ui click`.
+`air brake hiss`, `industrial button click`, `ui click`, `soft dull thud`.
 
 ## Что уже озвучено кодом
 

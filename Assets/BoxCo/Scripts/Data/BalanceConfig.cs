@@ -243,7 +243,12 @@ namespace BoxCo.Data
         public float headAimSendInterval = 0.05f;
 
         [Header("Throwing (GDD v2.1 §10.1)")]
-        [Tooltip("How long the throw key is held to reach full power, in seconds.")]
+        [Tooltip("The drop key pressed for less than this is a release - the item leaves the hands and " +
+                 "falls - and held longer it is a throw wind-up (§10: 0.25 s, to be tuned after the tests).")]
+        public float dropTapSeconds = 0.25f;
+
+        [Tooltip("How long the throw key is held to reach full power, in seconds, counted from the end of " +
+                 "the tap.")]
         public float throwChargeSeconds = 0.85f;
 
         [Tooltip("Launch speed of an ordinary box at no charge and at full charge, m/s.")]
@@ -284,6 +289,11 @@ namespace BoxCo.Data
         [Tooltip("Edge of one storage cell in metres - the 10 cm placement grid of GDD §06. Every shape " +
                  "and every surface is a whole number of these.")]
         public float cellSize = 0.1f;
+
+        [Tooltip("Highest a surface may be, in metres from the floor, for anything to be put on it (§06). " +
+                 "Measured to the surface - the top of a shelf or of a box - not to what goes on it, so a box " +
+                 "whose top ends above this takes nothing on top of it.")]
+        public float maxSupportHeight = 1.7f;
 
         [Header("The shop (the ledger on the base desk, at night; GDD v2.2 §04: kits always, at a fixed price)")]
         [Tooltip("Every line the ledger offers, in ledger order. The network sends the index; ids are for " +

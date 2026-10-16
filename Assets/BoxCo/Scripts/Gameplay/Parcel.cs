@@ -226,12 +226,6 @@ namespace BoxCo.Gameplay
 
         public string DisplayName => NamePrinted ? RecipientName : "Имя неизвестно — через сканер";
 
-        /// <summary>
-        /// Host only: this box went damp by going warm, and the wet spreads down from it night after
-        /// night. A box wetted by another box or by a puddle is not a source - the cascade has one head.
-        /// </summary>
-        internal bool IsDampSource { get; set; }
-
         /// <summary>Standing on another box rather than on a surface of the depot.</summary>
         public bool RestsOnParcel => Surface != null && Surface.Owner != null;
 
@@ -243,14 +237,6 @@ namespace BoxCo.Gameplay
         /// because the only thing that changes it is the heavy property, and that is data.
         /// </summary>
         public float Mass => _body != null ? _body.mass : 1f;
-
-        /// <summary>
-        /// Host only: how many layers under this box it has already crushed where it now stands.
-        ///
-        /// Counted per position rather than per box, because §03 restarts the count when a heavy box is
-        /// moved onto fresh cargo - so what it remembers is this spot, and moving forgets it.
-        /// </summary>
-        internal int CrushDepth { get; set; }
 
         /// <summary>The pallet base this tower stands on, or null when it is off the pallet.</summary>
         public PalletLayer PalletLayer
@@ -482,7 +468,6 @@ namespace BoxCo.Gameplay
             if (IsServerStarted && IsSpoiled)
             {
                 _flags.Value = (byte)(Flags & ~(ParcelFlags.Wet | ParcelFlags.Crushed));
-                IsDampSource = false;
 
                 // New packaging: the old marks and smudges go with the old cardboard, and the real
                 // properties of what is inside do not (§02.1).
@@ -739,6 +724,26 @@ namespace BoxCo.Gameplay
             NetworkPlayer.LocalNotice(reason);
         }
 
+        /// <summary>
+        /// The host said no to a placement. The box goes back into the hands as for any refusal, but there
+        /// are no words: the owner gets the ghost's shake and the dull sound, the same as when their own
+        /// check turned the click down (§10).
+        /// </summary>
+        [TargetRpc]
+        private void TargetPlacementRefused(NetworkConnection connection)
+        {
+            ApplyPlacement(_placement.Value);
+            PlayerInteractor.NotifyPlacementRefused();
+        }
+
+        private void RefusePlacement(NetworkConnection sender)
+        {
+            if (sender != null)
+            {
+                TargetPlacementRefused(sender);
+            }
+        }
+
         private void Refuse(NetworkConnection sender, string reason)
         {
             if (sender != null)
@@ -777,26 +782,18 @@ namespace BoxCo.Gameplay
             StorageSurface surface = SurfaceRegistry.Resolve(kind, surfaceId);
             var cell = new Vector2Int(cellX, cellY);
 
-            if (player == null || player.Carrier == null || player.Carrier.Carried != this)
+            if (player == null || player.Carrier == null || player.Carrier.Carried != this || surface == null)
             {
-                Refuse(sender, "Ты это не держишь");
-                return;
-            }
-
-            // Split rather than combined: a missing surface short circuits the call that would have produced
-            // a reason, and there would be no reason to send.
-            if (surface == null)
-            {
-                Refuse(sender, "Этого места больше нет");
+                RefusePlacement(sender);
                 return;
             }
 
             // Bounded before it is used: the turn decides which cells the box takes, so it is checked
-            // with the very turn it will be parked at.
+            // with the very turn it will be parked at - the one the client chose and predicted.
             byte turn = orientation < ParcelOrientation.Count ? orientation : (byte)0;
-            if (!surface.CanPlace(this, cell, turn, out string reason))
+            if (!surface.CanPlace(this, cell, turn))
             {
-                Refuse(sender, reason ?? "Этого места больше нет");
+                RefusePlacement(sender);
                 return;
             }
 
@@ -816,44 +813,6 @@ namespace BoxCo.Gameplay
             });
         }
 
-        /// <summary>
-        /// Sets the box down at a point the player is looking at, rather than at their feet (§10.1).
-        ///
-        /// The point is checked, not trusted: within arm's reach of the person asking, and no further
-        /// off the floor than a box is tall. Everything past that is ordinary physics - it is dropped,
-        /// not teleported, so it settles onto whatever is actually there.
-        /// </summary>
-        [ServerRpc(RequireOwnership = false)]
-        public void ServerRequestPlaceAt(Vector3 point, NetworkConnection sender = null)
-        {
-            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
-            if (player == null || player.Carrier == null || player.Carrier.Carried != this)
-            {
-                Refuse(sender, "Ты это не держишь");
-                return;
-            }
-
-            BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
-                ? GameContext.Instance.Registry.Balance
-                : null;
-
-            float reach = balance != null ? balance.interactReach : 1.8f;
-            Vector3 flat = point - player.transform.position;
-            flat.y = 0f;
-            if (flat.magnitude > reach + 0.5f)
-            {
-                Refuse(sender, "Слишком далеко");
-                return;
-            }
-
-            player.Carrier.SetCarried(null);
-            LastHandledBy = sender.ClientId;
-
-            // Half a box above the point it was aimed at, so it lands on the surface rather than in it.
-            transform.position = point + Vector3.up * (Dimensions.y * 0.5f + 0.02f);
-            ServerRelease(Vector3.zero);
-        }
-
         [ServerRpc(RequireOwnership = false)]
         public void ServerRequestRelease(Vector3 impulse, bool breakStack, NetworkConnection sender = null)
         {
@@ -867,15 +826,15 @@ namespace BoxCo.Gameplay
             player.Carrier.SetCarried(null);
             LastHandledBy = sender.ClientId;
 
-            // A thrown tower comes apart in the air; a tower set down deliberately stays standing.
+            // A thrown tower comes apart in the air; a tower let go of stays together as it falls.
             if (breakStack)
             {
                 BreakStack();
             }
 
-            // Fragile means one thing and one thing only: do not throw this. The prompt says so while it
-            // is in the hands, the sticker says so on the box, and there is no dice roll here - a player
-            // who reads either of them never breaks anything (GDD v2: no randomness that penalises).
+            // Fragile means one thing and one thing only: do not throw this. A release carries no impulse,
+            // so letting go of one is safe; a throw always does, and there is no dice roll here (GDD v2:
+            // no randomness that penalises).
             if (impulse != Vector3.zero && Fragile && !Crushed)
             {
                 GameSession.Instance?.ServerReportDamage(this, DamageCause.Thrown, sender.ClientId);
@@ -923,9 +882,6 @@ namespace BoxCo.Gameplay
 
         private void ServerApply(ParcelPlacement placement)
         {
-            // Put down somewhere new: whatever it was busy crushing, it is not any more.
-            CrushDepth = 0;
-
             _placement.Value = placement;
             ApplyPlacement(placement);
         }

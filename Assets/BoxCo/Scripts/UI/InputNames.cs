@@ -94,7 +94,7 @@ namespace BoxCo.UI
             "Sprint" => "Бег",
             "Jump" => "Прыжок",
             "Interact" => "Действие",
-            "Drop" => "Положить / бросить",
+            "Drop" => "Отпустить / бросить",
             "Refuse" => "Отказать клиенту",
             _ => actionName
         };

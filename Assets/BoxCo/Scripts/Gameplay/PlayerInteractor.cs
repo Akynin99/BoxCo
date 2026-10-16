@@ -30,6 +30,9 @@ namespace BoxCo.Gameplay
         [Tooltip("Slots of the stamp's drum per pixel of mouse movement while it is being rolled.")]
         [SerializeField] private float drumSensitivity = 0.02f;
 
+        // How far in front of the player a dropped heap of film lands. Inside the host's reach check.
+        private const float RubbishDropDistance = 0.7f;
+
         private readonly RaycastHit[] _hits = new RaycastHit[16];
 
         private BalanceConfig _balance;
@@ -72,15 +75,6 @@ namespace BoxCo.Gameplay
 
         /// <summary>Which way the surface under the crosshair faces. A stamp needs it to find the face.</summary>
         public Vector3 AimNormal { get; private set; }
-
-        /// <summary>
-        /// Where a box in the arms would be set down: the surface under whatever the player is looking
-        /// at. Not the aim point - looking at a wall means the floor below it, not the wall.
-        /// </summary>
-        public Vector3 PlacePoint { get; private set; }
-
-        /// <summary>Whether the aim found anywhere to set a box down at all.</summary>
-        public bool HasPlacePoint { get; private set; }
 
         /// <summary>
         /// A mop or another tool is in these hands, so nothing else can be.
@@ -345,12 +339,10 @@ namespace BoxCo.Gameplay
         private SharedTool Stamp => _stamp != null ? _stamp : _stamp = SharedTool.Find(ToolKind.Stamp);
 
         /// <summary>
-        /// The throw, and only the throw (GDD v2.1 §10): hold to wind up, let go to throw. Setting a box
-        /// down is the interact key now, which is what lets this one mean one thing.
-        ///
-        /// A tap is therefore a weak throw rather than a put-down, and that is the design: §03 spoils a
-        /// fragile box for *choosing* to throw it, whatever the power - so the key that throws must never
-        /// also be the key that does not.
+        /// The drop key (§10). Tapped, it lets go: a box leaves the hands where it is and falls, a heap of
+        /// film is dropped in front of the player. Held past the tap, a box winds up a throw and is thrown
+        /// when the key comes up; things that cannot be thrown ignore the hold - the film is already on the
+        /// floor by then, and a tool has only its bracket.
         /// </summary>
         private void UpdateThrow()
         {
@@ -359,14 +351,72 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            if (_releaseAction.WasPressedThisFrame() && Carrier.IsCarrying)
+            if (_releaseAction.WasPressedThisFrame())
             {
-                Carrier.BeginCharge();
+                if (Carrier.IsCarrying)
+                {
+                    Carrier.BeginPress();
+                }
+                else if (CarriedRubbish != null)
+                {
+                    DropRubbishAhead();
+                }
             }
 
-            if (Carrier.IsCharging && _releaseAction.WasReleasedThisFrame())
+            if (_releaseAction.WasReleasedThisFrame())
             {
-                Carrier.ReleaseCharge(aimSource.forward);
+                Carrier.EndPress(aimSource.forward);
+            }
+        }
+
+        /// <summary>
+        /// Puts the film down just in front of the player's feet. It has no home, and that is the point of
+        /// it: dropped anywhere but the bin, it stays anywhere but the bin.
+        /// </summary>
+        private void DropRubbishAhead()
+        {
+            Rubbish rubbish = CarriedRubbish;
+            if (rubbish == null)
+            {
+                return;
+            }
+
+            Vector3 ahead = aimSource.forward;
+            ahead.y = 0f;
+            ahead = ahead.sqrMagnitude > 0.0001f ? ahead.normalized : transform.forward;
+
+            GameSession.Instance?.RequestDropRubbish(
+                rubbish.Number, transform.position + ahead * RubbishDropDistance, transform.eulerAngles.y);
+        }
+
+        /// <summary>
+        /// Called when a placement was refused, by this machine's own check or by the host's: the ghost
+        /// shakes and goes red, and one dull sound plays here and nowhere else (§10). No words.
+        /// </summary>
+        public void ShowPlacementRefused()
+        {
+            Vector3 sideways = aimSource.right;
+            sideways.y = 0f;
+            _ghost.Refuse(sideways.sqrMagnitude > 0.0001f ? sideways.normalized : Vector3.right);
+
+            AudioConfig audio = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Audio
+                : null;
+            if (audio != null)
+            {
+                Sfx.PlayAt(audio.placeRefused, AimPoint, audio.placeRefusedVolume,
+                    audio.placeRefusedMinDistance, audio.placeRefusedMaxDistance);
+            }
+        }
+
+        /// <summary>The refusal as the host sends it back: this player's own interactor shows it.</summary>
+        public static void NotifyPlacementRefused()
+        {
+            NetworkPlayer me = NetworkPlayer.Local;
+            PlayerInteractor interactor = me != null ? me.GetComponent<PlayerInteractor>() : null;
+            if (interactor != null)
+            {
+                interactor.ShowPlacementRefused();
             }
         }
 
@@ -382,7 +432,6 @@ namespace BoxCo.Gameplay
             float distance = Mathf.Max(0f, reach - aimSkin);
             AimPoint = origin + direction * distance;
             AimNormal = -direction;
-            UpdatePlacePoint(origin, direction, distance);
 
             // A thick probe rather than a hairline ray, and every hit considered rather than only the
             // closest: sweeping a sphere at a box on the floor often clips the floor first, and the floor
@@ -428,11 +477,11 @@ namespace BoxCo.Gameplay
             // Carrying something and aiming at nothing useful still has an answer, so say what it is.
             else if (Carrier.IsCharging)
             {
-                Prompt = $"Отпустить {InputNames.KeyFor("Drop")} — бросок     [ЛКМ] Отменить и поставить";
+                Prompt = $"Отпустить {InputNames.KeyFor("Drop")} — бросок     [ЛКМ] Отменить";
             }
             else if (_target == null && CarriedRubbish != null)
             {
-                Prompt = HasPlacePoint ? "[ЛКМ] Бросить плёнку здесь" : "Плёнка в руках — к контейнеру";
+                Prompt = $"[{InputNames.KeyFor("Drop")}] Бросить плёнку     или отнести к контейнеру";
             }
             else if (_target == null && HoldingTool)
             {
@@ -440,11 +489,8 @@ namespace BoxCo.Gameplay
             }
             else if (_target == null && Carrier.IsCarrying)
             {
-                Prompt = HasPlacePoint
-                    ? $"[ЛКМ] Поставить     [удержать {InputNames.KeyFor("Drop")}] Бросить     "
-                      + $"[удержать {InputNames.KeyFor("Inspect")}] Повертеть"
-                    : $"[удержать {InputNames.KeyFor("Drop")}] Бросить     "
-                      + $"[удержать {InputNames.KeyFor("Inspect")}] Повертеть";
+                Prompt = $"[{InputNames.KeyFor("Drop")}] Отпустить     [удержать {InputNames.KeyFor("Drop")}] Бросить     "
+                         + $"[удержать {InputNames.KeyFor("Inspect")}] Повертеть";
             }
 
             SetFocus(focus);
@@ -497,8 +543,7 @@ namespace BoxCo.Gameplay
             var parcel = collider.GetComponentInParent<Parcel>();
             StorageSurface surface = parcel != null ? parcel.Top : collider.GetComponentInParent<StorageSurface>();
 
-            if (surface != null && !ReferenceEquals(surface, target) && surface.isActiveAndEnabled
-                && surface.TryGetPrompt(this, out prompt))
+            if (surface != null && !ReferenceEquals(surface, target) && surface.TryGetPrompt(this, out prompt))
             {
                 target = surface;
                 return true;
@@ -509,6 +554,11 @@ namespace BoxCo.Gameplay
             return false;
         }
 
+        /// <summary>
+        /// The ghost: shown only while a box is in the arms and the aim is on a place a box can go. It
+        /// shows where the stack would land - the turn nearest to how the box is held that fits, or the
+        /// nearest one if none does - and says nothing about whether that will be allowed (§10).
+        /// </summary>
         private void UpdateGhost()
         {
             if (_target is not StorageSurface surface || !Carrier.IsCarrying)
@@ -518,54 +568,25 @@ namespace BoxCo.Gameplay
             }
 
             Parcel carried = Carrier.Carried;
-            Vector2Int origin = surface.GetOriginCell(AimPoint, carried);
-            bool allowed = surface.CanPlace(carried, origin, out string _);
-
-            // Shown in the orientation it would actually land in, not square to the shelf. The preview is
-            // the only place a player can check that the face they turned towards themselves is the face
-            // that will end up looking back at them.
-            Quaternion orientation =
-                surface.transform.rotation * ParcelOrientation.Get(Carrier.OrientationOn(surface));
+            StorageSurface.Placement placement = surface.FindPlacement(carried, Carrier, AimPoint);
 
             _ghost.Show(
                 carried,
-                surface.GetPlacementPosition(carried, origin),
-                orientation,
-                allowed);
+                surface.GetPlacementPosition(carried, placement.Origin, placement.Orientation),
+                surface.transform.rotation * ParcelOrientation.Get(placement.Orientation));
         }
 
         /// <summary>
-        /// Where an ЛКМ would set the box down: straight down from whatever the aim met, so looking at
-        /// a wall means the floor at its foot and looking at a table means the table.
-        /// </summary>
-        private void UpdatePlacePoint(Vector3 origin, Vector3 direction, float distance)
-        {
-            Vector3 aimed = origin + direction * distance;
-            if (Physics.Raycast(origin, direction, out RaycastHit ahead, distance, hitMask, QueryTriggerInteraction.Ignore)
-                && !ahead.collider.transform.IsChildOf(transform))
-            {
-                aimed = ahead.point;
-            }
-
-            // Down from a little above, so a point already on the floor finds the floor rather than
-            // starting inside it.
-            HasPlacePoint = Physics.Raycast(
-                aimed + Vector3.up * 0.4f, Vector3.down, out RaycastHit below, 2.5f, hitMask,
-                QueryTriggerInteraction.Ignore) && !below.collider.transform.IsChildOf(transform);
-
-            PlacePoint = HasPlacePoint ? below.point : aimed;
-        }
-
-        /// <summary>
-        /// The interact key. It acts on whatever is under the crosshair; with a box in the arms and
-        /// nothing under the crosshair to act on, it sets the box down where the player is looking -
-        /// which is the same gesture as putting it on a shelf, aimed somewhere with no shelf.
+        /// The interact key. It acts on whatever is under the crosshair. With a box in the arms that is a
+        /// place to put it - and nothing else: the floor is not one (§10), so aimed at the floor, a wall or
+        /// the sky a box simply stays where it is, and Q is how it is let go.
         /// </summary>
         private void Activate()
         {
             if (Carrier.IsCharging)
             {
                 Carrier.CancelCharge();
+                return;
             }
 
             // A pallet on the jack goes down exactly where it is riding, if the floor under it is free.
@@ -587,41 +608,11 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            // Rubbish goes down where the player is looking. It has no home, and that is the point of
-            // it: dropped anywhere but the bin, it stays anywhere but the bin.
-            Rubbish rubbish = CarriedRubbish;
-            if (rubbish != null)
-            {
-                if (HasPlacePoint)
-                {
-                    GameSession.Instance?.RequestDropRubbish(rubbish.Number, PlacePoint, transform.eulerAngles.y);
-                }
-
-                return;
-            }
-
             // A tool in the hands goes back on its bracket. It has a home to go to, so "put down"
             // means "put away" - which is also the only way to get it off your hands from anywhere.
             if (HoldingTool)
             {
                 Belt.PutBack();
-                return;
-            }
-
-            if (!Carrier.IsCarrying)
-            {
-                return;
-            }
-
-            // Nowhere in front of them to put it - looking at the sky, or over a drop. It goes at their
-            // feet rather than nowhere, because a key that sometimes does nothing reads as broken.
-            if (HasPlacePoint)
-            {
-                Carrier.RequestPlaceAt(PlacePoint);
-            }
-            else
-            {
-                Carrier.RequestDrop();
             }
         }
     }

@@ -1,4 +1,6 @@
-﻿using UnityEngine;
+﻿using BoxCo.Core;
+using BoxCo.Data;
+using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
@@ -16,13 +18,25 @@ namespace BoxCo.Gameplay
     ///
     /// Every check takes the quarter turn the box would stand at, because boxes are not square: which
     /// cells a box needs depends on which way round it goes down.
+    ///
+    /// A placement is asked for in one step by <see cref="FindPlacement"/> - the turn, the cell and whether
+    /// it fits - and the host runs the same <see cref="CanPlace"/> on what the client sends, so the ghost,
+    /// the prediction and the host's answer cannot disagree about the rules.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class StorageSurface : MonoBehaviour, IInteractable
     {
         // Shared scratch buffer for the physical check: called for one surface per frame, main thread only,
         // and never held past the end of the call.
-        private static readonly Collider[] OverlapBuffer = new Collider[16];
+        private static readonly Collider[] OverlapBuffer = new Collider[32];
+
+        // Scratch for ranking the four quarter turns; main thread only, like the buffer above.
+        private static readonly byte[] TurnOrder = new byte[4];
+
+        // How far in from the edges the physical check looks. Real furniture is not built to the cell: a
+        // rack's upright is a few centimetres inside the first cell, and a box that merely brushes it has
+        // not "intersected" anything the player could see.
+        private const float OverlapSkin = 0.05f;
 
         [SerializeField] private Vector2Int cells = new Vector2Int(8, 3);
         [SerializeField] private int headroomCells = 3;
@@ -97,31 +111,75 @@ namespace BoxCo.Gameplay
             _placementLockedReason = reason;
         }
 
-        /// <summary>
-        /// The quarter turn a parcel would be judged at here when the caller does not say: in somebody's
-        /// hands, the turn their carrier would put it down at - the same one it sends with the request - and
-        /// otherwise the turn it already stands at.
-        /// </summary>
-        public byte OrientationOf(Parcel parcel)
+        /// <summary>Where a carried box would go on this surface: the turn, the cell, and whether it may.</summary>
+        public readonly struct Placement
         {
-            if (parcel == null)
+            public Placement(Vector2Int origin, byte orientation, bool fits)
             {
-                return 0;
+                Origin = origin;
+                Orientation = orientation;
+                Fits = fits;
             }
 
-            if (parcel.State == ParcelState.Held)
-            {
-                var carrier = parcel.GetComponentInParent<ParcelCarrier>();
-                return carrier != null ? carrier.OrientationOn(this) : (byte)0;
-            }
-
-            return parcel.Orientation;
+            public Vector2Int Origin { get; }
+            public byte Orientation { get; }
+            public bool Fits { get; }
         }
 
-        /// <summary>Cell the player is pointing at for this parcel, at the turn it would go down at.</summary>
-        public Vector2Int GetOriginCell(Vector3 worldPoint, Parcel parcel)
+        /// <summary>
+        /// Picks how the carried stack goes down at the aimed point (§10): the quarter turn nearest to how
+        /// the box is turned in the hands if it fits, otherwise the next nearest, and so on. When none of
+        /// the four fits, the nearest turn is returned with <c>Fits = false</c>, so the ghost still shows
+        /// where the player is pointing and the click is the thing that says no.
+        /// </summary>
+        public Placement FindPlacement(Parcel parcel, ParcelCarrier carrier, Vector3 aimPoint)
         {
-            return GetOriginCell(worldPoint, parcel.FootprintOn(OrientationOf(parcel)));
+            carrier.RankOrientations(this, TurnOrder);
+
+            Placement nearest = default;
+            for (int rank = 0; rank < TurnOrder.Length; rank++)
+            {
+                byte turn = TurnOrder[rank];
+                Vector2Int origin = GetOriginCell(aimPoint, parcel.FootprintOn(turn));
+                if (CanPlace(parcel, origin, turn))
+                {
+                    return new Placement(origin, turn, true);
+                }
+
+                if (rank == 0)
+                {
+                    nearest = new Placement(origin, turn, false);
+                }
+            }
+
+            return nearest;
+        }
+
+        /// <summary>
+        /// Whether this surface is a place a box can be put at all right now - the only thing that decides
+        /// if there is a ghost and if a click means anything. It deliberately says nothing about whether
+        /// this particular box would fit: the game does not tell the player before they try (§10).
+        /// </summary>
+        public bool OffersPlacement
+        {
+            get
+            {
+                if (!isActiveAndEnabled || _placementLockedReason != null)
+                {
+                    return false;
+                }
+
+                if (Owner == null)
+                {
+                    return true;
+                }
+
+                // The top of a box in somebody's arms, of one still sealed on a pallet, or of one lying on
+                // its side is not a place: there is no top face there to build on.
+                return Owner.State != ParcelState.Held
+                       && Owner.PalletLayer == null
+                       && !(Owner.State == ParcelState.Loose && !Owner.IsUpright);
+            }
         }
 
         /// <summary>Cell the player is pointing at, shifted so the footprint centres on it and stays inside.</summary>
@@ -136,12 +194,7 @@ namespace BoxCo.Gameplay
                 Mathf.Clamp(y, 0, Mathf.Max(0, cells.y - footprint.y)));
         }
 
-        /// <summary>Where the parcel's centre ends up when it sits at this origin cell.</summary>
-        public Vector3 GetPlacementPosition(Parcel parcel, Vector2Int origin)
-        {
-            return GetPlacementPosition(parcel, origin, OrientationOf(parcel));
-        }
-
+        /// <summary>Where the parcel's centre ends up when it sits at this origin cell, turned this way.</summary>
         public Vector3 GetPlacementPosition(Parcel parcel, Vector2Int origin, byte orientation)
         {
             Vector2Int footprint = parcel.FootprintOn(orientation);
@@ -153,65 +206,51 @@ namespace BoxCo.Gameplay
             return transform.TransformPoint(local);
         }
 
-        public bool CanPlace(Parcel parcel, Vector2Int origin, out string reason)
-        {
-            return CanPlace(parcel, origin, OrientationOf(parcel), out reason);
-        }
-
-        public bool CanPlace(Parcel parcel, Vector2Int origin, byte orientation, out string reason)
+        /// <summary>
+        /// Every check §10 lists, on the whole carried stack: this surface is open and takes the cargo, what
+        /// it is resting on is sound, its top is within reach, the footprint is inside the zone with nothing
+        /// hanging over, the stack fits under whatever is above, the cells are free and nothing - another
+        /// box, a player, furniture, the building - is in the way.
+        ///
+        /// No reason comes back, on purpose: a refusal is shown as a shaking ghost and a dull sound, never
+        /// as words (§10), so there is nothing for a reason to be used for.
+        /// </summary>
+        public bool CanPlace(Parcel parcel, Vector2Int origin, byte orientation)
         {
             if (parcel == null)
             {
-                reason = null;
                 return false;
             }
 
             // A surface can be switched off while it still exists - the truck bed once the truck has gone.
-            // Checked here rather than at the prompt so the host refuses it too, since a client that has not
-            // heard about the phase yet will happily predict a placement onto it.
-            if (!enabled)
+            // Checked here as well as in what the player is offered, so the host refuses it too, since a
+            // client that has not heard about the phase yet will happily predict a placement onto it.
+            if (!enabled || _placementLockedReason != null)
             {
-                reason = $"{displayName} закрыт";
                 return false;
             }
 
-            if (_placementLockedReason != null)
+            // A box still sealed on a pallet, in somebody's arms or lying on its side has no top to build
+            // on; one that is still moving has no settled top yet.
+            if (Owner != null && (!OffersPlacement || Owner.IsUnsettled))
             {
-                reason = _placementLockedReason;
                 return false;
             }
 
-            // The top of a box still sitting on the pallet is not a shelf: building on it would defeat
-            // the top-down rule and put cargo inside the film.
-            if (Owner != null && Owner.PalletLayer != null)
+            // §06: measured to this surface, not to the box going on it - so a box whose top ends above the
+            // limit simply cannot be built on.
+            if (transform.position.y > MaxSupportHeight + 0.005f)
             {
-                reason = "Сначала снять с паллета";
                 return false;
             }
 
             if (OutboundOnly && !AllOutbound(parcel))
             {
-                reason = "Это не к отправке";
                 return false;
             }
 
             if (NotSpoiledOnly && !AllNotSpoiled(parcel))
             {
-                reason = "Испорченное не грузят";
-                return false;
-            }
-
-            // Only a loose box can have fallen over. A parked one was put down square and lid up, however
-            // far round it was turned, so its top face is always there to build on.
-            if (Owner != null && Owner.State == ParcelState.Loose && !Owner.IsUpright)
-            {
-                reason = "Коробка завалилась";
-                return false;
-            }
-
-            if (Owner != null && Owner.IsUnsettled)
-            {
-                reason = "Коробка ещё движется";
                 return false;
             }
 
@@ -220,7 +259,6 @@ namespace BoxCo.Gameplay
             Vector2Int footprint = parcel.FootprintOn(orientation);
             if (footprint.x > cells.x || footprint.y > cells.y)
             {
-                reason = $"Не влезает: {displayName}";
                 return false;
             }
 
@@ -228,24 +266,21 @@ namespace BoxCo.Gameplay
             // by the stacking rule, so the base decides the footprint and the tower decides the height.
             if (parcel.StackHeightCells > headroomCells)
             {
-                reason = $"Стопка высока: {displayName}";
                 return false;
             }
 
-            if (!Grid.IsFree(origin, footprint))
+            return Grid.IsFree(origin, footprint) && !IsBlocked(parcel, origin, footprint);
+        }
+
+        private static float MaxSupportHeight
+        {
+            get
             {
-                reason = "Здесь занято";
-                return false;
+                BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                    ? GameContext.Instance.Registry.Balance
+                    : null;
+                return balance != null ? balance.maxSupportHeight : 1.7f;
             }
-
-            if (IsBlocked(parcel, origin, footprint))
-            {
-                reason = "Что-то мешает";
-                return false;
-            }
-
-            reason = null;
-            return true;
         }
 
         /// <summary>A damaged box anywhere in the tower cannot ride the vehicle under a sound one.</summary>
@@ -313,25 +348,32 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// Is anything physically standing in the space this parcel would take. The grid only knows about
-        /// parcels that were placed properly; a parcel someone threw onto the shelf is loose, registered
-        /// nowhere, and snapping a kinematic box into it is how PhysX gets asked to fling something.
+        /// Is anything physically in the space the whole stack would take. The grid only knows about parcels
+        /// that were placed properly; a parcel someone threw onto the shelf is loose, registered nowhere,
+        /// and snapping a kinematic box into it is how PhysX gets asked to fling something. Anything else
+        /// solid counts too - a player, a rack's upright, a wall, the scanner's hood (§10).
+        ///
+        /// What does not count: this surface's own board, the carrier's body (they stand right at the shelf),
+        /// and a puddle, which is a centimetre of paint rather than an obstacle.
         /// </summary>
         private bool IsBlocked(Parcel parcel, Vector2Int origin, Vector2Int footprint)
         {
-            // The carrier stands right at the shelf, so their own body overlaps the lower cells and must not
-            // veto their own placement. Anyone else leaning into the rack does.
-            CharacterController carrierBody = parcel.GetComponentInParent<CharacterController>();
+            Transform carrierBody = parcel.GetComponentInParent<CharacterController>() != null
+                ? parcel.GetComponentInParent<CharacterController>().transform
+                : null;
 
-            // The swept volume covers the entire tower, not just the base box.
+            // The swept volume covers the entire tower, not just the base box, a little in from every side.
             float stackHeight = parcel.StackHeightCells * cellSize;
             var local = new Vector3(
                 (origin.x + footprint.x * 0.5f) * cellSize,
                 stackHeight * 0.5f,
                 (origin.y + footprint.y * 0.5f) * cellSize);
 
-            // Slightly inset, so a neighbouring parcel that merely touches this space is not counted.
-            var halfExtents = new Vector3(footprint.x * cellSize, stackHeight, footprint.y * cellSize) * 0.5f * 0.95f;
+            var halfExtents = new Vector3(
+                Mathf.Max(0.01f, footprint.x * cellSize * 0.5f - OverlapSkin),
+                Mathf.Max(0.01f, stackHeight * 0.5f - 0.02f),
+                Mathf.Max(0.01f, footprint.y * cellSize * 0.5f - OverlapSkin));
+
             int count = Physics.OverlapBoxNonAlloc(
                 transform.TransformPoint(local), halfExtents, OverlapBuffer, transform.rotation,
                 ~0, QueryTriggerInteraction.Ignore);
@@ -339,54 +381,41 @@ namespace BoxCo.Gameplay
             for (int i = 0; i < count; i++)
             {
                 Collider other = OverlapBuffer[i];
-                if (other == null)
+                if (other == null || other.transform.IsChildOf(transform))
                 {
                     continue;
                 }
 
                 // The carried parcel has its collider disabled, so it can never be found here itself.
-                if (other.GetComponentInParent<Parcel>() != null)
+                if (carrierBody != null && other.transform.IsChildOf(carrierBody))
                 {
-                    return true;
+                    continue;
                 }
 
-                if (other is CharacterController body && body != carrierBody)
+                if (other.GetComponentInParent<Puddle>() != null)
                 {
-                    return true;
+                    continue;
                 }
+
+                return true;
             }
 
             return false;
         }
 
+        /// <summary>
+        /// Whether a click here means anything, and if so just "put it here". The prompt never says whether
+        /// the box will fit: that is the ghost's job to show only after the click (§10).
+        /// </summary>
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {
             prompt = null;
-            if (!interactor.Carrier.IsCarrying)
+            if (!interactor.Carrier.IsCarrying || !OffersPlacement)
             {
                 return false;
             }
 
-            // A parcel on the floor is a perfectly good base - building a stack down there and carrying it up
-            // in one trip is the point. One in somebody's hands is not, and neither is one lying on its side:
-            // a tipped box offers no top face, so it offers no prompt and no ghost either.
-            if (Owner != null && Owner.State == ParcelState.Held)
-            {
-                return false;
-            }
-
-            if (Owner != null && Owner.State == ParcelState.Loose && !Owner.IsUpright)
-            {
-                return false;
-            }
-
-            Parcel carried = interactor.Carrier.Carried;
-            Vector2Int origin = GetOriginCell(interactor.AimPoint, carried);
-
-            prompt = CanPlace(carried, origin, out string reason)
-                ? $"[ЛКМ] Поставить: {displayName}"
-                : reason;
-
+            prompt = $"[ЛКМ] Поставить: {displayName}";
             return true;
         }
 
@@ -398,7 +427,11 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            interactor.Carrier.RequestPlace(this, GetOriginCell(interactor.AimPoint, carried));
+            Placement placement = FindPlacement(carried, interactor.Carrier, interactor.AimPoint);
+            if (!interactor.Carrier.RequestPlace(this, placement))
+            {
+                interactor.ShowPlacementRefused();
+            }
         }
     }
 }

@@ -88,6 +88,16 @@ namespace BoxCo.Data
 
         public float scalesVolume = 0.75f;
 
+        [Header("Placing things")]
+        [Tooltip("One short dull sound when a placement is refused: the box stays in the hands and the " +
+                 "ghost shakes (§10). Heard by the player it happened to and nobody else. An empty slot is " +
+                 "a silent refusal.")]
+        public AudioClip placeRefused;
+
+        public float placeRefusedVolume = 0.6f;
+        public float placeRefusedMinDistance = 1.5f;
+        public float placeRefusedMaxDistance = 10f;
+
         [Header("Interface")]
         [Tooltip("Cursor moving onto a button. Short and quiet - it fires constantly.")]
         public AudioClip uiHover;

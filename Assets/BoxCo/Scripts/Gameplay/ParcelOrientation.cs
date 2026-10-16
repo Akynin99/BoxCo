@@ -1,4 +1,4 @@
-using UnityEngine;
+﻿using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
@@ -41,73 +41,67 @@ namespace BoxCo.Gameplay
             index == 1 || index == 3 ? new Vector2Int(plan.y, plan.x) : plan;
 
         /// <summary>
-        /// Which quarter turn to put the box down at, given how it is being held and which way the player
-        /// is standing. Both are in the surface's own frame, so a shelf that is not square to the world
-        /// still gets a box square to the shelf.
+        /// The four quarter turns, nearest first, to try when putting the box down (§10): the turn closest
+        /// to how it is held, then the next closest, and so on. `held` and `toPlayer` are in the surface's
+        /// own frame, so a shelf that is not square to the world still gets a box square to the shelf.
         ///
-        /// It asks the question the player would ask - which side of this box am I looking at, and which
-        /// turn puts that side back towards me - rather than simply taking the smallest turn. The two
-        /// agree whenever the box is anywhere near square already. They part company once it has been
-        /// rolled about: the smallest turn can leave the side they were reading pointing away from them,
-        /// which is the one outcome this is here to prevent.
+        /// "How it is held" is worked out the way the player would see it: which side of this box is
+        /// looking at me, and which turn puts that side back towards me. That agrees with the smallest turn
+        /// whenever the box is anywhere near square already; once it has been rolled about, the smallest
+        /// turn can leave the side they were reading pointing away, which is the outcome this prevents.
+        /// Ties go to the lower index, so the order is the same on every machine.
         /// </summary>
-        public static byte Nearest(Quaternion held, Vector3 toPlayer)
+        public static void Rank(Quaternion held, Vector3 toPlayer, byte[] into)
+        {
+            float wanted = WantedTurn(held, toPlayer);
+
+            for (byte i = 0; i < Table.Length; i++)
+            {
+                // Insertion by distance from the wanted angle: four entries, no allocation.
+                float distance = Mathf.Abs(Mathf.DeltaAngle(90f * i, wanted));
+                int at = i;
+                while (at > 0 && Mathf.Abs(Mathf.DeltaAngle(90f * into[at - 1], wanted)) > distance + 0.001f)
+                {
+                    into[at] = into[at - 1];
+                    at--;
+                }
+
+                into[at] = i;
+            }
+        }
+
+        /// <summary>The turn the player is asking for, in degrees about the upright; not yet a quarter.</summary>
+        private static float WantedTurn(Quaternion held, Vector3 toPlayer)
         {
             // Flattened onto the shelf: a quarter turn moves nothing vertically, so the up and down parts
             // of either direction are noise in this comparison.
             var flat = new Vector3(toPlayer.x, 0f, toPlayer.z);
-            if (flat.sqrMagnitude < 0.0001f)
+            if (flat.sqrMagnitude >= 0.0001f)
             {
-                return Squarest(held);
+                flat.Normalize();
+
+                // Which of the box's own sides is the one currently looking at the player.
+                Vector3 facing = Quaternion.Inverse(held) * flat;
+                facing.y = 0f;
+
+                if (facing.sqrMagnitude >= 0.0001f)
+                {
+                    // Table[i] * facing has to point back at the player.
+                    return Vector3.SignedAngle(facing, flat, Vector3.up);
+                }
             }
-
-            flat.Normalize();
-
-            // Which of the box's own sides is the one currently looking at the player.
-            Vector3 facing = Quaternion.Inverse(held) * flat;
-            facing.y = 0f;
 
             // Nothing to preserve: they are holding it lid-first, so no turn about the upright can bring
-            // that face round. Stand it up with the smallest movement instead.
-            if (facing.sqrMagnitude < 0.0001f)
+            // a side round. Stand it up with the smallest movement from how it lies.
+            Vector3 heading = held * Vector3.forward;
+            heading.y = 0f;
+            if (heading.sqrMagnitude < 0.0001f)
             {
-                return Squarest(held);
+                heading = held * Vector3.right;
+                heading.y = 0f;
             }
 
-            facing.Normalize();
-
-            byte best = 0;
-            float bestDot = float.MinValue;
-            for (byte i = 0; i < Table.Length; i++)
-            {
-                float towards = Vector3.Dot(Table[i] * facing, flat);
-                if (towards > bestDot)
-                {
-                    bestDot = towards;
-                    best = i;
-                }
-            }
-
-            return best;
-        }
-
-        /// <summary>The quarter turn closest to how the box is already being held.</summary>
-        private static byte Squarest(Quaternion held)
-        {
-            byte best = 0;
-            float bestAngle = float.MaxValue;
-
-            for (byte i = 0; i < Table.Length; i++)
-            {
-                float angle = Quaternion.Angle(held, Table[i]);
-                if (angle < bestAngle)
-                {
-                    bestAngle = angle;
-                    best = i;
-                }
-            }
-
-            return best;
+            return heading.sqrMagnitude < 0.0001f ? 0f : Vector3.SignedAngle(Vector3.forward, heading, Vector3.up);
         }
     }
 }

@@ -116,6 +116,7 @@ MonoBehaviour:
   headLookSmoothSeconds: 0.035
   remoteHeadSmoothSeconds: 0.1
   headAimSendInterval: 0.05
+  dropTapSeconds: 0.25
   throwChargeSeconds: 0.85
   throwSpeedMin: 2.5
   throwSpeedMax: 9
@@ -124,6 +125,7 @@ MonoBehaviour:
   stackThrowInherit: 0.45
   stackThrowScatter: 1.6
   cellSize: 0.1
+  maxSupportHeight: 1.7
   shop:
   - id: kit
     title: "Набор для перепаковки"

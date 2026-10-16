@@ -346,14 +346,15 @@ namespace BoxCo.UI
             AddKeyRow(list, "Движение", InputNames.MoveKeys());
             AddKeyRow(list, "Бег", InputNames.KeyFor("Sprint"));
             AddKeyRow(list, "Прыжок", InputNames.KeyFor("Jump"));
-            AddKeyRow(list, "Взять, положить, нажать", InputNames.KeyFor("Interact"));
+            AddKeyRow(list, "Взять; положить на полку, стол, коробку", InputNames.KeyFor("Interact"));
             AddKeyRow(list, "Повертеть коробку в руках", InputNames.KeyFor("Inspect") + " (удержать)");
             AddKeyRow(list, "Взять инструмент, положить обратно", InputNames.KeyFor("Interact"));
             AddKeyRow(list, "Печать на коробке", InputNames.KeyFor("Interact") + " (со штампом)");
             AddKeyRow(list, "Выбрать печать на барабане", InputNames.KeyFor("Inspect") + " (удержать)");
             AddKeyRow(list, "Рохля: подвести под паллет / поставить", InputNames.KeyFor("Interact"));
             AddKeyRow(list, "Разрезать плёнку", InputNames.KeyFor("Interact") + " (с ножом)");
-            AddKeyRow(list, "Поднять плёнку, бросить, выбросить", InputNames.KeyFor("Interact"));
+            AddKeyRow(list, "Поднять плёнку, выбросить в контейнер", InputNames.KeyFor("Interact"));
+            AddKeyRow(list, "Бросить плёнку на пол", InputNames.KeyFor("Drop"));
             AddKeyRow(list, "Рисовать печати", "планшет на столе базы");
             AddKeyRow(list, "Закупки (только ночью)", "журнал на столе базы");
             AddKeyRow(list, "Передвинуть мебель (ночью)", InputNames.KeyFor("Interact") + " по стойке или стенке");
@@ -361,7 +362,7 @@ namespace BoxCo.UI
                 InputNames.KeyFor("Interact") + " / " + InputNames.KeyFor("Inspect") + " / " + InputNames.KeyFor("Drop"));
             AddKeyRow(list, "В редакторе: рисовать / стирать", "ЛКМ / ПКМ");
             AddKeyRow(list, "Убрать лужу шваброй", InputNames.KeyFor("Interact") + " (удержать)");
-            AddKeyRow(list, "Положить под ноги", InputNames.KeyFor("Drop"));
+            AddKeyRow(list, "Отпустить: упадёт на пол", InputNames.KeyFor("Drop") + " (нажать)");
             AddKeyRow(list, "Бросить", InputNames.KeyFor("Drop") + " (удержать)");
             AddKeyRow(list, "Отказать клиенту", InputNames.KeyFor("Refuse"));
             AddKeyRow(list, "Эта справка", "F1");

@@ -45,10 +45,20 @@ namespace BoxCo.Gameplay
         /// <summary>Where a carried parcel hangs. Other machines need it to show what this player holds.</summary>
         public Transform Hand => _hand;
 
-        /// <summary>True while a throw is being wound up.</summary>
-        public bool IsCharging => _chargeStartedAt >= 0f && IsCarrying;
+        /// <summary>
+        /// Shorter than this and the drop key is a release, not a throw (§10). Read off the balance so it
+        /// can be tuned after the tests the GDD asks for.
+        /// </summary>
+        private float TapSeconds => _balance != null ? Mathf.Max(0.05f, _balance.dropTapSeconds) : 0.25f;
 
-        /// <summary>How far the wind-up has got, 0 to 1.</summary>
+        /// <summary>
+        /// True while a throw is being wound up: the key has been held past a tap. Until then nothing is
+        /// shown, so a tap never flashes the box across the screen and back.
+        /// </summary>
+        public bool IsCharging =>
+            _chargeStartedAt >= 0f && IsCarrying && Time.unscaledTime - _chargeStartedAt >= TapSeconds;
+
+        /// <summary>How far the wind-up has got, 0 to 1. It starts filling once the tap is over.</summary>
         public float Charge
         {
             get
@@ -59,7 +69,7 @@ namespace BoxCo.Gameplay
                 }
 
                 float full = _balance != null ? Mathf.Max(0.05f, _balance.throwChargeSeconds) : 0.85f;
-                return Mathf.Clamp01((Time.unscaledTime - _chargeStartedAt) / full);
+                return Mathf.Clamp01((Time.unscaledTime - _chargeStartedAt - TapSeconds) / full);
             }
         }
 
@@ -97,11 +107,11 @@ namespace BoxCo.Gameplay
         }
 
         // -------------------------------------------------------------------------------------------------
-        // Winding up a throw.
+        // The drop key: a tap lets go, a hold winds up a throw (§10).
         // -------------------------------------------------------------------------------------------------
 
-        /// <summary>Starts the wind-up. The box travels to the middle of the view as the bar fills.</summary>
-        public void BeginCharge()
+        /// <summary>The drop key went down. What it means is only known once it comes up, or is held long enough.</summary>
+        public void BeginPress()
         {
             if (IsCarrying && _chargeStartedAt < 0f)
             {
@@ -109,7 +119,7 @@ namespace BoxCo.Gameplay
             }
         }
 
-        /// <summary>Puts the box back in the hand with nothing thrown. Escape, or a change of mind.</summary>
+        /// <summary>Forgets a press with nothing done. Escape, a menu, a change of mind.</summary>
         public void CancelCharge()
         {
             _chargeStartedAt = -1f;
@@ -117,24 +127,32 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// Lets go. Speed comes from how long the key was held and from what the box weighs, so a heavy
-        /// box lands short of a light one thrown just as hard - which is how weight is read at all
-        /// before the scales exist.
+        /// The drop key came up. Short: the box leaves the hands and falls, nothing more - the stack with
+        /// it, and a fragile box unharmed. Long: it is thrown, at a speed that comes from how long the key
+        /// was held and from what the box weighs, so a heavy box lands short of a light one thrown just as
+        /// hard - which is how weight is read at all before the scales exist.
         /// </summary>
-        public void ReleaseCharge(Vector3 direction)
+        public void EndPress(Vector3 direction)
         {
-            if (!IsCharging)
+            if (_chargeStartedAt < 0f || !IsCarrying)
             {
                 CancelCharge();
                 return;
             }
 
+            bool thrown = IsCharging;
             float charge = Charge;
+            CancelCharge();
+
+            if (!thrown)
+            {
+                RequestDrop();
+                return;
+            }
+
             float speed = _balance != null
                 ? _balance.ThrowSpeed(charge, Carried.Mass)
                 : Mathf.Lerp(2.5f, 9f, charge);
-
-            CancelCharge();
             RequestThrow(direction, speed);
         }
 
@@ -195,17 +213,23 @@ namespace BoxCo.Gameplay
         public void StopInspecting() => IsInspecting = false;
 
         /// <summary>
-        /// Which quarter turn this box would land at on a given surface.
+        /// The four quarter turns, nearest to how the box is turned in the hands first (§10, §06).
         ///
         /// Worked out from the box's actual world rotation rather than from the stored hand rotation, so
         /// the answer is the one the player can see. Both it and the direction they are standing in are
-        /// handed over in the surface's own frame, because square means square to the shelf.
+        /// handed over in the surface's own frame, because square means square to the shelf. The turn
+        /// itself is local to this machine; what crosses the network is the one that was chosen.
         /// </summary>
-        public byte OrientationOn(StorageSurface surface)
+        public void RankOrientations(StorageSurface surface, byte[] into)
         {
             if (Carried == null || surface == null)
             {
-                return 0;
+                for (byte i = 0; i < into.Length; i++)
+                {
+                    into[i] = i;
+                }
+
+                return;
             }
 
             Quaternion intoSurface = Quaternion.Inverse(surface.transform.rotation);
@@ -215,7 +239,7 @@ namespace BoxCo.Gameplay
             // at the shelf they are about to put this on.
             Vector3 toPlayer = intoSurface * -(_eye != null ? _eye.forward : transform.forward);
 
-            return ParcelOrientation.Nearest(held, toPlayer);
+            ParcelOrientation.Rank(held, toPlayer, into);
         }
 
         private void Awake()
@@ -292,43 +316,39 @@ namespace BoxCo.Gameplay
             parcel.ServerRequestPickUp();
         }
 
-        public bool CanPlace(StorageSurface surface, Vector2Int originCell)
+        /// <summary>
+        /// Asks to put the carried stack where <see cref="StorageSurface.FindPlacement"/> said. Returns false
+        /// without asking anyone when the client already knows it does not fit - the caller shows the refusal.
+        /// Otherwise the placement is predicted at once, and the host runs the same check on what is sent:
+        /// if it disagrees the box snaps back into the hands and the owner is told the same way.
+        /// </summary>
+        public bool RequestPlace(StorageSurface surface, StorageSurface.Placement placement)
         {
-            return IsCarrying && surface != null && surface.CanPlace(Carried, originCell, out string _);
-        }
-
-        public void RequestPlace(StorageSurface surface, Vector2Int originCell)
-        {
-            if (!CanPlace(surface, originCell)
+            if (!IsCarrying || surface == null || !placement.Fits
                 || !SurfaceRegistry.Describe(surface, out SurfaceKind kind, out int surfaceId))
             {
-                return;
+                return false;
             }
 
             Parcel parcel = Carried;
-
-            // Read before the parcel leaves the hand, because it is read off the box's world rotation and
-            // the placement is about to change it.
-            byte orientation = OrientationOn(surface);
-
             parcel.PredictPlacement(new ParcelPlacement
             {
                 State = ParcelState.Parked,
                 CarrierId = -1,
                 SurfaceKind = kind,
                 SurfaceId = surfaceId,
-                CellX = originCell.x,
-                CellY = originCell.y,
-                Orientation = orientation
+                CellX = placement.Origin.x,
+                CellY = placement.Origin.y,
+                Orientation = placement.Orientation
             });
 
-            parcel.ServerRequestPlace(kind, surfaceId, originCell.x, originCell.y, orientation);
+            parcel.ServerRequestPlace(kind, surfaceId, placement.Origin.x, placement.Origin.y, placement.Orientation);
+            return true;
         }
 
         /// <summary>
-        /// Sets the parcel down: straight down, upright, and with whatever is stacked on it left standing.
-        /// No nudge forward and no spin - a deliberate put-down is the one release that must be predictable,
-        /// because it is how a player parks a tower they spent time building.
+        /// Lets go (§10): the box, and everything stacked on it, leaves the hands where it is and falls
+        /// under physics. No impulse, so a fragile box is not spoiled, and the tower is not broken apart.
         /// </summary>
         public void RequestDrop()
         {
@@ -351,20 +371,5 @@ namespace BoxCo.Gameplay
                 parcel.ServerRequestRelease(direction.normalized * speed, breakStack: true);
             }
         }
-
-        /// <summary>
-        /// Puts the box down where the player is looking rather than at their feet (§10.1). Not
-        /// predicted: the host may say the spot is out of reach, and a box that appeared there and
-        /// snapped back would read worse than one that takes a moment to arrive.
-        /// </summary>
-        public void RequestPlaceAt(Vector3 point)
-        {
-            if (IsCarrying)
-            {
-                CancelCharge();
-                Carried.ServerRequestPlaceAt(point);
-            }
-        }
-
     }
 }
