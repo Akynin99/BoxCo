@@ -105,6 +105,7 @@ namespace BoxCo.Gameplay
 
         /// <summary>The film off every pallet that was ever cut and not yet binned.</summary>
         private readonly SyncList<RubbishRecord> _rubbish = new SyncList<RubbishRecord>();
+        private readonly SyncVar<RubbishBinRecord> _bin = new SyncVar<RubbishBinRecord>();
 
         private ushort _rubbishCounter;
 
@@ -499,6 +500,8 @@ namespace BoxCo.Gameplay
             if (_registry != null && _registry.Greybox != null)
             {
                 _jack.Value = JackRecord.Parked(_registry.Greybox.jackHomeSpot, _registry.Greybox.jackHomeYaw);
+                Vector2 at = _registry.Greybox.rubbishBinSpot;
+                _bin.Value = new RubbishBinRecord { Placed = 1, X = at.x, Z = at.y };
             }
 
             SeedStartingEquipment();
@@ -1045,7 +1048,11 @@ namespace BoxCo.Gameplay
         public void RequestDropRubbish(ushort number, Vector3 at, float yaw) =>
             ServerRequestDropRubbish(number, at, yaw);
 
-        public void RequestBinRubbish(ushort number) => ServerRequestBinRubbish(number);
+        public RubbishBinRecord BinState => _bin.Value;
+
+        public void RequestBinRubbish(ushort number, bool outdoor) => ServerRequestBinRubbish(number, outdoor);
+
+        public void RequestEmptyBin() => ServerRequestEmptyBin();
 
         [ServerRpc(RequireOwnership = false)]
         private void ServerRequestTakeRubbish(ushort number, NetworkConnection sender = null)
@@ -1124,10 +1131,26 @@ namespace BoxCo.Gameplay
         }
 
         [ServerRpc(RequireOwnership = false)]
-        private void ServerRequestBinRubbish(ushort number, NetworkConnection sender = null)
+        private void ServerRequestBinRubbish(ushort number, bool outdoor, NetworkConnection sender = null)
         {
-            if (sender == null)
+            if (sender == null || _registry == null || _registry.Balance == null || _registry.Greybox == null)
             {
+                return;
+            }
+
+            NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
+            RubbishBinRecord bin = _bin.Value;
+            Vector3 target = outdoor ? _registry.Greybox.skipSpot.Point
+                : RubbishBin.Instance != null ? RubbishBin.Instance.transform.position : Vector3.zero;
+            if (player == null || (!outdoor && RubbishBin.Instance == null)
+                || Flat(target - player.transform.position) > _registry.Balance.interactReach + 0.8f)
+            {
+                return;
+            }
+
+            if (!outdoor && bin.Fill >= _registry.Balance.binCapacity)
+            {
+                player.Notice("Бак полон — к уличному контейнеру");
                 return;
             }
 
@@ -1136,9 +1159,49 @@ namespace BoxCo.Gameplay
                 if (_rubbish[i].Number == number && _rubbish[i].Carrier == sender.ClientId)
                 {
                     _rubbish.RemoveAt(i);
+                    if (!outdoor)
+                    {
+                        bin.Fill++;
+                        _bin.Value = bin;
+                    }
+
                     return;
                 }
             }
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestEmptyBin(NetworkConnection sender = null)
+        {
+            if (sender == null || _registry == null || _registry.Greybox == null || _bin.Value.Fill == 0)
+            {
+                return;
+            }
+
+            JackRecord jack = _jack.Value;
+            NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
+            if (player == null || jack.IsDriven || !jack.Carries(JackLoadKind.RubbishBin, 0))
+            {
+                return;
+            }
+
+            DepotGreyboxConfig greybox = _registry.Greybox;
+            BalanceConfig balance = _registry.Balance;
+            Vector3 skip = greybox.skipSpot.Point;
+            JackLoad load = JackLoad.Find(JackLoadKind.RubbishBin, 0);
+            float half = load != null ? load.HalfDepth(jack.LoadTurn) : greybox.binPalletSize.y * 0.5f;
+            Vector3 seat = jack.Origin + JackGeometry.Forward(jack.Yaw)
+                           * JackGeometry.SeatDistance(balance, half);
+            float reach = balance.interactReach + Mathf.Max(greybox.skipSize.x, greybox.skipSize.z) * 0.5f + 0.6f;
+            if (Flat(skip - player.transform.position) > reach || Flat(skip - seat) > reach + half)
+            {
+                player.Notice("Слишком далеко");
+                return;
+            }
+
+            RubbishBinRecord bin = _bin.Value;
+            bin.Fill = 0;
+            _bin.Value = bin;
         }
 
         /// <summary>Host side: the film a leaving player was carrying lands where they stood.</summary>
@@ -1407,6 +1470,14 @@ namespace BoxCo.Gameplay
             {
                 ServerPalletOntoJack(taken);
             }
+            else if (taken != null && taken.Kind == JackLoadKind.Scales)
+            {
+                ServerScalesOntoJack(taken);
+            }
+            else if (taken != null && taken.Kind == JackLoadKind.RubbishBin)
+            {
+                ServerBinOntoJack(taken);
+            }
 
             _jack.Value = jack;
             RefreshBedLock();
@@ -1430,6 +1501,35 @@ namespace BoxCo.Gameplay
                 record.OnBed = 0;
                 _pallets[i] = record;
             }
+        }
+
+        private void ServerScalesOntoJack(JackLoad taken)
+        {
+            for (int i = 0; i < _equipment.Count; i++)
+            {
+                EquipmentRecord record = _equipment[i];
+                if (record.Number != taken.Number || record.KindOf != EquipmentKind.Scales)
+                {
+                    continue;
+                }
+
+                Vector3 at = taken.transform.position;
+                record.X = at.x;
+                record.Z = at.z;
+                record.Yaw = taken.transform.eulerAngles.y;
+                _equipment[i] = record;
+                return;
+            }
+        }
+
+        private void ServerBinOntoJack(JackLoad taken)
+        {
+            RubbishBinRecord record = _bin.Value;
+            Vector3 at = taken.transform.position;
+            record.X = at.x;
+            record.Z = at.z;
+            record.Yaw = taken.transform.eulerAngles.y;
+            _bin.Value = record;
         }
 
         [ServerRpc(RequireOwnership = false)]
@@ -1474,6 +1574,14 @@ namespace BoxCo.Gameplay
             {
                 ServerSetPalletDown(number, jack, turn);
             }
+            else if (kind == JackLoadKind.Scales)
+            {
+                ServerSetScalesDown(number, jack, turn);
+            }
+            else if (kind == JackLoadKind.RubbishBin)
+            {
+                ServerSetBinDown(jack, turn);
+            }
 
             jack.Forks = 0;
             jack.Lowering = 0;
@@ -1506,6 +1614,41 @@ namespace BoxCo.Gameplay
                 record.OnBed = (byte)(IsOverBed(seat) ? 1 : 0);
                 _pallets[i] = record;
             }
+        }
+
+        private void ServerSetScalesDown(ushort number, JackRecord jack, int turn)
+        {
+            JackLoad load = JackLoad.Find(JackLoadKind.Scales, number);
+            float half = load != null ? load.HalfDepth(turn) : _registry.Greybox.scalesPalletSize.y * 0.5f;
+            Vector3 seat = jack.Origin + JackGeometry.Forward(jack.Yaw)
+                           * JackGeometry.SeatDistance(_registry.Balance, half);
+            for (int i = 0; i < _equipment.Count; i++)
+            {
+                EquipmentRecord record = _equipment[i];
+                if (record.Number != number || record.KindOf != EquipmentKind.Scales)
+                {
+                    continue;
+                }
+
+                record.X = seat.x;
+                record.Z = seat.z;
+                record.Yaw = Mathf.Repeat(jack.Yaw - turn * 90f, 360f);
+                _equipment[i] = record;
+                return;
+            }
+        }
+
+        private void ServerSetBinDown(JackRecord jack, int turn)
+        {
+            JackLoad load = JackLoad.Find(JackLoadKind.RubbishBin, 0);
+            float half = load != null ? load.HalfDepth(turn) : _registry.Greybox.binPalletSize.y * 0.5f;
+            Vector3 seat = jack.Origin + JackGeometry.Forward(jack.Yaw)
+                           * JackGeometry.SeatDistance(_registry.Balance, half);
+            RubbishBinRecord record = _bin.Value;
+            record.X = seat.x;
+            record.Z = seat.z;
+            record.Yaw = Mathf.Repeat(jack.Yaw - turn * 90f, 360f);
+            _bin.Value = record;
         }
 
         [ServerRpc(RequireOwnership = false)]
@@ -1757,6 +1900,12 @@ namespace BoxCo.Gameplay
                 if (record.Number != number)
                 {
                     continue;
+                }
+
+                if (record.KindOf == EquipmentKind.Scales)
+                {
+                    NetworkPlayer.Find(sender.ClientId)?.Notice("Весы переставляют рохлей");
+                    return;
                 }
 
                 NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);

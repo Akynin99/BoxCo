@@ -68,6 +68,12 @@ namespace BoxCo.Gameplay
 
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {
+            if (Kind == EquipmentKind.Scales)
+            {
+                prompt = "Весы переставляют рохлей";
+                return true;
+            }
+
             GameSession session = GameSession.Instance;
             if (session == null)
             {
@@ -93,6 +99,11 @@ namespace BoxCo.Gameplay
 
         public void Interact(PlayerInteractor interactor)
         {
+            if (Kind == EquipmentKind.Scales)
+            {
+                return;
+            }
+
             GameSession session = GameSession.Instance;
             if (session == null || session.Phase != ShiftPhase.Night
                 || interactor.Carrier.IsCarrying || interactor.HandsBusy)
@@ -310,12 +321,45 @@ namespace BoxCo.Gameplay
                     // Measured before it is posed: built at the origin, so world bounds are local bounds.
                     built.gameObject.AddComponent<EquipmentPiece>()
                         .Configure(record.Number, record.KindOf, MeasureFootprint(built));
+                    if (record.KindOf == EquipmentKind.Scales)
+                    {
+                        DepotGreyboxConfig config = registry.Greybox;
+                        built.gameObject.AddComponent<JackLoad>().Configure(
+                            JackLoadKind.Scales, record.Number,
+                            new Vector3(config.scalesPalletSize.x,
+                                config.palletBaseHeight + config.scalesHeight + config.scalesDialHeight
+                                + config.scalesDialRadius, config.scalesPalletSize.y));
+                    }
+
                     _built[record.Number] = built;
                 }
 
                 _known[record.Number] = record;
-                built.localPosition = new Vector3(record.X, 0f, record.Z);
-                built.localRotation = Quaternion.Euler(0f, record.Yaw, 0f);
+                JackRecord jack = session != null ? session.JackState : JackRecord.Unplaced;
+                if (record.KindOf == EquipmentKind.Scales && jack.Carries(JackLoadKind.Scales, record.Number)
+                    && Jack.Instance != null)
+                {
+                    JackLoad load = built.GetComponent<JackLoad>();
+                    int turn = jack.LoadTurn;
+                    if (built.parent != Jack.Instance.Seat)
+                    {
+                        built.SetParent(Jack.Instance.Seat, false);
+                    }
+
+                    built.localPosition = new Vector3(0f, 0f,
+                        JackGeometry.SeatDistance(registry.Balance, load.HalfDepth(turn)));
+                    built.localRotation = Quaternion.Euler(0f, -90f * turn, 0f);
+                }
+                else
+                {
+                    if (built.parent != transform)
+                    {
+                        built.SetParent(transform, false);
+                    }
+
+                    built.localPosition = new Vector3(record.X, 0f, record.Z);
+                    built.localRotation = Quaternion.Euler(0f, record.Yaw, 0f);
+                }
             }
 
             _stale.Clear();

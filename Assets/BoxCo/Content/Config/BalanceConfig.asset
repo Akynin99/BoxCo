@@ -17,6 +17,7 @@ MonoBehaviour:
   customerWalkSpeed: 1.6
   scannerBeltSpeed: 0.65
   scannerResultSeconds: 5
+  binCapacity: 5
   parcelsDayOneSolo: 10
   parcelsDayOneFourPlayers: 26
   parcelsPerDayGrowth: 2
@@ -173,12 +174,6 @@ MonoBehaviour:
     price: 120
     progressRequired: 0
     maxOwned: 4
-  - id: scales
-    title: "Весы"
-    kind: 3
-    price: 180
-    progressRequired: 6
-    maxOwned: 1
   - id: fridge
     title: "Холодильник"
     kind: 2

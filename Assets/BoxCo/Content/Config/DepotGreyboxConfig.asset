@@ -124,6 +124,7 @@ MonoBehaviour:
   fittingCabinColor: {r: 0.46, g: 0.42, b: 0.45, a: 1}
   fittingDoorColor: {r: 0.34, g: 0.31, b: 0.34, a: 1}
   rubbishBinSpot: {x: 3.6, y: -0.6}
+  binPalletSize: {x: 1.1, y: 0.9}
   rubbishHandOffset: {x: 0, y: -0.2, z: 0.1}
   jackHomeSpot: {x: 3.8, y: 7.6}
   jackHomeYaw: 180
@@ -188,7 +189,8 @@ MonoBehaviour:
   scalesSpot:
     position: {x: 0, y: 1.5}
     yaw: 0
-  startsWithScales: 0
+  startsWithScales: 1
+  scalesPalletSize: {x: 1.1, y: 1.1}
   scannerCells: 8
   scannerBeltLength: 2.4
   scannerHeadroomCells: 10
