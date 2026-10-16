@@ -605,6 +605,8 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 | T12 — the parcel's look | ✅ merged, not yet played | 8c12f7c |
 | T07 — held items and inspect | ✅ merged, not yet played | 01a61d2 |
 | T14 — queue of two and the waiting chairs | ✅ merged, not yet played | 3fb0fa3 |
+| T08 — pallet v2, the skip, the vehicle leaving by itself | ✅ merged, not yet played; fixed in review | 160dc39 + review fix |
+| T11 — scanner conveyor, one box per station | ✅ merged, not yet played | f61d567 |
 
 ### T01 (C40–C44)
 
@@ -729,6 +731,44 @@ directly under it, and the heavy press counts layers by position.
 - **C170. Waiting chairs:** a visitor beyond the two-person queue takes the first free chair; when a queue place
   frees, whoever has waited longest stands up. Only a chair index replicates.
 - **C171.** Every visitor enters by the street door, including those heading for a chair.
+
+### T08 (C110–C117)
+
+- **C110. The vehicle leaves by itself (Q3).** Decided once, at the moment the evening's pallet is fully out of
+  the vehicle: if no outbound box is waiting anywhere but on the bed, it dispatches itself; otherwise the red
+  button stays (its prompt counts the boxes not yet loaded). Supersedes C35's "button only".
+- **C111. The garage door** also opens when a player is within 3.5 m of it and no vehicle is in its run, and
+  shuts when nobody is near — the way out to the skip.
+- **C112. The film can be cut wherever the pallet is** — floor, vehicle or jack — since a loaded pallet on the
+  jack can never be set down (Q2) and must be opened where it is.
+- **C113. Boxes come off a pallet riding the jack** like any other; only the film stops them. Host rules T09
+  calls: `JackBusy`, `CanExtract()`, `CanLower(number)`, `OutboundWaiting`, `RequestDisposePallet`.
+- **C114. The pallet's surface** is a thin plate a hair above the base board, so a ray resolves to the surface
+  when it has something to offer (a box in hand, film cut) and falls through to the board — the jack's target —
+  otherwise.
+- **C115. Pallet surface ids:** 190 rotating slots (1200–1389), since pallets now persist.
+- **C116** (refuse to hang the jack up while its pallet has boxes) — **withdrawn in review**: with the jack still a
+  held tool it stranded a solo player (hands full, pallet cannot be lowered, boxes cannot be taken).
+- **C117. Temporary until T09.** Letting go of the jack with a loaded pallet sets the pallet down where it is,
+  boxes and all; ЛКМ with a loaded pallet on the forks does exactly that («Отпустить рохлю — паллет с
+  коробками встанет здесь»). Let go of over the vehicle's bed, the pallet goes back onto the bed. T09 replaces
+  this with §10.2's "the jack stays standing with the pallet raised".
+- Review fix: "fully out of the vehicle" (`PalletInVehicle`) now also counts a pallet on the forks while it is
+  still over the bed — before, the vehicle left the instant the pallet was lifted, with the jack still inside.
+  Both the automatic departure and the red button use it.
+- Pallets persist, so the floor fills up unless the crew throws empties in the skip — by design (§10.1), but
+  it will show in play.
+
+### T11 (C140–C142)
+
+- **C140. Belt speed** 0.65 m/s (`BalanceConfig`).
+- **C141. One box at a time:** a box holds the scanner's single surface until it is taken off the output, so the
+  next one is refused with the usual ghost shake. `StorageSurface.SingleItemOnly` (data on the surface)
+  centres the box and refuses towers on scanner and scales. Taking a box while the belt runs is refused
+  («Сканер ещё работает»).
+- **C142.** The belt runs along the north wall so the longer machine does not cut into it — check the fit in
+  the scene. Host events live in `Scanner` (`Parcel.ServerStartScan/ServerFinishScan`, entry tick replicated);
+  `GameSession` untouched.
 
 ### T13 (C160–C169)
 

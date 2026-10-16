@@ -19,6 +19,12 @@ in `BalanceConfig`. Also `Docs/GDD/10.1-jack-and-pallet.md` («Состояни�
   `HoldingTool`, `HeldTool == ToolKind.Jack` and `KindHeldBy` in `ParcelCarrier`/`PlayerInteractor`.
 - The mouse wheel is free while driving: inspect is ПКМ-hold (T07) and does nothing for the jack.
 - Pallet and box placement refusals are the ghost's red shake, never text (T05, C86).
+- **Replace C117 (temporary, from T08's review):** today letting go of the jack with a loaded pallet sets the
+  pallet down where it is (`GameSession.ServerRequestDropTool` → `ServerSetToolHolder` → `ServerDropPalletOf`,
+  and the ЛКМ branch in `PlayerInteractor.Activate`). §10.2 wants the jack left standing with the pallet raised
+  when the player stops driving. Remove the interim path when the jack becomes a world object.
+- T08's host rules to call: `JackBusy`, `CanExtract()`, `CanLower(number)`, `PalletInVehicle`,
+  `RequestDisposePallet`; the skip is `SkipBin` in `Rubbish.cs`; the garage door opens for people (C111).
 
 ## What to build
 
