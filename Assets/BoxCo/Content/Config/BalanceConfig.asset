@@ -118,6 +118,38 @@ MonoBehaviour:
   headLookSmoothSeconds: 0.035
   remoteHeadSmoothSeconds: 0.1
   headAimSendInterval: 0.05
+  jackCameraRaise: 0.14
+  jackCameraBack: 0.2
+  jackCameraPitch: 10
+  jackLookYaw: 45
+  jackLookUp: 30
+  jackLookDown: 45
+  jackModeBlendSeconds: 0.2
+  jackPumpsToLift: 3
+  jackAssistAngle: 10
+  jackAssistLateral: 0.1
+  jackAssistReach: 0.4
+  jackAssistGain: 2.5
+  jackAttachAngle: 3
+  jackAttachLateral: 0.05
+  jackAttachDepth: 0.06
+  jackForkStep: 0.03
+  jackLowerSeconds: 1.2
+  jackPushSpeed: 1.3
+  jackPullSpeed: 1
+  jackAcceleration: 5
+  jackSteerMax: 60
+  jackSteerRate: 120
+  jackForkStart: 0.3
+  jackForkLength: 1.5
+  jackWheelbase: 1.7
+  jackHandleReach: 0.45
+  jackHandleHeight: 1
+  jackStandDistance: 0.35
+  jackRemoteSmoothSeconds: 0.1
+  jackSnapDistance: 0.75
+  jackPoseSlack: 1.5
+  jackDriverArmPitch: 40
   dropTapSeconds: 0.25
   throwChargeSeconds: 0.85
   throwSpeedMin: 2.5

@@ -38,6 +38,7 @@ namespace BoxCo.Gameplay
         private BalanceConfig _balance;
         private FurnitureMover _mover;
         private ToolBelt _tools;
+        private JackDriver _driver;
         private SharedTool _stamp;
         private bool _rollingDrum;
         private float _drumAt;
@@ -108,36 +109,39 @@ namespace BoxCo.Gameplay
             }
         }
 
-        private static bool CanLowerPallet(Pallet pallet) =>
-            pallet.IsEmpty
-            && PalletKeeper.IsFloorFree(pallet.Footprint, pallet.transform.position, pallet.transform.eulerAngles.y, pallet);
-
-        /// <summary>The pallet riding this player's jack, or null.</summary>
+        /// <summary>
+        /// The pallet on the jack's forks, when the jack stands within reach of this player: what the skip
+        /// takes (§10.1). The jack is let go of first - nothing is aimed at while driving - and the empty
+        /// pallet is thrown in on foot.
+        /// </summary>
         public Pallet CarriedPallet
         {
             get
             {
                 GameSession session = GameSession.Instance;
                 PalletKeeper keeper = PalletKeeper.Instance;
-                NetworkPlayer me = NetworkPlayer.Local;
-                if (session == null || keeper == null || me == null)
+                if (session == null || keeper == null || session.JackState.LoadKind != JackLoadKind.Pallet)
                 {
                     return null;
                 }
 
-                foreach (PalletRecord record in session.Pallets)
+                Pallet pallet = keeper.Find(session.JackState.Load);
+                if (pallet == null)
                 {
-                    if (record.Carrier == me.OwnerId)
-                    {
-                        return keeper.Find(record.Number);
-                    }
+                    return null;
                 }
 
-                return null;
+                Vector3 gap = pallet.transform.position - transform.position;
+                gap.y = 0f;
+                float reach = _balance != null ? _balance.interactReach : 1.8f;
+                return gap.magnitude <= reach + pallet.Footprint.z ? pallet : null;
             }
         }
 
         private ToolBelt Belt => _tools ??= GetComponent<ToolBelt>();
+
+        // Added to the avatar once ownership is known, later than this wakes up, so looked up on demand.
+        private JackDriver Driver => _driver != null ? _driver : _driver = GetComponent<JackDriver>();
 
         /// <summary>What the on-screen prompt should say, or null when there is nothing to offer.</summary>
         public string Prompt { get; private set; }
@@ -213,6 +217,19 @@ namespace BoxCo.Gameplay
                 _target = null;
                 _mover.Tick();
                 Prompt = _mover.Prompt;
+                return;
+            }
+
+            // At the jack's handle the hands are on it and the eyes are on the forks: nothing is a target,
+            // the keys belong to the driving, and Q does nothing (§10.2). Including the frame the handle was
+            // taken or let go of, so the click that did it is not used twice.
+            JackDriver driver = Driver;
+            if (driver != null && driver.OwnsInputThisFrame)
+            {
+                _target = null;
+                SetFocus(null);
+                _ghost.Hide();
+                Prompt = driver.Prompt;
                 return;
             }
 
@@ -473,28 +490,8 @@ namespace BoxCo.Gameplay
                 focus = hit.collider.GetComponentInParent<Parcel>();
             }
 
-            // A pallet on the jack is a wall of boxes in front of the camera: whatever the aim finds is the
-            // load itself, and the floor cannot be aimed at through it. So nothing is a target while one
-            // rides the forks, and the pallet goes down where it is - a jack is lowered, not aimed.
-            // The one thing worth aiming at from the jack is the skip: an empty pallet goes in it.
-            Pallet riding = CarriedPallet;
-            if (riding != null && _target is SkipBin)
-            {
-                focus = null;
-            }
-            else if (riding != null)
-            {
-                _target = null;
-                focus = null;
-                Prompt = !riding.IsEmpty
-                    ? "[ЛКМ] Отпустить рохлю — паллет с коробками встанет здесь"
-                    : CanLowerPallet(riding)
-                        ? "[ЛКМ] Опустить паллет"
-                        : "Здесь паллет не встанет — отвезите туда, где свободно";
-            }
-
             // Carrying something and aiming at nothing useful still has an answer, so say what it is.
-            else if (Carrier.IsCharging)
+            if (Carrier.IsCharging)
             {
                 Prompt = $"Отпустить {InputNames.KeyFor("Drop")} — бросок     [ЛКМ] Отменить";
             }
@@ -605,34 +602,6 @@ namespace BoxCo.Gameplay
             if (Carrier.IsCharging)
             {
                 Carrier.CancelCharge();
-                return;
-            }
-
-            // A pallet on the jack goes down exactly where it is riding, if it is empty and the floor under it
-            // is free - or into the skip, when that is what the aim is on.
-            Pallet carried = CarriedPallet;
-            if (carried != null && _target is SkipBin)
-            {
-                _target.Interact(this);
-                return;
-            }
-
-            // A loaded pallet cannot be lowered (Q2), so the only way off it is to let go of the jack, which
-            // leaves the pallet standing where it is. Temporary until T09 (tech plan C117).
-            if (carried != null && !carried.IsEmpty)
-            {
-                Belt.PutBack();
-                return;
-            }
-
-            if (carried != null)
-            {
-                if (CanLowerPallet(carried))
-                {
-                    GameSession.Instance?.RequestDropPallet(
-                        carried.Number, carried.transform.position, carried.transform.eulerAngles.y);
-                }
-
                 return;
             }
 

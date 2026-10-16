@@ -227,6 +227,13 @@ namespace BoxCo.UI
                 _interactor.enabled = value;
             }
 
+            // The jack's keys stop with the rest; the hands stay on the handle.
+            var driver = GetComponent<JackDriver>();
+            if (driver != null)
+            {
+                driver.enabled = value;
+            }
+
             // The hud draws on its own schedule and would sit on top of the menu.
             if (_hud != null)
             {
@@ -351,7 +358,11 @@ namespace BoxCo.UI
             AddKeyRow(list, "Взять инструмент, положить обратно", InputNames.KeyFor("Interact"));
             AddKeyRow(list, "Печать на коробке", InputNames.KeyFor("Interact") + " (со штампом)");
             AddKeyRow(list, "Выбрать печать на барабане", InputNames.KeyFor("Inspect") + " (удержать)");
-            AddKeyRow(list, "Рохля: подвести под паллет / поставить", InputNames.KeyFor("Interact"));
+            AddKeyRow(list, "Рохля: взяться за рукоять / отпустить", InputNames.KeyFor("Interact"));
+            AddKeyRow(list, "Рохля: толкать / тянуть", "W / S");
+            AddKeyRow(list, "Рохля: поворот (только в движении)", "W или S + A / D");
+            AddKeyRow(list, "Рохля: качнуть вилы (три раза — паллет поднят)", "колесо вверх");
+            AddKeyRow(list, "Рохля: опустить вилы", "колесо вниз");
             AddKeyRow(list, "Разрезать плёнку", InputNames.KeyFor("Interact") + " (с ножом)");
             AddKeyRow(list, "Поднять плёнку, выбросить в контейнер", InputNames.KeyFor("Interact"));
             AddKeyRow(list, "Бросить плёнку на пол", InputNames.KeyFor("Drop"));

@@ -1,13 +1,13 @@
 ﻿using BoxCo.Core;
 using BoxCo.Data;
-using BoxCo.Net;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
     /// <summary>
     /// One pallet's existence, as the network sees it: whether the film is cut, and where it is - on
-    /// the vehicle's bed, on somebody's jack, or standing on the floor at a pose of the crew's choosing.
+    /// the vehicle's bed, on the jack, or standing on the floor at a pose of the crew's choosing. Whether it
+    /// is on the jack is the jack's record's to say (<see cref="JackRecord"/>), not this one's.
     ///
     /// The pose is the crew's because GDD v2.2 §01/§04 give the pallet no spot of its own: it goes
     /// wherever there is floor for it, and finding that floor is the evening's work. What is *on* the
@@ -20,13 +20,10 @@ namespace BoxCo.Gameplay
         /// <summary>Non-zero once somebody has cut the film. Never goes back.</summary>
         public byte Cut;
 
-        /// <summary>Still on the vehicle's bed, where it arrived. Cleared the moment a jack takes it.</summary>
+        /// <summary>Still on the vehicle's bed, where it arrived. Cleared the moment the jack takes it.</summary>
         public byte OnBed;
 
-        /// <summary>Client id of whoever is wheeling it about on the jack, or -1.</summary>
-        public int Carrier;
-
-        /// <summary>Where it stands when it is on the floor.</summary>
+        /// <summary>Where it stands when it is on the floor, and where the jack last set it down.</summary>
         public float X;
 
         public float Z;
@@ -34,7 +31,6 @@ namespace BoxCo.Gameplay
 
         public bool IsCut => Cut != 0;
         public bool IsOnBed => OnBed != 0;
-        public bool IsCarried => Carrier >= 0;
     }
 
     /// <summary>
@@ -182,13 +178,11 @@ namespace BoxCo.Gameplay
         }
 
         // -------------------------------------------------------------------------------------------------
-        // The jack. Aiming at the pallet itself - its base or its film - is how it is picked up.
+        // Aimed at, a pallet only says what it needs: the jack is driven under it, never aimed (§10.2).
         // -------------------------------------------------------------------------------------------------
 
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {
-            PalletRecord record = Record;
-
             // An opened pallet with a box in the hands is a place to put it, and the surface answers for it.
             if (IsCut && interactor.Carrier.IsCarrying)
             {
@@ -196,39 +190,22 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            if (record.IsCarried)
+            GameSession session = GameSession.Instance;
+            if (session != null && session.PalletOnJack(Number))
             {
-                prompt = record.Carrier == LocalClientId
-                    ? "Паллет на рохле — [ЛКМ] опустить"
-                    : $"Паллет везёт {NetworkPlayer.NameFor(record.Carrier)}";
+                prompt = "Паллет на рохле";
                 return true;
             }
 
-            if (interactor.HeldTool != ToolKind.Jack)
-            {
-                prompt = record.IsOnBed ? "Паллет в кузове — нужна рохля" : "Паллет — нужна рохля, чтобы двигать";
-                return true;
-            }
-
-            if (interactor.CarriedPallet != null)
-            {
-                prompt = "На рохле уже паллет";
-                return true;
-            }
-
-            prompt = "[ЛКМ] Подвести рохлю";
+            prompt = Record.IsOnBed
+                ? "Паллет в кузове — подведите под него рохлю"
+                : "Паллет — подведите под него рохлю, чтобы двигать";
             return true;
         }
 
         public void Interact(PlayerInteractor interactor)
         {
-            if (interactor.HeldTool == ToolKind.Jack && interactor.CarriedPallet == null && !Record.IsCarried)
-            {
-                GameSession.Instance?.RequestLiftPallet(Number);
-            }
         }
-
-        private static int LocalClientId => NetworkPlayer.Local != null ? NetworkPlayer.Local.OwnerId : -2;
     }
 
     /// <summary>
@@ -274,12 +251,6 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            // With the jack in hand the film is the pallet, so the pallet answers instead.
-            if (interactor.HeldTool == ToolKind.Jack)
-            {
-                return _pallet.TryGetPrompt(interactor, out prompt);
-            }
-
             prompt = interactor.HeldTool == ToolKind.Knife
                 ? "[ЛКМ] Разрезать плёнку"
                 : "Плёнка — нужен нож";
@@ -290,12 +261,6 @@ namespace BoxCo.Gameplay
         {
             if (_pallet == null || _pallet.IsCut)
             {
-                return;
-            }
-
-            if (interactor.HeldTool == ToolKind.Jack)
-            {
-                _pallet.Interact(interactor);
                 return;
             }
 

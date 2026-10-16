@@ -16,11 +16,7 @@ namespace BoxCo.Gameplay
         Mop = 0,
         Stamp = 1,
         Rag = 2,
-
-        /// <summary>The pallet jack. Pushed along the floor rather than held, but it is still "in hand".</summary>
-        Jack = 3,
-
-        Knife = 4
+        Knife = 3
     }
 
     /// <summary>
@@ -41,11 +37,9 @@ namespace BoxCo.Gameplay
         private ToolKind _kind;
         private Transform _home;
         private Collider _collider;
-        private Vector3 _groundedOffset;
         private Transform _drum;
         private int _drumFaces;
         private int _shownHolder = -2;
-        private bool _grounded;
 
         public ToolKind Kind => _kind;
 
@@ -61,16 +55,6 @@ namespace BoxCo.Gameplay
             _kind = kind;
             _home = home;
             _collider = GetComponentInChildren<Collider>();
-        }
-
-        /// <summary>
-        /// A tool that stays on the floor - the jack - follows the holder's feet rather than their hand,
-        /// so it rolls along in front of them instead of floating at chest height.
-        /// </summary>
-        public void ConfigureGrounded(Vector3 offset)
-        {
-            _grounded = true;
-            _groundedOffset = offset;
         }
 
         /// <summary>A tool with something to read on it: the drum the selected drawing is rolled round to.</summary>
@@ -103,17 +87,12 @@ namespace BoxCo.Gameplay
         {
             NetworkPlayer owner = holder >= 0 ? NetworkPlayer.Find(holder) : null;
             Transform hand = owner != null && owner.Carrier != null ? owner.Carrier.Hand : null;
-            if (_grounded && owner != null)
-            {
-                hand = owner.transform;
-            }
-
             if (hand != null)
             {
                 transform.SetParent(hand, false);
 
                 // In the hand the holder's carrier places it every frame; this is only where it starts.
-                transform.localPosition = _grounded ? _groundedOffset : Vector3.zero;
+                transform.localPosition = Vector3.zero;
                 transform.localRotation = Quaternion.identity;
             }
             else if (_home != null)
@@ -181,7 +160,6 @@ namespace BoxCo.Gameplay
             ToolKind.Mop => "швабра",
             ToolKind.Stamp => "штамп",
             ToolKind.Rag => "тряпочка",
-            ToolKind.Jack => "рохля",
             ToolKind.Knife => "нож",
             _ => "инструмент"
         };
@@ -455,26 +433,6 @@ namespace BoxCo.Gameplay
             {
                 shared.ConfigureDrum(drum, balance.stampSlots);
             }
-        }
-
-        /// <summary>
-        /// The pallet jack, parked in the warehouse by the gates. It is the one tool with no hook: it stands
-        /// on the floor, and "in its place" is a painted rectangle.
-        /// </summary>
-        public static void BuildJack(Transform root, DepotGreyboxConfig config, VisualTheme theme, Vector3 at)
-        {
-            var home = new GameObject("JackHome").transform;
-            home.SetParent(root, false);
-            home.localPosition = at;
-            home.localRotation = Quaternion.Euler(0f, config.jackHomeYaw, 0f);
-
-            PartKit.Box(home, "Mark", new Vector3(0f, 0.004f, 0.6f), new Vector3(0.9f, 0.006f, 1.6f),
-                MaterialKit.Matte(theme.hazard));
-
-            Transform jack = ToolKit.Jack(home, theme);
-            var shared = jack.gameObject.AddComponent<SharedTool>();
-            shared.Configure(ToolKind.Jack, home);
-            shared.ConfigureGrounded(config.jackHandOffset);
         }
 
         /// <summary>The mop standing in its bucket in the staff room (prototype scene, 22).</summary>

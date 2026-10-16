@@ -69,38 +69,114 @@ namespace BoxCo.Visual
         }
 
         /// <summary>
-        /// The pallet jack: two forks on wheels and a tiller. Modelled with the forks along +Z, so a
-        /// pallet on it sits at the fork offset straight ahead of whoever is pushing.
+        /// The pallet jack (§10.2), built around the point it turns on: the origin is where the caster under
+        /// the handle base meets the floor, and the forks run along +Z from there. Three parts move - the
+        /// steering part (caster, tiller, handle, the lever and the two arrows on it) turns about the origin,
+        /// the lift part (carriage and forks) rises, and the lever kicks - and they are handed back for the
+        /// jack to drive. Look only: whoever builds this adds its colliders.
         /// </summary>
-        public static Transform Jack(Transform parent, VisualTheme theme)
+        public static JackParts Jack(
+            Transform parent, VisualTheme theme, float forkStart, float forkLength, float wheelbase,
+            float handleReach, float handleHeight)
         {
+            var parts = new JackParts();
             var root = new GameObject("Jack").transform;
             root.SetParent(parent, false);
+            parts.Root = root;
 
             Material paint = MaterialKit.Matte(theme.paintRed);
             Material steel = MaterialKit.Matte(theme.metal);
             Material rubber = MaterialKit.Matte(theme.rubber);
+            Material panel = MaterialKit.Matte(theme.metalDark);
 
+            // The rollers stay on the floor whatever the forks do: they are the fixed axle.
             foreach (int s in new[] { -1, 1 })
             {
-                PartKit.Box(root, "Fork", new Vector3(s * 0.27f, 0.055f, 0.85f), new Vector3(0.16f, 0.06f, 1.2f), paint, 0.01f);
-                PartKit.Cylinder(root, "Wheel", new Vector3(s * 0.27f, 0.045f, 1.35f), 0.045f, 0.1f, rubber, 8)
+                PartKit.Cylinder(root, "Roller", new Vector3(s * 0.27f, 0.035f, wheelbase), 0.035f, 0.08f, rubber, 8)
                     .transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
             }
 
-            PartKit.Box(root, "Carriage", new Vector3(0f, 0.16f, 0.22f), new Vector3(0.7f, 0.3f, 0.2f), paint, 0.015f);
-            PartKit.Cylinder(root, "Wheel_Rear", new Vector3(0f, 0.09f, 0.1f), 0.09f, 0.16f, rubber, 8)
-                .transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            // The lift part: carriage and forks, raised by the pumps.
+            parts.Lift = new GameObject("Lift").transform;
+            parts.Lift.SetParent(root, false);
+            PartKit.Box(parts.Lift, "Carriage", new Vector3(0f, 0.22f, forkStart * 0.6f),
+                new Vector3(0.62f, 0.32f, forkStart * 0.7f), paint, 0.015f);
+            foreach (int s in new[] { -1, 1 })
+            {
+                PartKit.Box(parts.Lift, "Fork", new Vector3(s * 0.27f, 0.05f, forkStart + forkLength * 0.5f),
+                    new Vector3(0.16f, 0.07f, forkLength), paint, 0.01f);
+            }
 
-            GameObject tiller = PartKit.Cylinder(root, "Tiller", new Vector3(0f, 0.7f, -0.12f), 0.025f, 1.05f, steel, 6);
-            tiller.transform.localRotation = Quaternion.Euler(-28f, 0f, 0f);
-            PartKit.Box(root, "Handle", new Vector3(0f, 1.15f, -0.38f), new Vector3(0.42f, 0.05f, 0.05f), rubber, 0.01f);
+            parts.Seat = new GameObject("Seat").transform;
+            parts.Seat.SetParent(parts.Lift, false);
 
-            var probe = root.gameObject.AddComponent<BoxCollider>();
-            probe.center = new Vector3(0f, 0.4f, 0.5f);
-            probe.size = new Vector3(0.9f, 0.9f, 1.9f);
+            // The steering part, turning about the caster.
+            parts.Steer = new GameObject("Steer").transform;
+            parts.Steer.SetParent(root, false);
 
-            return root;
+            parts.Caster = PartKit.Cylinder(parts.Steer, "Caster", new Vector3(0f, 0.08f, 0f), 0.08f, 0.07f, rubber, 10).transform;
+            parts.Caster.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            PartKit.Box(parts.Steer, "Yoke", new Vector3(0f, 0.18f, 0f), new Vector3(0.13f, 0.1f, 0.1f), steel);
+            PartKit.Cylinder(parts.Steer, "Pump", new Vector3(0f, 0.36f, 0.02f), 0.055f, 0.28f, paint, 10);
+
+            // The tiller leans back from the pump to the grip at the height of the hands.
+            var from = new Vector3(0f, 0.48f, 0f);
+            var to = new Vector3(0f, handleHeight, -handleReach);
+            Vector3 along = to - from;
+            GameObject tiller = PartKit.Cylinder(parts.Steer, "Tiller", (from + to) * 0.5f, 0.022f, along.magnitude, steel, 6);
+            tiller.transform.localRotation = Quaternion.FromToRotation(Vector3.up, along.normalized);
+            PartKit.Box(parts.Steer, "Grip", to, new Vector3(0.42f, 0.045f, 0.045f), rubber, 0.01f);
+
+            // The head of the handle, between the hands: the two arrows on a dark plate, facing the driver
+            // looking down at them (§10.2 «Рычаг и стрелки на рукояти»).
+            Vector3 head = to + new Vector3(0f, 0.035f, 0.035f);
+            PartKit.Box(parts.Steer, "Plate", head, new Vector3(0.17f, 0.018f, 0.1f), panel, 0.006f);
+
+            Material outline = MaterialKit.Emissive(theme.label);
+            Material fill = MaterialKit.Emissive(theme.paintGreen);
+            Arrow(parts.Steer, "Arrow_Up", head + new Vector3(-0.042f, 0.012f, 0f), true, outline, fill,
+                out parts.UpOutline, out parts.UpFill);
+            Arrow(parts.Steer, "Arrow_Down", head + new Vector3(0.042f, 0.012f, 0f), false, outline, fill,
+                out parts.DownOutline, out parts.DownFill);
+
+            // The lever beside the right hand, on a pivot of its own so it can kick and be held down.
+            parts.Lever = new GameObject("Lever").transform;
+            parts.Lever.SetParent(parts.Steer, false);
+            parts.Lever.localPosition = to + new Vector3(0.12f, 0.02f, 0.02f);
+            PartKit.Box(parts.Lever, "Rod", new Vector3(0f, 0.02f, -0.05f), new Vector3(0.014f, 0.014f, 0.11f), steel);
+            PartKit.Box(parts.Lever, "Knob", new Vector3(0f, 0.03f, -0.105f), new Vector3(0.03f, 0.024f, 0.024f), panel, 0.006f);
+
+            return parts;
+        }
+
+        /// <summary>
+        /// One arrow, lying on the plate and pointing along it: a shaft and a three-sided head, drawn twice -
+        /// a larger copy underneath as the outline, so the arrow reads even when its fill is dark.
+        /// </summary>
+        private static void Arrow(
+            Transform parent, string name, Vector3 at, bool forward, Material outlineMaterial, Material fillMaterial,
+            out Renderer[] outline, out Renderer[] fill)
+        {
+            var arrow = new GameObject(name).transform;
+            arrow.SetParent(parent, false);
+            arrow.localPosition = at;
+            arrow.localRotation = Quaternion.Euler(0f, forward ? 0f : 180f, 0f);
+
+            outline = ArrowShape(arrow, "Outline", 1.35f, -0.004f, outlineMaterial);
+            fill = ArrowShape(arrow, "Fill", 1f, 0f, fillMaterial);
+        }
+
+        private static Renderer[] ArrowShape(Transform arrow, string name, float scale, float lift, Material material)
+        {
+            const float size = 0.05f;
+            GameObject shaft = PartKit.Box(arrow, $"{name}_Shaft", new Vector3(0f, lift, -size * 0.3f * scale),
+                new Vector3(size * 0.22f * scale, 0.006f, size * 0.55f * scale), material);
+            GameObject tip = PartKit.Frustum(arrow, $"{name}_Head", new Vector3(0f, lift, size * 0.12f * scale),
+                size * 0.42f * scale, 0f, size * 0.4f * scale, material, 3);
+            tip.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            tip.transform.localScale = new Vector3(1f, 1f, 0.25f);
+
+            return new[] { shaft.GetComponent<Renderer>(), tip.GetComponent<Renderer>() };
         }
 
         /// <summary>
@@ -207,5 +283,27 @@ namespace BoxCo.Visual
 
             return root;
         }
+    }
+
+    /// <summary>The moving parts of a built jack, for the thing that drives it.</summary>
+    public struct JackParts
+    {
+        public Transform Root;
+
+        /// <summary>Turns about the origin: caster, tiller, handle, lever, arrows.</summary>
+        public Transform Steer;
+
+        /// <summary>Rises with the pumps: carriage and forks.</summary>
+        public Transform Lift;
+
+        /// <summary>On the lift, at the carriage: where a load is parented.</summary>
+        public Transform Seat;
+
+        public Transform Lever;
+        public Transform Caster;
+        public Renderer[] UpFill;
+        public Renderer[] UpOutline;
+        public Renderer[] DownFill;
+        public Renderer[] DownOutline;
     }
 }

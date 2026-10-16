@@ -36,6 +36,16 @@ MonoBehaviour:
   buttonMaxDistance: 18
   palletCut: {fileID: 0}
   palletCutVolume: 0.8
+  jackPump: {fileID: 0}
+  jackPumpVolume: 0.7
+  jackLower: {fileID: 0}
+  jackLowerVolume: 0.6
+  jackClick: {fileID: 0}
+  jackClickVolume: 0.5
+  jackRollLoop: {fileID: 0}
+  jackRollVolume: 0.45
+  jackMinDistance: 1.5
+  jackMaxDistance: 14
   fittingRustle: {fileID: 0}
   fittingPleased: {fileID: 0}
   fittingVolume: 0.6

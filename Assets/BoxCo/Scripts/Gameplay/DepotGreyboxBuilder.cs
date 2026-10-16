@@ -180,7 +180,7 @@ namespace BoxCo.Gameplay
                 ToolRackBuilder.BuildToolPanel(root, config, balance, theme,
                     new Vector3(-hx + config.wallThickness * 0.5f, config.toolPanelHeight, config.toolPanelZ), 90f);
 
-                ToolRackBuilder.BuildJack(root, config, theme, Flat(config.jackHomeSpot));
+                JackBuilder.Build(root, config, balance, theme, Flat(config.jackHomeSpot));
                 RubbishBinBuilder.Build(root, config, theme, Flat(config.rubbishBinSpot));
             }
         }

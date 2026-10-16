@@ -66,6 +66,15 @@ namespace BoxCo.Gameplay
         private readonly SyncList<PalletRecord> _pallets = new SyncList<PalletRecord>();
 
         /// <summary>
+        /// The jack: where it stands, its handle, its forks, who drives it and what rides it (§10.2). Written
+        /// every tick while it is being pushed, by the host, from what the driver's machine says.
+        /// </summary>
+        private readonly SyncVar<JackRecord> _jack = new SyncVar<JackRecord>(JackRecord.Unplaced);
+
+        // Host only: when the driver's last pose was taken, which is what its speed is measured against.
+        private float _jackPoseTime;
+
+        /// <summary>
         /// Who is holding each hand tool, by kind, or -1 for "in its bracket".
         ///
         /// The whole of a shared tool. A tool has a home to go back to, so there is no position to
@@ -293,18 +302,18 @@ namespace BoxCo.Gameplay
         {
             if (sender != null && kind < _toolHolders.Count && _toolHolders[kind] == sender.ClientId)
             {
-                // Letting go of the jack sets its pallet down where it is, boxes and all (ServerSetToolHolder).
-                // Temporary, tech plan C117: §10.2 wants the jack left standing with the pallet raised, which
-                // needs the jack to be a world object - T09. Until then refusing here would strand a solo
-                // player whose hands are the jack and whose pallet cannot be lowered with boxes on it (Q2).
                 ServerSetToolHolder(kind, -1);
             }
         }
 
-        /// <summary>Host side: hangs every tool this player was holding back on its bracket.</summary>
+        /// <summary>
+        /// Host side: hangs every tool this player was holding back on its bracket, and lets go of the jack's
+        /// handle if they held it - the jack stays where it is, forks and load as they were (§10.2).
+        /// </summary>
         internal void ServerReleaseToolsOf(int clientId)
         {
             ServerDropRubbishOf(clientId);
+            ServerReleaseJackOf(clientId);
 
             for (int i = 0; i < _toolHolders.Count; i++)
             {
@@ -320,12 +329,6 @@ namespace BoxCo.Gameplay
             if (!IsServerStarted)
             {
                 return;
-            }
-
-            // Whoever had the jack puts down whatever was on it, where it is, before the jack goes.
-            if (kind == (int)ToolKind.Jack && clientId < 0 && _toolHolders[kind] >= 0)
-            {
-                ServerDropPalletOf(_toolHolders[kind]);
             }
 
             _toolHolders[kind] = clientId;
@@ -493,6 +496,11 @@ namespace BoxCo.Gameplay
                 _toolHolders.Add(-1);
             }
 
+            if (_registry != null && _registry.Greybox != null)
+            {
+                _jack.Value = JackRecord.Parked(_registry.Greybox.jackHomeSpot, _registry.Greybox.jackHomeYaw);
+            }
+
             SeedStartingEquipment();
 
             // The day does not start with the session. Everyone waits in the staff room until somebody
@@ -557,6 +565,7 @@ namespace BoxCo.Gameplay
             }
 
             ServerUpdateWorkProgress();
+            ServerUpdateJack();
 
             switch (_phase.Value)
             {
@@ -971,7 +980,6 @@ namespace BoxCo.Gameplay
                 Number = _palletCounter,
                 Cut = 0,
                 OnBed = (byte)(day == 1 ? 0 : 1),
-                Carrier = -1,
                 X = firstSpot.x,
                 Z = firstSpot.z,
                 Yaw = 0f
@@ -1174,6 +1182,11 @@ namespace BoxCo.Gameplay
                 }
             }
 
+            if (_jack.Value.Driver == clientId)
+            {
+                return false;
+            }
+
             return RubbishCarriedBy(clientId) < 0;
         }
 
@@ -1195,33 +1208,24 @@ namespace BoxCo.Gameplay
         }
 
         // -------------------------------------------------------------------------------------------------
-        // The jack. Lifting and setting down are the host's decisions, like everything that moves cargo.
+        // The jack (§10.1, §10.2). One record says all of it: where it stands, how its handle is turned, how
+        // high the forks are, who holds the handle and what rides the forks. The driver's machine moves it
+        // and says where it went; the host checks the claim and writes it down. Who drives, every pump and
+        // every lowering are the host's decisions, like everything that moves cargo.
         // -------------------------------------------------------------------------------------------------
 
-        /// <summary>
-        /// The jack is busy while its forks are under a pallet (§10.1): it moves that pallet and cannot take
-        /// another. One jack in the prototype, so one pallet at most is ever carried.
-        /// </summary>
-        public bool JackBusy
-        {
-            get
-            {
-                foreach (PalletRecord record in _pallets)
-                {
-                    if (record.IsCarried)
-                    {
-                        return true;
-                    }
-                }
+        /// <summary>The jack as the host last wrote it.</summary>
+        public JackRecord JackState => _jack.Value;
 
-                return false;
-            }
-        }
+        /// <summary>
+        /// The jack is busy while something rides its forks (§10.1): it moves that and cannot take another.
+        /// One jack in the prototype, so one load at most is ever carried.
+        /// </summary>
+        public bool JackBusy => _jack.Value.HasLoad;
 
         /// <summary>
         /// Whether a pallet may be taken - off the vehicle or off the floor - right now: only by a free jack,
-        /// so while one pallet is being wheeled about the next cannot be extracted. The rule T09's driving
-        /// asks before the forks go under anything.
+        /// so while one pallet is being wheeled about the next cannot be extracted. Asked on the last pump.
         /// </summary>
         public bool CanExtract() => !JackBusy;
 
@@ -1237,104 +1241,270 @@ namespace BoxCo.Gameplay
             return pallet != null && pallet.IsEmpty;
         }
 
-        public void RequestLiftPallet(ushort number) => ServerRequestLiftPallet(number);
+        /// <summary>Whether this pallet is riding the jack's forks.</summary>
+        public bool PalletOnJack(ushort number) => _jack.Value.Carries(JackLoadKind.Pallet, number);
+
+        /// <summary>How long ago a tick was, on any machine.</summary>
+        public float SecondsSinceTick(uint tick)
+        {
+            uint now = TimeManager.Tick;
+            return now <= tick ? 0f : (float)((now - tick) * TimeManager.TickDelta);
+        }
+
+        /// <summary>Takes the handle. Refused if somebody already has it, or if these hands are full.</summary>
+        public void RequestDriveJack() => ServerRequestDriveJack();
+
+        /// <summary>Lets go of the handle. The jack stays where it is, forks and load as they are (§10.2).</summary>
+        public void RequestLeaveJack() => ServerRequestLeaveJack();
+
+        /// <summary>The driver's machine, every tick it moved: where the jack is now.</summary>
+        public void RequestJackPose(Vector3 origin, float yaw, float steer) =>
+            ServerRequestJackPose(origin.x, origin.z, yaw, steer);
+
+        /// <summary>One notch of the wheel up: one pump.</summary>
+        public void RequestJackPump() => ServerRequestJackPump();
+
+        /// <summary>One notch down: the lever to lowering, and the forks sink to the bottom.</summary>
+        public void RequestJackLower() => ServerRequestJackLower();
 
         /// <summary>Asks the host to throw an empty pallet on the jack into the skip outside.</summary>
         public void RequestDisposePallet(ushort number) => ServerRequestDisposePallet(number);
 
-        public void RequestDropPallet(ushort number, Vector3 at, float yaw) =>
-            ServerRequestDropPallet(number, at, yaw);
-
         [ServerRpc(RequireOwnership = false)]
-        private void ServerRequestLiftPallet(ushort number, NetworkConnection sender = null)
+        private void ServerRequestDriveJack(NetworkConnection sender = null)
         {
-            if (sender == null || HolderOf(ToolKind.Jack) != sender.ClientId)
+            JackRecord jack = _jack.Value;
+            if (sender == null || _registry == null || !jack.IsPlaced || jack.IsDriven || !HandsFree(sender.ClientId))
             {
                 return;
             }
 
-            // A busy jack takes nothing else, and that includes the evening's pallet in the vehicle (§10.1).
-            if (!CanExtract())
+            // Within ordinary reach of any part of it - the whole collider answers (§10.2) - on the host's
+            // own copy of the jack.
+            NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
+            Jack body = Jack.Instance;
+            if (player == null || body == null)
             {
-                NetworkPlayer.Find(sender.ClientId)?.Notice("Рохля занята — сначала освободить её");
                 return;
             }
 
-            for (int i = 0; i < _pallets.Count; i++)
+            float nearest = float.MaxValue;
+            Vector3 eye = player.transform.position + Vector3.up * 1f;
+            foreach (Collider part in body.GetComponentsInChildren<Collider>())
             {
-                PalletRecord record = _pallets[i];
-                if (record.Number != number || record.IsCarried)
+                if (part.GetComponentInParent<JackLoad>() != null)
                 {
                     continue;
                 }
 
-                if (!WithinReachOfPallet(sender.ClientId, number))
+                nearest = Mathf.Min(nearest, Flat(part.ClosestPoint(eye) - eye));
+            }
+
+            if (nearest > _registry.Balance.interactReach + 0.3f)
+            {
+                player.Notice("Слишком далеко");
+                return;
+            }
+
+            jack.Driver = sender.ClientId;
+            _jack.Value = jack;
+            _jackPoseTime = Time.time;
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestLeaveJack(NetworkConnection sender = null)
+        {
+            if (sender != null)
+            {
+                ServerReleaseJackOf(sender.ClientId);
+            }
+        }
+
+        /// <summary>
+        /// Host side: whoever holds the handle lets go. The jack stays where it stands with its forks and
+        /// whatever is on them as they were (§10.2) - the same whether they pressed the button or left.
+        /// </summary>
+        private void ServerReleaseJackOf(int clientId)
+        {
+            JackRecord jack = _jack.Value;
+            if (clientId < 0 || jack.Driver != clientId)
+            {
+                return;
+            }
+
+            jack.Driver = -1;
+            _jack.Value = jack;
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestJackPose(float x, float z, float yaw, float steer, NetworkConnection sender = null)
+        {
+            JackRecord jack = _jack.Value;
+            if (sender == null || _registry == null || jack.Driver != sender.ClientId
+                || float.IsNaN(x) || float.IsNaN(z) || float.IsNaN(yaw) || float.IsNaN(steer))
+            {
+                return;
+            }
+
+            // The motion and what it runs into are the driver's machine's (tech plan C120); this only refuses
+            // what no push could have done since the last pose - faster than the jack goes, or a handle past
+            // its stop. A refused pose leaves the record where it was, and the driver's machine snaps back.
+            BalanceConfig balance = _registry.Balance;
+            float elapsed = Mathf.Min(Time.time - _jackPoseTime, 0.5f);
+            float fastest = Mathf.Max(balance.jackPushSpeed, balance.jackPullSpeed);
+            float allowed = fastest * (balance.jackPoseSlack * elapsed + 2f * (float)TimeManager.TickDelta);
+            float moved = new Vector2(x - jack.X, z - jack.Z).magnitude;
+            if (moved > allowed || Mathf.Abs(steer) > balance.jackSteerMax + 1f)
+            {
+                return;
+            }
+
+            jack.X = x;
+            jack.Z = z;
+            jack.Yaw = Mathf.Repeat(yaw, 360f);
+            jack.Steer = steer;
+            _jack.Value = jack;
+            _jackPoseTime = Time.time;
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestJackPump(NetworkConnection sender = null)
+        {
+            JackRecord jack = _jack.Value;
+            if (sender == null || _registry == null || jack.Driver != sender.ClientId || jack.IsLowering)
+            {
+                return;
+            }
+
+            BalanceConfig balance = _registry.Balance;
+            int pumps = Mathf.Max(1, balance.jackPumpsToLift);
+            if (jack.Forks >= pumps)
+            {
+                return;
+            }
+
+            jack.Forks++;
+
+            // The pump that reaches transport height takes the load - if the forks are properly under one
+            // (§10.2), measured on the pose the host holds, and if the jack may take anything (§10.1). Not
+            // properly under, or busy: the forks rise and nothing comes with them.
+            JackLoad taken = null;
+            if (jack.Forks >= pumps && !jack.HasLoad && CanExtract())
+            {
+                float ground = Jack.Instance != null ? Jack.Instance.Ground : 0f;
+                taken = JackGeometry.FindSeated(jack.Origin, jack.Yaw, ground, balance, out int turn);
+                if (taken != null)
                 {
-                    NetworkPlayer.Find(sender.ClientId)?.Notice("Слишком далеко");
-                    return;
+                    jack.LoadKind = taken.Kind;
+                    jack.Load = taken.Number;
+                    jack.LoadTurn = (byte)turn;
+                }
+            }
+
+            // The pallet's own record first: the two travel separately, and a machine that heard of one without
+            // the other should still show the pallet where it really is.
+            if (taken != null && taken.Kind == JackLoadKind.Pallet)
+            {
+                ServerPalletOntoJack(taken);
+            }
+
+            _jack.Value = jack;
+            RefreshBedLock();
+        }
+
+        /// <summary>A pallet the forks have taken is off the bed, wherever the jack is (§10.1).</summary>
+        private void ServerPalletOntoJack(JackLoad taken)
+        {
+            for (int i = 0; i < _pallets.Count; i++)
+            {
+                PalletRecord record = _pallets[i];
+                if (record.Number != taken.Number)
+                {
+                    continue;
                 }
 
-                record.Carrier = sender.ClientId;
+                Vector3 at = taken.transform.position;
+                record.X = at.x;
+                record.Z = at.z;
+                record.Yaw = taken.transform.eulerAngles.y;
                 record.OnBed = 0;
                 _pallets[i] = record;
-                RefreshBedLock();
-                return;
             }
         }
 
         [ServerRpc(RequireOwnership = false)]
-        private void ServerRequestDropPallet(ushort number, Vector3 at, float yaw, NetworkConnection sender = null)
+        private void ServerRequestJackLower(NetworkConnection sender = null)
         {
-            if (sender == null)
+            JackRecord jack = _jack.Value;
+            if (sender == null || jack.Driver != sender.ClientId || jack.Forks == 0 || jack.IsLowering)
             {
                 return;
             }
 
+            // Q2: not while a box stands on the pallet. The lever does not move.
+            if (jack.LoadKind == JackLoadKind.Pallet && !CanLower(jack.Load))
+            {
+                NetworkPlayer.Find(sender.ClientId)?.Notice("Вилы не опустить — на паллете остались коробки");
+                return;
+            }
+
+            jack.Lowering = 1;
+            jack.LowerTick = TimeManager.Tick;
+            _jack.Value = jack;
+        }
+
+        /// <summary>
+        /// Host side, every frame: forks that have finished sinking are at the bottom, and whatever rode them
+        /// stands where they set it down - on the floor, or back on the vehicle's bed if that is where it was.
+        /// </summary>
+        private void ServerUpdateJack()
+        {
+            JackRecord jack = _jack.Value;
+            if (!jack.IsLowering || SecondsSinceTick(jack.LowerTick) < JackGeometry.LowerSeconds(jack, _registry.Balance))
+            {
+                return;
+            }
+
+            JackLoadKind kind = jack.LoadKind;
+            ushort number = jack.Load;
+            int turn = jack.LoadTurn;
+
+            // Where the pallet stands goes out before the forks let go of it, for the same reason as taking it.
+            if (kind == JackLoadKind.Pallet)
+            {
+                ServerSetPalletDown(number, jack, turn);
+            }
+
+            jack.Forks = 0;
+            jack.Lowering = 0;
+            jack.LoadKind = JackLoadKind.None;
+            jack.Load = 0;
+            jack.LoadTurn = 0;
+            _jack.Value = jack;
+            RefreshBedLock();
+        }
+
+        private void ServerSetPalletDown(ushort number, JackRecord jack, int turn)
+        {
+            JackLoad load = JackLoad.Find(JackLoadKind.Pallet, number);
+            float half = load != null ? load.HalfDepth(turn) : 0.5f;
+            Vector3 seat = jack.Origin + JackGeometry.Forward(jack.Yaw) * JackGeometry.SeatDistance(_registry.Balance, half);
+
             for (int i = 0; i < _pallets.Count; i++)
             {
                 PalletRecord record = _pallets[i];
-                if (record.Number != number || record.Carrier != sender.ClientId)
+                if (record.Number != number)
                 {
                     continue;
                 }
 
-                NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
-                Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(number) : null;
-                if (player == null || pallet == null)
-                {
-                    return;
-                }
+                record.X = seat.x;
+                record.Z = seat.z;
+                record.Yaw = Mathf.Repeat(jack.Yaw - turn * 90f, 360f);
 
-                // Within reach of the person, and on floor that is actually free - the geometry of the
-                // depot is the only limit on where a pallet goes (§04), so it is the geometry that is
-                // asked. A refused drop leaves the pallet on the jack; nothing is lost by trying.
-                Vector3 gap = at - player.transform.position;
-                gap.y = 0f;
-                float reach = _registry.Balance.interactReach + pallet.Footprint.z;
-                if (gap.magnitude > reach)
-                {
-                    player.Notice("Слишком далеко");
-                    return;
-                }
-
-                if (!CanLower(number))
-                {
-                    player.Notice("Паллет не опустить — на нём остались коробки");
-                    return;
-                }
-
-                if (!PalletKeeper.IsFloorFree(pallet.Footprint, at, yaw, pallet))
-                {
-                    player.Notice("Здесь паллет не встанет");
-                    return;
-                }
-
-                record.Carrier = -1;
-                record.X = at.x;
-                record.Z = at.z;
-                record.Yaw = yaw;
+                // Set down inside the vehicle it goes back on the bed - the only place a pallet stands in there.
+                record.OnBed = (byte)(IsOverBed(seat) ? 1 : 0);
                 _pallets[i] = record;
-                return;
             }
         }
 
@@ -1347,86 +1517,62 @@ namespace BoxCo.Gameplay
             }
 
             NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
-            for (int i = 0; i < _pallets.Count; i++)
+            JackRecord jack = _jack.Value;
+            if (player == null || !jack.Carries(JackLoadKind.Pallet, number))
             {
-                if (_pallets[i].Number != number || _pallets[i].Carrier != sender.ClientId)
-                {
-                    continue;
-                }
-
-                if (player == null || !CanLower(number))
-                {
-                    player?.Notice("Выбросить можно только пустой паллет");
-                    return;
-                }
-
-                // At the skip, not anywhere: it is the aim that chose it, and this is what keeps the request
-                // honest about where the player is.
-                DepotGreyboxConfig greybox = _registry.Greybox;
-                Vector3 gap = greybox.skipSpot.Point - player.transform.position;
-                gap.y = 0f;
-                float reach = _registry.Balance.interactReach
-                              + Mathf.Max(greybox.skipSize.x, greybox.skipSize.z) * 0.5f + 0.6f;
-                if (gap.magnitude > reach)
-                {
-                    player.Notice("Слишком далеко");
-                    return;
-                }
-
-                // The record is all there is to a pallet, so this is the whole of throwing it away: every
-                // machine sweeps the scenery on its next frame, and the jack is free.
-                _pallets.RemoveAt(i);
                 return;
             }
-        }
 
-        private bool WithinReachOfPallet(int clientId, ushort number)
-        {
-            NetworkPlayer player = NetworkPlayer.Find(clientId);
-            Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(number) : null;
-            if (player == null || pallet == null)
+            if (!CanLower(number))
             {
-                return false;
+                player.Notice("Выбросить можно только пустой паллет");
+                return;
             }
 
-            Vector3 gap = pallet.transform.position - player.transform.position;
-            gap.y = 0f;
-            return gap.magnitude <= _registry.Balance.interactReach + pallet.Footprint.z;
-        }
+            // At the skip, not anywhere: the person and the jack both. It is the aim that chose the skip, and
+            // this is what keeps the request honest about where they are.
+            DepotGreyboxConfig greybox = _registry.Greybox;
+            BalanceConfig balance = _registry.Balance;
+            Vector3 skip = greybox.skipSpot.Point;
+            float reach = balance.interactReach + Mathf.Max(greybox.skipSize.x, greybox.skipSize.z) * 0.5f + 0.6f;
+            JackLoad load = JackLoad.Find(JackLoadKind.Pallet, number);
+            float half = load != null ? load.HalfDepth(jack.LoadTurn) : 0.5f;
+            Vector3 seat = jack.Origin + JackGeometry.Forward(jack.Yaw) * JackGeometry.SeatDistance(balance, half);
+            if (Flat(skip - player.transform.position) > reach || Flat(skip - seat) > reach + half)
+            {
+                player.Notice("Слишком далеко");
+                return;
+            }
 
-        /// <summary>
-        /// Host side: a pallet on somebody's jack goes down where they stand when they let go of the
-        /// jack for any reason - putting it back, or leaving the session.
-        /// </summary>
-        private void ServerDropPalletOf(int clientId)
-        {
+            // The record is all there is to a pallet, so this is the whole of throwing it away: every machine
+            // sweeps the scenery on its next frame. The forks, empty now, sink back to the bottom.
             for (int i = 0; i < _pallets.Count; i++)
             {
-                PalletRecord record = _pallets[i];
-                if (record.Carrier != clientId)
+                if (_pallets[i].Number == number)
                 {
-                    continue;
+                    _pallets.RemoveAt(i);
+                    break;
                 }
-
-                Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(record.Number) : null;
-                Vector3 at = pallet != null ? pallet.transform.position : Vector3.zero;
-                record.Carrier = -1;
-                record.X = at.x;
-                record.Z = at.z;
-                record.Yaw = pallet != null ? pallet.transform.eulerAngles.y : 0f;
-
-                // Let go of while still over the vehicle's bed: it goes back onto the bed rather than down
-                // to floor level, which there is under the vehicle.
-                record.OnBed = (byte)(IsOverBed(at) ? 1 : 0);
-                _pallets[i] = record;
             }
 
-            RefreshBedLock();
+            jack.LoadKind = JackLoadKind.None;
+            jack.Load = 0;
+            jack.LoadTurn = 0;
+            jack.Lowering = 1;
+            jack.LowerTick = TimeManager.Tick;
+            _jack.Value = jack;
+        }
+
+        private static float Flat(Vector3 v)
+        {
+            v.y = 0f;
+            return v.magnitude;
         }
 
         /// <summary>
-        /// A pallet is out of the vehicle only once it is clear of the bed: lifted onto the forks it is still
-        /// inside until the jack has wheeled it past the bed's edge (§10.1 «после полного извлечения»).
+        /// Whether the evening's cargo, or the jack, is still inside the vehicle: a pallet on the bed, or the
+        /// jack - loaded or not - standing over it. A pallet on the forks is out only once wheeled clear of
+        /// the bed (§10.1 «после полного извлечения»), and an empty jack left in there would leave with it.
         /// </summary>
         public bool PalletInVehicle
         {
@@ -1438,18 +1584,17 @@ namespace BoxCo.Gameplay
                     {
                         return true;
                     }
-
-                    if (record.IsCarried)
-                    {
-                        Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(record.Number) : null;
-                        if (pallet != null && IsOverBed(pallet.transform.position))
-                        {
-                            return true;
-                        }
-                    }
                 }
 
-                return false;
+                JackRecord jack = _jack.Value;
+                if (!jack.IsPlaced || _registry == null)
+                {
+                    return false;
+                }
+
+                Vector3 far = jack.Origin + JackGeometry.Forward(jack.Yaw)
+                              * (_registry.Balance.jackForkStart + _registry.Balance.jackForkLength);
+                return IsOverBed(jack.Origin) || IsOverBed(far);
             }
         }
 
@@ -2776,7 +2921,7 @@ namespace BoxCo.Gameplay
                 // it lands at the feet of whoever cut it. A pallet standing on the floor keeps its film beside.
                 Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(number) : null;
                 Vector3 beside;
-                if ((record.IsOnBed || record.IsCarried) && cutter != null)
+                if ((record.IsOnBed || PalletOnJack(record.Number)) && cutter != null)
                 {
                     beside = cutter.transform.position + cutter.transform.forward * 0.8f;
                 }

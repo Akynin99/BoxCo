@@ -97,9 +97,11 @@ namespace BoxCo.Net
         private uint _lastSentHeldTurn;
         private float _nextHeldSendTime;
 
-        // How far this machine has eased the avatar into holding something and into looking at it.
+        // How far this machine has eased the avatar into holding something, into looking at it, and into
+        // holding the jack's handle.
         private float _remoteHold;
         private float _remoteInspect;
+        private float _remoteDrive;
         private Quaternion _remoteTurn = Quaternion.identity;
 
         private void Awake()
@@ -173,6 +175,7 @@ namespace BoxCo.Net
             {
                 Local = this;
                 gameObject.AddComponent<ToolBelt>();
+                gameObject.AddComponent<JackDriver>();
 
                 // Added here rather than authored on the prefab: it is meaningless on a remote avatar, and a
                 // component that must be dragged on by hand is a component that will be missing one day.
@@ -283,6 +286,7 @@ namespace BoxCo.Net
         /// Another player's hands, as this machine shows them: the item in the hand in front of the body, or
         /// - when they look at it closely - up at chest height with the arms raised a little more. Eased over
         /// the same fifth of a second the owner sees. Returns how far into the close look they are, 0 to 1.
+        /// At the jack's handle both arms reach forward to the grip, whatever else.
         /// </summary>
         private float ShowHeldItem(float turnBlend)
         {
@@ -309,14 +313,26 @@ namespace BoxCo.Net
 
             // Both arms for a box, which takes two hands; the right one alone for anything else.
             float raise = Mathf.Lerp(config.remoteCarryArmPitch, config.remoteInspectArmPitch, inspect) * _remoteHold;
+
+            // Both hands on the jack's handle (§10.2 «Отображение для других игроков»): the body itself is
+            // already at the handle's end and facing along it, because the driver's machine put it there.
+            GameSession session = GameSession.Instance;
+            BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance
+                : null;
+            bool driving = session != null && session.JackState.Driver == OwnerId;
+            _remoteDrive = Mathf.MoveTowards(_remoteDrive, driving ? 1f : 0f, step);
+            float grip = (balance != null ? balance.jackDriverArmPitch : 40f) * _remoteDrive;
+
             if (_armPivotRight != null)
             {
-                _armPivotRight.localRotation = Quaternion.Euler(-raise, 0f, 0f);
+                _armPivotRight.localRotation = Quaternion.Euler(-Mathf.Max(raise, grip), 0f, 0f);
             }
 
             if (_armPivotLeft != null)
             {
-                _armPivotLeft.localRotation = Quaternion.Euler(kind == HeldItemKind.Box ? -raise : 0f, 0f, 0f);
+                float left = kind == HeldItemKind.Box ? raise : 0f;
+                _armPivotLeft.localRotation = Quaternion.Euler(-Mathf.Max(left, grip), 0f, 0f);
             }
 
             return inspect;

@@ -69,7 +69,7 @@ namespace BoxCo.Gameplay
             RackBuilder.Build(greybox, balance, 0, new Vector3(-10f, 0f, 2f), transform);
             RackBuilder.Build(greybox, balance, 1, new Vector3(-6f, 0f, 2f), transform);
 
-            var palletRecord = new PalletRecord { Number = 1, Cut = 0, Carrier = -1 };
+            var palletRecord = new PalletRecord { Number = 1, Cut = 0 };
             Pallet pallet = PalletBuilder.Build(greybox, balance, palletRecord, transform);
             pallet.transform.localPosition = new Vector3(-1.5f, 0f, 2f);
 

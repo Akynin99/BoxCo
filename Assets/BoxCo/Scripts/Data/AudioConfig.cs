@@ -67,6 +67,29 @@ namespace BoxCo.Data
 
         public float palletCutVolume = 0.8f;
 
+        [Header("The jack")]
+        [Tooltip("One stroke of the hand pump: a short hydraulic clack, the forks creaking up a step.")]
+        public AudioClip jackPump;
+
+        public float jackPumpVolume = 0.7f;
+
+        [Tooltip("The lever to lowering: the valve's hiss as the forks sink to the bottom.")]
+        public AudioClip jackLower;
+
+        public float jackLowerVolume = 0.6f;
+
+        [Tooltip("A quiet mechanical click as the lowered forks come fully and properly under a pallet.")]
+        public AudioClip jackClick;
+
+        public float jackClickVolume = 0.5f;
+
+        [Tooltip("Looping rumble of the jack's wheels on concrete; its volume follows how fast it rolls.")]
+        public AudioClip jackRollLoop;
+
+        public float jackRollVolume = 0.45f;
+        public float jackMinDistance = 1.5f;
+        public float jackMaxDistance = 14f;
+
         [Header("The fitting room")]
         [Tooltip("Looping rummage from behind a shut door: film, tape, a shifting box.")]
         public AudioClip fittingRustle;

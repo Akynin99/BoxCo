@@ -29,6 +29,7 @@ namespace BoxCo.Gameplay
 
         private CharacterController _controller;
         private ParcelCarrier _carrier;
+        private JackDriver _driver;
         private BalanceConfig _balance;
         private InputAction _moveAction;
         private InputAction _lookAction;
@@ -42,6 +43,11 @@ namespace BoxCo.Gameplay
         private float _pitchVelocity;
         private float _verticalSpeed;
         private bool _sprintLatched;
+
+        // The normal eye, and how far the camera has gone over to the jack's working position (0 to 1).
+        private Vector3 _eye;
+        private float _work;
+        private bool _wasDriving;
 
         public float HeadYaw => _yaw;
         public float HeadPitch => _pitch;
@@ -79,8 +85,12 @@ namespace BoxCo.Gameplay
                 Vector3 eye = cameraPivot.localPosition;
                 cameraPivot.localPosition =
                     new Vector3(eye.x, _balance != null ? _balance.playerEyeHeight : 1.55f, eye.z);
+                _eye = cameraPivot.localPosition;
             }
         }
+
+        // Added to the avatar once ownership is known, later than this wakes up, so looked up on demand.
+        private JackDriver Driver => _driver != null ? _driver : _driver = GetComponent<JackDriver>();
 
         private void OnEnable()
         {
@@ -119,15 +129,58 @@ namespace BoxCo.Gameplay
             // what frees the cursor. Turning a box over borrows the mouse the same way, without unlocking
             // it: the head stays still while the hands work.
             bool inspecting = _carrier != null && _carrier.IsInspecting;
+
+            // At the jack's handle the body is placed by the handle, not walked: no movement, no running,
+            // no jumping, and the look has limits of its own (§10.2).
+            bool driving = Driver != null && Driver.IsDriving;
+            UpdateWorkCamera(driving);
+
             if (Cursor.lockState == CursorLockMode.Locked && !inspecting)
             {
-                ApplyLook();
+                ApplyLook(driving);
             }
 
-            ApplyMovement();
+            if (!driving)
+            {
+                ApplyMovement();
+            }
         }
 
-        private void ApplyLook()
+        /// <summary>
+        /// The jack's working camera (§10.2): raised above the normal eye and set back from the handle by
+        /// shares of the character's height, eased in and out over the mode's blend. Local only - the avatar
+        /// others see keeps its height. Taking the handle points the look along it at the working pitch; from
+        /// then on where the eyes go is the player's, with no recentring.
+        /// </summary>
+        private void UpdateWorkCamera(bool driving)
+        {
+            if (driving != _wasDriving)
+            {
+                _wasDriving = driving;
+                if (driving)
+                {
+                    _targetYaw = 0f;
+                    _targetPitch = _balance != null ? _balance.jackCameraPitch : 10f;
+                }
+            }
+
+            float seconds = _balance != null ? _balance.jackModeBlendSeconds : 0.2f;
+            _work = Mathf.MoveTowards(_work, driving ? 1f : 0f, Time.deltaTime / Mathf.Max(0.01f, seconds));
+            if (cameraPivot == null || _balance == null)
+            {
+                return;
+            }
+
+            float height = _balance.playerHeight;
+            var work = new Vector3(
+                _eye.x,
+                _eye.y + _balance.jackCameraRaise * height,
+                _balance.jackStandDistance - _balance.jackCameraBack * height);
+            float t = _work * _work * (3f - 2f * _work);
+            cameraPivot.localPosition = Vector3.Lerp(_eye, work, t);
+        }
+
+        private void ApplyLook(bool driving)
         {
             if (_lookAction == null || cameraPivot == null)
             {
@@ -140,6 +193,22 @@ namespace BoxCo.Gameplay
             float up = _balance != null ? _balance.headPitchUp : 60f;
             float down = _balance != null ? _balance.headPitchDown : 70f;
             float smooth = _balance != null ? _balance.headLookSmoothSeconds : 0.035f;
+
+            // At the handle: either side of "along the handle" and up and down from the working pitch, so the
+            // view can never turn round while the hands are on the handle in front (§10.2). Pitch here is
+            // positive downwards.
+            if (driving && _balance != null)
+            {
+                left = right = _balance.jackLookYaw;
+                up = _balance.jackLookUp - _balance.jackCameraPitch;
+                down = _balance.jackCameraPitch + _balance.jackLookDown;
+
+                // The turn to face along the handle is the mode's blend, not the mouse's settling time.
+                if (_work < 1f)
+                {
+                    smooth = Mathf.Max(smooth, _balance.jackModeBlendSeconds * 0.35f);
+                }
+            }
 
             _targetYaw = Mathf.Clamp(_targetYaw + delta.x, -left, right);
             _targetPitch = Mathf.Clamp(_targetPitch - delta.y, -up, down);

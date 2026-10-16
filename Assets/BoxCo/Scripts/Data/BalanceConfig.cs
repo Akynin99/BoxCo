@@ -248,6 +248,110 @@ namespace BoxCo.Data
         [Tooltip("Minimum interval between head aim updates to the host, in seconds (C91).")]
         public float headAimSendInterval = 0.05f;
 
+        [Header("The jack: working camera and look (GDD §10.2)")]
+        [Tooltip("The working camera is this share of the character's height above the normal eye (§10.2: 0.14 × H).")]
+        public float jackCameraRaise = 0.14f;
+
+        [Tooltip("The working camera is this share of the character's height back from the handle (§10.2: 0.20 × H).")]
+        public float jackCameraBack = 0.20f;
+
+        [Tooltip("The working camera's starting pitch, degrees down (§10.2: about 10°).")]
+        public float jackCameraPitch = 10f;
+
+        [Tooltip("How far the look turns either side of «along the handle», degrees (§10.2: 45° left and right).")]
+        public float jackLookYaw = 45f;
+
+        [Tooltip("How far the look goes up from the working pitch, degrees (§10.2: about 30°).")]
+        public float jackLookUp = 30f;
+
+        [Tooltip("How far the look goes down from the working pitch, degrees (§10.2: about 45°).")]
+        public float jackLookDown = 45f;
+
+        [Tooltip("Taking or letting go of the handle: how long the body and the camera take to get there, " +
+                 "seconds (§10.2: about 0.2 s).")]
+        public float jackModeBlendSeconds = 0.2f;
+
+        [Header("The jack: forks and getting under a pallet (GDD §10.2)")]
+        [Tooltip("Wheel notches up from the bottom to transport height (§10.2: exactly three on the manual jack).")]
+        public int jackPumpsToLift = 3;
+
+        [Tooltip("The hidden help on the last stretch works only this close to straight, degrees (§10.2: about 10°).")]
+        public float jackAssistAngle = 10f;
+
+        [Tooltip("...and only this close to centred, as a share of the load's width (§10.2: 10%).")]
+        public float jackAssistLateral = 0.10f;
+
+        [Tooltip("How far before the fork tips reach the load the help starts, metres. Not in the GDD (C121).")]
+        public float jackAssistReach = 0.4f;
+
+        [Tooltip("How quickly the help straightens and centres, per metre driven: the share corrected over a " +
+                 "metre is 1 - e^-gain. Not in the GDD (C121).")]
+        public float jackAssistGain = 2.5f;
+
+        [Tooltip("Properly under a load - the click, the glow, and the last pump takes it: no more than this " +
+                 "far off straight, degrees. Not in the GDD (C121).")]
+        public float jackAttachAngle = 3f;
+
+        [Tooltip("...no more than this far off centre, metres (C121).")]
+        public float jackAttachLateral = 0.05f;
+
+        [Tooltip("...and no more than this short of fully in, metres (C121).")]
+        public float jackAttachDepth = 0.06f;
+
+        [Tooltip("How far one pump raises the forks, metres; transport height is this times the pumps. " +
+                 "Not in the GDD (C121).")]
+        public float jackForkStep = 0.03f;
+
+        [Tooltip("How long the forks take to sink from transport height to the bottom, seconds. Not in the GDD (C121).")]
+        public float jackLowerSeconds = 1.2f;
+
+        [Header("The jack: motion (GDD §10.2; numbers are placeholders, C121)")]
+        [Tooltip("Rolling speed pushing the handle (W), m/s.")]
+        public float jackPushSpeed = 1.3f;
+
+        [Tooltip("Rolling speed pulling the handle (S), m/s.")]
+        public float jackPullSpeed = 1.0f;
+
+        [Tooltip("How quickly the jack gets up to speed and stops, m/s².")]
+        public float jackAcceleration = 5f;
+
+        [Tooltip("How far the handle swings either side of the frame, degrees.")]
+        public float jackSteerMax = 60f;
+
+        [Tooltip("How fast the handle swings while A or D is held with W or S, degrees per second.")]
+        public float jackSteerRate = 120f;
+
+        [Header("The jack: shape (metres from the caster under the handle base; model and motion share it)")]
+        [Tooltip("Where the forks begin: the carriage face, which a load's near edge rests against.")]
+        public float jackForkStart = 0.30f;
+
+        public float jackForkLength = 1.5f;
+
+        [Tooltip("Caster to the rollers near the fork tips: the pivot model's wheelbase.")]
+        public float jackWheelbase = 1.7f;
+
+        [Tooltip("How far behind the caster the grip is, and how high.")]
+        public float jackHandleReach = 0.45f;
+
+        public float jackHandleHeight = 1.0f;
+
+        [Tooltip("How far behind the grip the driver's feet are.")]
+        public float jackStandDistance = 0.35f;
+
+        [Header("The jack: network and what others see")]
+        [Tooltip("Time for a watched jack to settle on each new pose from the host, seconds.")]
+        public float jackRemoteSmoothSeconds = 0.1f;
+
+        [Tooltip("The driver's own jack is put back on the host's pose when the two are this far apart, metres " +
+                 "- only when the host refused a pose (C120).")]
+        public float jackSnapDistance = 0.75f;
+
+        [Tooltip("Slack on the host's speed check of the driver's poses: 1 is exactly the top speed.")]
+        public float jackPoseSlack = 1.5f;
+
+        [Tooltip("How far a driver's arms are raised forward to the handle, as other players see them, degrees.")]
+        public float jackDriverArmPitch = 40f;
+
         [Header("Throwing (GDD v2.1 §10.1)")]
         [Tooltip("The drop key pressed for less than this is a release - the item leaves the hands and " +
                  "falls - and held longer it is a throw wind-up (§10: 0.25 s, to be tuned after the tests).")]
