@@ -13,6 +13,13 @@ snowflake/glass symbols show while the box sits there; it is local presentation 
 Read `Docs/GDD/02.1-parcel-properties-marking.md` («Рентгеновский сканер», «Механические весы»,
 «Пайплайн изучения и маркировки») and `Docs/GDD/02.2-parcel-visuals.md` («QR-код и имя получателя»).
 
+## What T04 and T13 left for you
+
+- The scanner stands at `DepotGreyboxConfig.scannerSpot` by the warehouse's north wall (T13).
+- `Scanner.Update` currently calls `Parcel.ServerPrintName(face)` on the host when its sweep completes, with the
+  face toward the screen worked out in `ScreenFacingFace` (T04). Move that into the conveyor's host-side exit or
+  mid-tunnel event; keep the face logic.
+
 ## What to build
 
 **Scanner.**

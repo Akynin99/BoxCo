@@ -43,6 +43,9 @@ Today: ЛКМ with a box and no surface under the aim places it **on the floor**
 7. **All §10 checks on the whole stack:** inside the zone, no overhang, no intersection with items, furniture
    or geometry, enough headroom, height limit, cells free, the surface allows the item and the count.
 
+8. **Clean-up left by T03:** `Parcel.IsDampSource` and `Parcel.CrushDepth` are no longer used (the night pass
+   keeps its own host-side state now). Remove them and every write to them.
+
 ## Out of scope
 
 Inspect and held-item presentation (T07); station capacity of one box (T11); the pallet as a surface (T08);

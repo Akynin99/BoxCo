@@ -12,6 +12,12 @@ opened state, a squash for damp/crushed, and stamp decals (`StampSlots`, `Materi
 Read `Docs/GDD/02.2-parcel-visuals.md` in full. Everything stays procedural (meshes from `MeshKit`, materials
 cloned from `Resources/GreyboxBase.mat` through `MaterialKit` — never `Shader.Find`).
 
+## What T04 left for you
+
+`Parcel.NamePrinted`, `Parcel.NameFace` (0–5, the face toward the scanner screen, in the `StampPrint.NormalOf`
+numbering) and `Parcel.RecipientName` (text from `CustomerLinesConfig.recipientNames`). Nothing draws the name
+yet; the waybill and zone tab are already removed from `ParcelVisualKit`.
+
 ## What to build
 
 1. **Cardboard.** Three warm tints — two light beige-brown, one darker beige — picked at random per box

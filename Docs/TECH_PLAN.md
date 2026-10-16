@@ -599,6 +599,8 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 | T06 — camera as a head, metric 1.8 / 1.70 | ✅ merged, not yet played | c3b415b, a5625f2 |
 | T02 — box states as independent flags | ✅ merged, not yet played | 92a9a66, d97e5ad |
 | T13 — the prototype scene, the mail car removed | ✅ merged, not yet played | cf9cbd3 |
+| T03 — night rules v2.4 | ✅ merged, not yet played | 8122b9f |
+| T04 — the recipient's name instead of codes and zones | ✅ accepted, merging | cdd6b54 |
 
 ### T01 (C40–C44)
 
@@ -635,6 +637,36 @@ cell with the turn the box would land at.
 - Found in review: the truck bed's "intact only" refused **opened** boxes, so a box a client declined after
   the fitting room could never leave on the vehicle (a bug since M7.1). The bed now refuses spoiled cargo
   only — `StorageSurface.NotSpoiledOnly`, «Испорченное не грузят».
+
+### T03 (C60–C63)
+
+Audit of the night against §03: rules 1 and 4 already held; 2, 3 and 5 were wrong (only the original cold box
+spread, walking past wet boxes to the first dry one, so moving it froze the old stack); 6, 7 and 8 held in
+part. Now a snapshot of the boxes wet at the start of the night is the set of sources, each wets the box
+directly under it, and the heavy press counts layers by position.
+
+- **C60. Blame in a cascade.** With every wet box a source, the host keeps who started each wet box
+  (`_wetBlame`, host-only, rebuilt nightly) and passes it down, so the svodka names whoever left the cold box.
+- **C61. The crush count** belongs to the heavy box and the id of the box it rests on: put back on the same
+  box it keeps counting, on a different box it starts again, on a surface it stops.
+- **C62. A wet box on a surface leaves a puddle every night** no puddle covers it — even after mopping — as
+  §03 reads («уже мокрая коробка находится на поверхности без коробок под ней»). Watch in play whether it
+  feels like punishment; if so it is a designer question.
+- **C63. A puddle wets any box not yet wet**, crushed ones included (§03 says «целые»; after T02 the states
+  are independent).
+- Debt: `Parcel.IsDampSource` and `Parcel.CrushDepth` are now unused — removed in T05.
+
+### T04 (C70–C72)
+
+- **C70. Q1 applied.** The client says the recipient's name; a box shows it only after the scanner prints it
+  (until then the card reads «Имя неизвестно — через сканер»); codes, zones, zone signs and colour chips are
+  gone, and racks are capped only by `maxOwned`.
+- **C71. Names are data:** 160 in `CustomerLinesConfig.recipientNames` against at most 150 live parcels; the
+  factory picks a free one and refuses to spawn if none is left. The default list groups first names with
+  initials («Ольга К.», «Ольга М.»…), which makes boxes harder to tell apart than codes were — the
+  designer's list to rewrite.
+- **C72. The scanner** (until T11) prints on the host when its sweep completes and records the face toward its
+  screen (`Parcel.NameFace`) for T12 to draw.
 
 ### T13 (C160–C169)
 
