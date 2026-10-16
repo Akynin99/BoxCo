@@ -12,6 +12,14 @@ hands (`SharedTool.ConfigureGrounded` makes it follow the player's root), a pall
 Read `Docs/GDD/10.2-jack-control-camera.md` **in full, twice** — every number there is a starting value to put
 in `BalanceConfig`. Also `Docs/GDD/10.1-jack-and-pallet.md` («Состояния рохли», «Перемещение паллета»).
 
+## What T05 and T07 left for you
+
+- The jack is still a `ToolKind.Jack` held through `ToolBelt`, but T07 made it a non-item: no pose, no close
+  look, no arm (tech plan C107). Removing it from the tool flow is item 1 below — grep `ToolKind.Jack`,
+  `HoldingTool`, `HeldTool == ToolKind.Jack` and `KindHeldBy` in `ParcelCarrier`/`PlayerInteractor`.
+- The mouse wheel is free while driving: inspect is ПКМ-hold (T07) and does nothing for the jack.
+- Pallet and box placement refusals are the ghost's red shake, never text (T05, C86).
+
 ## What to build
 
 1. **The jack is a world object, not a tool.** Remove `ToolKind.Jack` from the hand-tool flow (holder ids,

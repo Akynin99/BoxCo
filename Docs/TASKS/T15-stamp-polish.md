@@ -14,6 +14,10 @@ it exists; this task closes the gaps. Read `Docs/GDD/02.1-parcel-properties-mark
 `StampSlots` now draws black ink with gaps, blurs prints on wet boxes and leaves a smudge after wiping
 (tech plan C150–C152). Do not redo the look; item 5 below is just a check.
 
+T07 made the drum selection part of the general close look: ПКМ-hold with the stamp, vertical mouse rolls the
+drum (tech plan C100–C105). Item 4 below is a check, not a build. Its pose rows (`heldPoses`) assume the
+stamp's pad is +Y and the drum is on +Z — if the pencil/stamp models change, keep those consistent.
+
 ## Check and fix
 
 1. **Inserting the stamp**: «Игрок приносит штамп к держателю, ЛКМ вставляет штамп в держатель и фиксирует

@@ -603,6 +603,8 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 | T04 — the recipient's name instead of codes and zones | ✅ merged, not yet played | cdd6b54 |
 | T05 — placement v2 | ✅ merged, not yet played | 4e51dd7 |
 | T12 — the parcel's look | ✅ merged, not yet played | 8c12f7c |
+| T07 — held items and inspect | ✅ merged, not yet played | 01a61d2 |
+| T14 — queue of two and the waiting chairs | ✅ merged, not yet played | 3fb0fa3 |
 
 ### T01 (C40–C44)
 
@@ -699,6 +701,34 @@ directly under it, and the heavy press counts layers by position.
 - **C152. Streaks and crushed shapes** are deterministic per parcel, so every machine shows the same box.
 - Debt: QR materials are cached per network id, which grows for the whole session (a few KB per box that ever
   existed). Key them by `id % N` once it matters.
+
+### T07 (C100–C107)
+
+- **C100. Poses are data:** `DepotGreyboxConfig.heldPoses`, one row per kind (box, stamp, rag, knife, mop,
+  film) — screen position, depth, largest-side cap, carry tilt, close-look size and tilt; transition 0.2 s;
+  remote arm and head poses alongside. All angles are first guesses to tune in play.
+- **C101. Size is distance, not scale:** an item is pushed back until its largest side is the wanted share of
+  the screen, so nothing is left scaled in the world after release.
+- **C102. The overlay view.** Layer 30 (by number, TagManager untouched), drawn by an overlay camera built in
+  code as a child of the player's camera and added to its URP stack (depth cleared); the base camera culls
+  the layer and the interaction ray masks it out. Risk: the project renderer is Deferred — overlay cameras
+  render Forward in a stack, which should work; if the held item is invisible, look here first. Held items
+  get no post-processing or SSAO.
+- **C103. HeldTurn** (the player's turn of the item) is separate from the pose; `RankOrientations` reads it,
+  so the turn left in the close look is the turn a box lands at.
+- **C104. Mouse turn:** the face toward the camera follows the mouse.
+- **C105. Replication:** `_inspecting` (bool) and `_heldTurn` (smallest-three quaternion in 32 bits), owner-sent
+  at most every `headAimSendInterval`; observers smooth over 0.2 s.
+- **C106. A released box leaves the hand upright** — its tilt dropped, its turn about the vertical kept.
+- **C107. The jack is not a held item:** no pose, no close look, no arm, but it still fills the hands through
+  `ToolBelt` until T09 makes it a vehicle.
+- Debt: `Parcel.SetHandRotation` is unused. A box released next to a wall can appear inside it.
+
+### T14 (C170–C171)
+
+- **C170. Waiting chairs:** a visitor beyond the two-person queue takes the first free chair; when a queue place
+  frees, whoever has waited longest stands up. Only a chair index replicates.
+- **C171.** Every visitor enters by the street door, including those heading for a chair.
 
 ### T13 (C160–C169)
 
