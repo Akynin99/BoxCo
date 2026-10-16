@@ -56,6 +56,52 @@ namespace BoxCo.Data
         public Quaternion Rotation => Quaternion.Euler(0f, yaw, 0f);
     }
 
+    /// <summary>The things a player can hold in their hands, as far as how they are shown (GDD §10).</summary>
+    public enum HeldItemKind : byte
+    {
+        Box = 0,
+        Stamp = 1,
+        Rag = 2,
+        Knife = 3,
+        Mop = 4,
+        Rubbish = 5
+    }
+
+    /// <summary>
+    /// How one kind of held item is shown to the person holding it: where it sits on the screen while carried,
+    /// and how it is turned there and in the close look (§10 «Предмет в руках», «Осмотр»). Size is never a
+    /// scale on the object - a world object that left the hands still wearing one would stay that size - but
+    /// a distance from the camera, so the item is always the same share of the screen however large it is.
+    /// </summary>
+    [System.Serializable]
+    public struct HeldPose
+    {
+        public HeldItemKind kind;
+
+        [Tooltip("Where the middle of the item sits on screen while carried: x from the left, y from the " +
+                 "bottom, both 0 to 1. §10: about 80% across and 85% down from the top.")]
+        public Vector2 carryScreen;
+
+        [Tooltip("The nearest the item comes to the camera while carried, in metres.")]
+        public float carryDepth;
+
+        [Tooltip("Largest side of the item as a share of the screen's height while carried. A big box is " +
+                 "pushed back until it is no more than this; zero means no limit (a mop is meant to leave " +
+                 "the frame).")]
+        public float carryMaxFraction;
+
+        [Tooltip("How the item is turned while carried, so its characteristic part faces the camera: the " +
+                 "box shows its near top corner, the stamp its grip and drum.")]
+        public Vector3 carryAngles;
+
+        [Tooltip("Largest side of the item as a share of the screen's height in the close look (§10: " +
+                 "55-65%).")]
+        public float inspectFraction;
+
+        [Tooltip("How the item is turned at the start of the close look.")]
+        public Vector3 inspectAngles;
+    }
+
     /// <summary>
     /// The prototype scene (GDD «Сцена прототипа», scheme in Docs/GDD/img) as a handful of numbers: the
     /// warehouse in the middle, the client zone off its west wall, the staff room off its south wall, the
@@ -298,14 +344,6 @@ namespace BoxCo.Data
 
         public float editorViewBack = 0.3f;
 
-        [Tooltip("Where a small tool sits in the hand, and how it is turned there.")]
-        public Vector3 stampHandOffset = new Vector3(0.14f, -0.32f, 0.06f);
-
-        public Vector3 stampHandAngles = new Vector3(-16f, 0f, -8f);
-
-        [Tooltip("Where the stamp comes up to when its drum is being rolled - close, and square on.")]
-        public Vector3 stampFocusOffset = new Vector3(0.04f, -0.08f, 0.3f);
-
         [Header("Fitting cabins (12; GDD v2.1 §05)")]
         [Tooltip("How many cabins the depot starts with. The next one is bought from the ledger, and the " +
                  "whole point of the first being alone is that the crew want the second.")]
@@ -344,6 +382,63 @@ namespace BoxCo.Data
         [Tooltip("Where a pallet sits on the jack, from the jack's own origin.")]
         public Vector3 jackForkOffset = new Vector3(0f, 0.06f, 0.95f);
 
+        [Header("Held items (GDD §10)")]
+        [Tooltip("One row per kind of thing a player can hold: how it sits on their screen while carried and " +
+                 "while looked at closely. Rows are matched by kind, not by place in the list.")]
+        public HeldPose[] heldPoses =
+        {
+            new HeldPose { kind = HeldItemKind.Box, carryScreen = new Vector2(0.8f, 0.15f), carryDepth = 0.6f, carryMaxFraction = 0.5f, carryAngles = new Vector3(-25f, -30f, 0f), inspectFraction = 0.6f, inspectAngles = Vector3.zero },
+            new HeldPose { kind = HeldItemKind.Stamp, carryScreen = new Vector2(0.8f, 0.15f), carryDepth = 0.45f, carryMaxFraction = 0f, carryAngles = new Vector3(-40f, -20f, 5f), inspectFraction = 0.6f, inspectAngles = new Vector3(-85f, 0f, 0f) },
+            new HeldPose { kind = HeldItemKind.Rag, carryScreen = new Vector2(0.8f, 0.15f), carryDepth = 0.45f, carryMaxFraction = 0f, carryAngles = new Vector3(-45f, -15f, 0f), inspectFraction = 0.6f, inspectAngles = new Vector3(-75f, 0f, 0f) },
+            new HeldPose { kind = HeldItemKind.Knife, carryScreen = new Vector2(0.8f, 0.15f), carryDepth = 0.45f, carryMaxFraction = 0f, carryAngles = new Vector3(-30f, -35f, 0f), inspectFraction = 0.6f, inspectAngles = new Vector3(-30f, -60f, 0f) },
+            new HeldPose { kind = HeldItemKind.Mop, carryScreen = new Vector2(0.78f, 0.45f), carryDepth = 1.1f, carryMaxFraction = 0f, carryAngles = new Vector3(0f, 0f, -20f), inspectFraction = 0.6f, inspectAngles = Vector3.zero },
+            new HeldPose { kind = HeldItemKind.Rubbish, carryScreen = new Vector2(0.8f, 0.2f), carryDepth = 0.65f, carryMaxFraction = 0.45f, carryAngles = new Vector3(-35f, 0f, 0f), inspectFraction = 0.5f, inspectAngles = new Vector3(-50f, 0f, 0f) },
+        };
+
+        [Tooltip("How long the item takes to come into the carry position and to go to and from the close " +
+                 "look (§10: about 0.2 s).")]
+        public float heldTransitionSeconds = 0.2f;
+
+        [Tooltip("What other players see of the hands: where the held item sits in front of the body while " +
+                 "carried and while it is being looked at (chest height), in the avatar's own space.")]
+        public Vector3 remoteCarryHand = new Vector3(0.28f, 0.95f, 0.55f);
+
+        public Vector3 remoteInspectHand = new Vector3(0f, 1.25f, 0.5f);
+
+        [Tooltip("How far the avatar's arms are raised forward, in degrees, carrying and looking closely.")]
+        public float remoteCarryArmPitch = 45f;
+
+        public float remoteInspectArmPitch = 75f;
+
+        [Tooltip("How far the avatar's head tips down to look at what it holds up, in degrees.")]
+        public float remoteInspectHeadPitch = 28f;
+
+        /// <summary>The pose row for a kind of item, or a plain one if the table has none.</summary>
+        public HeldPose HeldPoseOf(HeldItemKind kind)
+        {
+            if (heldPoses != null)
+            {
+                foreach (HeldPose pose in heldPoses)
+                {
+                    if (pose.kind == kind)
+                    {
+                        return pose;
+                    }
+                }
+            }
+
+            return new HeldPose
+            {
+                kind = kind,
+                carryScreen = new Vector2(0.8f, 0.15f),
+                carryDepth = 0.6f,
+                carryMaxFraction = 0.5f,
+                carryAngles = Vector3.zero,
+                inspectFraction = 0.6f,
+                inspectAngles = Vector3.zero
+            };
+        }
+
         [Header("Tools")]
         [Tooltip("The tool panel (21): a pegboard on the warehouse's west wall holding the stamp, the knife " +
                  "and the rag on a ledge. Flat on the wall, so it takes no floor. z along the wall.")]
@@ -361,11 +456,6 @@ namespace BoxCo.Data
         public Vector2 newsBoardSpot = new Vector2(5f, 1.55f);
 
         public float mopLength = 1.3f;
-
-        [Tooltip("Where the mop sits in the hand, and how it is turned there.")]
-        public Vector3 mopHandOffset = new Vector3(0.05f, -0.55f, -0.15f);
-
-        public Vector3 mopHandAngles = new Vector3(-22f, 0f, 14f);
 
         [Header("Intake: the scanner and the scales")]
         [Tooltip("The scanner (19), against the warehouse's north wall near the door to the client zone.")]

@@ -111,9 +111,6 @@ MonoBehaviour:
   editorFieldSize: 0.26
   editorViewHeight: 0.42
   editorViewBack: 0.3
-  stampHandOffset: {x: 0.14, y: -0.32, z: 0.06}
-  stampHandAngles: {x: -16, y: 0, z: -8}
-  stampFocusOffset: {x: 0.04, y: -0.08, z: 0.3}
   startingCabins: 1
   cabinSpots:
   - position: {x: -9, y: -2.6}
@@ -132,14 +129,61 @@ MonoBehaviour:
   jackHomeYaw: 180
   jackHandOffset: {x: 0, y: 0, z: 0.55}
   jackForkOffset: {x: 0, y: 0.06, z: 0.95}
+  heldPoses:
+  - kind: 0
+    carryScreen: {x: 0.8, y: 0.15}
+    carryDepth: 0.6
+    carryMaxFraction: 0.5
+    carryAngles: {x: -25, y: -30, z: 0}
+    inspectFraction: 0.6
+    inspectAngles: {x: 0, y: 0, z: 0}
+  - kind: 1
+    carryScreen: {x: 0.8, y: 0.15}
+    carryDepth: 0.45
+    carryMaxFraction: 0
+    carryAngles: {x: -40, y: -20, z: 5}
+    inspectFraction: 0.6
+    inspectAngles: {x: -85, y: 0, z: 0}
+  - kind: 2
+    carryScreen: {x: 0.8, y: 0.15}
+    carryDepth: 0.45
+    carryMaxFraction: 0
+    carryAngles: {x: -45, y: -15, z: 0}
+    inspectFraction: 0.6
+    inspectAngles: {x: -75, y: 0, z: 0}
+  - kind: 3
+    carryScreen: {x: 0.8, y: 0.15}
+    carryDepth: 0.45
+    carryMaxFraction: 0
+    carryAngles: {x: -30, y: -35, z: 0}
+    inspectFraction: 0.6
+    inspectAngles: {x: -30, y: -60, z: 0}
+  - kind: 4
+    carryScreen: {x: 0.78, y: 0.45}
+    carryDepth: 1.1
+    carryMaxFraction: 0
+    carryAngles: {x: 0, y: 0, z: -20}
+    inspectFraction: 0.6
+    inspectAngles: {x: 0, y: 0, z: 0}
+  - kind: 5
+    carryScreen: {x: 0.8, y: 0.2}
+    carryDepth: 0.65
+    carryMaxFraction: 0.45
+    carryAngles: {x: -35, y: 0, z: 0}
+    inspectFraction: 0.5
+    inspectAngles: {x: -50, y: 0, z: 0}
+  heldTransitionSeconds: 0.2
+  remoteCarryHand: {x: 0.28, y: 0.95, z: 0.55}
+  remoteInspectHand: {x: 0, y: 1.25, z: 0.5}
+  remoteCarryArmPitch: 45
+  remoteInspectArmPitch: 75
+  remoteInspectHeadPitch: 28
   toolPanelZ: 0.9
   toolPanelHeight: 1.15
   toolPanelWidth: 1.2
   mopBucketSpot: {x: -6.9, y: -10.2}
   newsBoardSpot: {x: 5, y: 1.55}
   mopLength: 1.3
-  mopHandOffset: {x: 0.05, y: -0.55, z: -0.15}
-  mopHandAngles: {x: -22, y: 0, z: 14}
   scannerSpot: {x: -2.2, y: 8.1}
   scalesSpot:
     position: {x: 0, y: 1.5}

@@ -196,7 +196,9 @@ namespace BoxCo.Gameplay
             {
                 // A small downward bias keeps isGrounded stable on slopes and seams between boxes.
                 _verticalSpeed = -2f;
-                if (_jumpAction != null && _jumpAction.WasPressedThisFrame())
+                // Looking closely at what is held (§10): walking and running carry on, jumping does not.
+                bool inspecting = _carrier != null && _carrier.IsInspecting;
+                if (_jumpAction != null && _jumpAction.WasPressedThisFrame() && !inspecting)
                 {
                     _verticalSpeed = jumpSpeed;
                 }

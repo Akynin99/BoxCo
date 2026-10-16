@@ -7,7 +7,8 @@ using UnityEngine;
 namespace BoxCo.Gameplay
 {
     /// <summary>
-    /// Holds at most one parcel and turns intent into a request.
+    /// Holds at most one parcel and turns intent into a request - and, for whatever is in the hands, is
+    /// where the close look is decided (§10 «Осмотр»).
     ///
     /// It no longer changes anything itself. Each <c>RequestX</c> asks the host, the host runs the very same
     /// <c>CanX</c> as its validation, and the parcel's replicated placement is what moves the box on every
@@ -17,27 +18,39 @@ namespace BoxCo.Gameplay
     [DisallowMultipleComponent]
     public sealed class ParcelCarrier : MonoBehaviour
     {
-        [Tooltip("Transform the carried parcel hangs off. The player root, never the camera: the camera " +
-                 "pitches when the player looks up or down, and a carried box would tilt with it.")]
+        [Tooltip("Transform the carried parcel hangs off on other machines' view of this avatar. The player " +
+                 "root, never the camera: the camera pitches when the player looks up or down, and a carried " +
+                 "box would tilt with it. On the owner's own machine the hand is moved under their camera.")]
         [SerializeField] private Transform handParent;
 
         [SerializeField] private Vector3 handLocalPosition = new Vector3(0.35f, 0.8f, 0.8f);
 
-        [Tooltip("Where the box goes while a throw is being wound up: centred in front of the player, " +
-                 "where the power bar across it can be read (GDD v2.1 §10.1).")]
-        [SerializeField] private Vector3 chargeLocalPosition = new Vector3(0f, 1.2f, 0.95f);
-
-        [Tooltip("Degrees of turn per pixel of mouse movement while inspecting. Independent of the look " +
-                 "sensitivity: turning a box over and turning your head are different gestures.")]
+        [Tooltip("Degrees of turn per pixel of mouse movement while looking closely at an item. Independent " +
+                 "of the look sensitivity: turning a box over and turning your head are different gestures.")]
         [SerializeField] private float inspectSensitivity = 0.4f;
+
+        // How often the size of what is held is measured again, in frames. It only changes when something
+        // is added to or taken off a stack.
+        private const int MeasureEveryFrames = 20;
 
         private Transform _hand;
         private Transform _eye;
         private Transform _arm;
+        private Camera _eyeCamera;
+        private NetworkPlayer _player;
         private ToolBelt _tools;
         private ThrowGauge _gauge;
+        private HeldItemView _view;
         private BalanceConfig _balance;
         private float _chargeStartedAt = -1f;
+
+        private HeldItemKind? _kind;
+        private Transform _itemRoot;
+        private Vector3 _centre;
+        private float _side = 0.3f;
+        private int _measuredFrame = -MeasureEveryFrames;
+        private Quaternion _poseRotation = Quaternion.identity;
+        private Quaternion _turn = Quaternion.identity;
 
         public Parcel Carried { get; private set; }
         public bool IsCarrying => Carried != null;
@@ -74,36 +87,51 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// True while the player is turning the box over.
-        ///
-        /// The controller reads it to leave the camera alone: the same mouse cannot be aiming the head and
-        /// rolling a box at once, and a box that could only be inspected while the room spun would be no
-        /// use for reading a label.
+        /// True while the player is looking closely at what they hold (§10): the item is in the middle of
+        /// the screen and the mouse turns it, not the head. The controller reads it to leave the camera
+        /// alone and to stop jumping, and the interactor to stop reaching for anything else.
         /// </summary>
         public bool IsInspecting { get; private set; }
 
+        /// <summary>What is in these hands, as far as how it is shown, or null for nothing.</summary>
+        public HeldItemKind? HeldKind => _kind;
+
         /// <summary>
-        /// How the carried box is turned, relative to the hand.
+        /// How the player has turned what they hold, relative to the way the pose shows it. The box's
+        /// version of this is the one thing that ties the close look to putting it down: the turn it lands
+        /// at is chosen from it (<see cref="RankOrientations"/>).
         ///
-        /// Local to this machine on purpose. Nobody else needs to watch you turn a box over - what the
-        /// depot has to agree on is which way round it ends up on the shelf, and that travels with the
-        /// placement. Replicating the turning itself would be a quaternion on the wire every frame
-        /// somebody is fiddling, to show a gesture that ends in a value everyone gets anyway.
+        /// Replicated to the other players, a little at a time, so they see the box turned in the hands.
         /// </summary>
-        private Quaternion _handRotation = Quaternion.identity;
+        public Quaternion HeldTurn => _turn;
+
+        /// <summary>The turn the pose alone gives the item: carry tilt, close-look tilt, or in between.</summary>
+        public Quaternion PoseRotation => _poseRotation;
 
         /// <summary>Called from replicated state rather than from input; the host has already decided.</summary>
         internal void SetCarried(Parcel parcel)
         {
+            // Letting go of a box: it leaves the hand lid up, whatever tilt the pose gave it (§10 «Отпустить»:
+            // a box keeps its top face on top). Done here because this runs on every machine just before the
+            // parcel is put down or set loose, which keeps the turn about the upright and drops the rest.
+            if (parcel == null && Carried != null)
+            {
+                Vector3 facing = Carried.transform.rotation * Vector3.forward;
+                facing.y = 0f;
+                Carried.transform.rotation = facing.sqrMagnitude > 0.0001f
+                    ? Quaternion.LookRotation(facing.normalized, Vector3.up)
+                    : Quaternion.Euler(0f, Carried.transform.eulerAngles.y, 0f);
+            }
+
             Carried = parcel;
 
             // A box arrives in the hand facing front, however it was sitting on the shelf. Carrying over
-            // its old rotation would look tidier and would be a lie: this rotation is local, so every
-            // other machine would keep showing the box the way it was, and no two screens would agree.
-            _handRotation = Quaternion.identity;
+            // its old rotation would look tidier and would be a lie: the turn is local, so every other
+            // machine would keep showing the box the way it was, and no two screens would agree.
+            _turn = Quaternion.identity;
+            _itemRoot = null;
             IsInspecting = false;
             CancelCharge();
-
         }
 
         // -------------------------------------------------------------------------------------------------
@@ -156,69 +184,53 @@ namespace BoxCo.Gameplay
             RequestThrow(direction, speed);
         }
 
-        private void LateUpdate()
+        // -------------------------------------------------------------------------------------------------
+        // The close look.
+        // -------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Asks for the close look to be on or off, and says whether it is. Asked every frame with the state
+        /// of the inspect key; the answer is no whenever there is nothing in the hands, or the drop key is
+        /// down - a short press ends the look first and then lets go, a long one ends it and starts the
+        /// wind-up (§10) - so neither needs a rule of its own.
+        /// </summary>
+        public bool SetInspectWanted(bool wanted)
         {
-            // After the hand's parent has moved for the frame, so the box does not lag a frame behind
-            // the player while it is being wound up.
-            if (_hand == null)
-            {
-                return;
-            }
-
-            bool charging = IsCharging;
-            _hand.localPosition = Vector3.Lerp(
-                _hand.localPosition,
-                charging ? chargeLocalPosition : handLocalPosition,
-                1f - Mathf.Exp(-18f * Time.unscaledDeltaTime));
-
-            // Nothing in the hands, nothing on screen (§10): the arm exists only while it is holding
-            // something - a box or a tool - and it goes out of the way of the power bar.
-            if (_arm != null)
-            {
-                _arm.gameObject.SetActive((IsCarrying || HoldingTool) && !charging);
-            }
-
-            if (charging && _gauge != null)
-            {
-                _gauge.Show(Carried, Charge);
-            }
+            IsInspecting = wanted && _kind.HasValue && _chargeStartedAt < 0f;
+            return IsInspecting;
         }
 
         /// <summary>
-        /// Turns the box in the hands: sideways by the horizontal drag, over by the vertical one.
+        /// Turns what is held by a mouse movement, about the middle of it: the way the near face moves is the
+        /// way the mouse moves. The stamp is the one thing that does not turn - its mouse movement rolls the
+        /// drum instead, which is the interactor's business.
         ///
-        /// The turn is composed in world axes and then expressed back in the hand's frame, so dragging
-        /// right always rolls the box to the right whatever the box has already been turned to - the
-        /// alternative accumulates in the box's own axes and stops matching the mouse after two turns.
+        /// The turn is worked out on the screen and then expressed back in the item's own frame, so dragging
+        /// right always turns the box to the right whatever it has already been turned to.
         /// </summary>
         public void Inspect(Vector2 delta)
         {
-            IsInspecting = true;
-            if (Carried == null || _hand == null || delta.sqrMagnitude <= 0f)
+            if (!IsInspecting || !_kind.HasValue || _kind == HeldItemKind.Stamp || delta.sqrMagnitude <= 0f)
             {
                 return;
             }
 
-            Vector3 right = _eye != null ? _eye.right : transform.right;
-            Quaternion world = _hand.rotation * _handRotation;
+            Quaternion onScreen =
+                Quaternion.AngleAxis(-delta.x * inspectSensitivity, Vector3.up)
+                * Quaternion.AngleAxis(delta.y * inspectSensitivity, Vector3.right);
 
-            world = Quaternion.AngleAxis(delta.x * inspectSensitivity, Vector3.up)
-                    * Quaternion.AngleAxis(-delta.y * inspectSensitivity, right)
-                    * world;
-
-            _handRotation = Quaternion.Inverse(_hand.rotation) * world;
-            Carried.SetHandRotation(_handRotation);
+            _turn = Quaternion.Normalize(Quaternion.Inverse(_poseRotation) * onScreen * _poseRotation * _turn);
         }
-
-        public void StopInspecting() => IsInspecting = false;
 
         /// <summary>
         /// The four quarter turns, nearest to how the box is turned in the hands first (§10, §06).
         ///
-        /// Worked out from the box's actual world rotation rather than from the stored hand rotation, so
-        /// the answer is the one the player can see. Both it and the direction they are standing in are
-        /// handed over in the surface's own frame, because square means square to the shelf. The turn
-        /// itself is local to this machine; what crosses the network is the one that was chosen.
+        /// The turn read is the one the player chose - <see cref="HeldTurn"/>, seen from the way they are
+        /// facing - and not the pose that shows it: how the carry tilts the box towards the camera, or how
+        /// far through the close look it is, says nothing about how they want it to land. Both it and the
+        /// direction they are standing in are handed over in the surface's own frame, because square means
+        /// square to the shelf. The turn itself is local to this machine; what crosses the network is the
+        /// one that was chosen.
         /// </summary>
         public void RankOrientations(StorageSurface surface, byte[] into)
         {
@@ -232,14 +244,242 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            Transform facing = _eye != null ? _eye : transform;
             Quaternion intoSurface = Quaternion.Inverse(surface.transform.rotation);
-            Quaternion held = intoSurface * Carried.transform.rotation;
+            Quaternion heldInWorld = Quaternion.Euler(0f, facing.eulerAngles.y, 0f) * _turn;
+            Quaternion held = intoSurface * heldInWorld;
 
             // Back down the line of sight is where the player is standing, near enough: they are looking
             // at the shelf they are about to put this on.
-            Vector3 toPlayer = intoSurface * -(_eye != null ? _eye.forward : transform.forward);
+            Vector3 toPlayer = intoSurface * -facing.forward;
 
             ParcelOrientation.Rank(held, toPlayer, into);
+        }
+
+        // -------------------------------------------------------------------------------------------------
+        // Presentation.
+        // -------------------------------------------------------------------------------------------------
+
+        /// <summary>
+        /// Which kind of thing a player is holding, or null. Worked out from replicated state alone, so it
+        /// answers the same for the player at this machine and for everyone else's avatar.
+        /// </summary>
+        public static HeldItemKind? KindHeldBy(NetworkPlayer player)
+        {
+            if (player == null)
+            {
+                return null;
+            }
+
+            if (player.Carrier != null && player.Carrier.Carried != null)
+            {
+                return HeldItemKind.Box;
+            }
+
+            GameSession session = GameSession.Instance;
+            if (session == null)
+            {
+                return null;
+            }
+
+            int id = player.OwnerId;
+            if (session.HolderOf(ToolKind.Stamp) == id)
+            {
+                return HeldItemKind.Stamp;
+            }
+
+            if (session.HolderOf(ToolKind.Rag) == id)
+            {
+                return HeldItemKind.Rag;
+            }
+
+            if (session.HolderOf(ToolKind.Knife) == id)
+            {
+                return HeldItemKind.Knife;
+            }
+
+            if (session.HolderOf(ToolKind.Mop) == id)
+            {
+                return HeldItemKind.Mop;
+            }
+
+            return session.RubbishCarriedBy(id) >= 0 ? HeldItemKind.Rubbish : (HeldItemKind?)null;
+        }
+
+        /// <summary>
+        /// Another player's avatar, as far as this carrier is concerned: what they are holding, how far into
+        /// the close look they are and how they have turned it. Called every frame by the avatar, since this
+        /// component is switched off on every machine but its owner's.
+        /// </summary>
+        internal void ShowRemote(HeldItemKind? kind, Quaternion turn, float inspect01, DepotGreyboxConfig config)
+        {
+            SetKind(kind);
+            _turn = turn;
+
+            if (kind.HasValue && config != null)
+            {
+                HeldPose pose = config.HeldPoseOf(kind.Value);
+                _poseRotation = Quaternion.Slerp(
+                    Quaternion.Euler(pose.carryAngles), Quaternion.Euler(pose.inspectAngles), inspect01);
+            }
+            else
+            {
+                _poseRotation = Quaternion.identity;
+            }
+
+            ApplyHeldItemPose();
+        }
+
+        /// <summary>
+        /// Lays what is held in the hand: turned about its own middle by the pose and the player's turn
+        /// together. Everything held goes through here, whoever is looking - the item's own scripts never
+        /// place it - which is what keeps the box in the middle of its stack and the stamp's drum facing the
+        /// right way on every machine.
+        /// </summary>
+        internal void ApplyHeldItemPose()
+        {
+            if (_hand == null || !_kind.HasValue)
+            {
+                return;
+            }
+
+            if (_itemRoot == null)
+            {
+                _itemRoot = ResolveItemRoot();
+                _measuredFrame = -MeasureEveryFrames;
+            }
+
+            if (_itemRoot == null || _itemRoot.parent != _hand)
+            {
+                return;
+            }
+
+            if (Time.frameCount - _measuredFrame >= MeasureEveryFrames)
+            {
+                _measuredFrame = Time.frameCount;
+                HeldItemView.Measure(_itemRoot, out _centre, out _side);
+            }
+
+            Quaternion rotation = _poseRotation * _turn;
+            _itemRoot.localRotation = rotation;
+            _itemRoot.localPosition = -(rotation * _centre);
+        }
+
+        private void SetKind(HeldItemKind? kind)
+        {
+            if (kind == _kind)
+            {
+                return;
+            }
+
+            _kind = kind;
+            _itemRoot = null;
+            _turn = Quaternion.identity;
+            IsInspecting = IsInspecting && kind.HasValue;
+            _view?.Reset();
+        }
+
+        private Transform ResolveItemRoot()
+        {
+            switch (_kind)
+            {
+                case HeldItemKind.Box:
+                    return Carried != null ? Carried.transform : null;
+
+                case HeldItemKind.Stamp:
+                    return ToolRoot(ToolKind.Stamp);
+                case HeldItemKind.Rag:
+                    return ToolRoot(ToolKind.Rag);
+                case HeldItemKind.Knife:
+                    return ToolRoot(ToolKind.Knife);
+                case HeldItemKind.Mop:
+                    return ToolRoot(ToolKind.Mop);
+
+                case HeldItemKind.Rubbish:
+                    GameSession session = GameSession.Instance;
+                    RubbishKeeper keeper = RubbishKeeper.Instance;
+                    int number = session != null && _player != null ? session.RubbishCarriedBy(_player.OwnerId) : -1;
+                    Rubbish heap = keeper != null && number >= 0 ? keeper.Find((ushort)number) : null;
+                    return heap != null ? heap.transform : null;
+            }
+
+            return null;
+        }
+
+        private static Transform ToolRoot(ToolKind kind)
+        {
+            SharedTool tool = SharedTool.Find(kind);
+            return tool != null ? tool.transform : null;
+        }
+
+        private void LateUpdate()
+        {
+            // After the hand's parent has moved for the frame, so the item does not lag a frame behind the
+            // camera it is attached to.
+            if (_hand == null)
+            {
+                return;
+            }
+
+            EnsureView();
+            SetKind(KindHeldBy(_player));
+
+            // The item was taken off the player: by the host, by being dropped, by a menu. The look has no
+            // item to be about any more.
+            if (IsInspecting && (!_kind.HasValue || IsCharging))
+            {
+                IsInspecting = false;
+            }
+
+            bool charging = IsCharging;
+            if (_view != null)
+            {
+                _view.Tick(_kind, _side, IsInspecting, charging);
+                _poseRotation = _view.PoseRotation;
+            }
+
+            ApplyHeldItemPose();
+            _view?.ApplyLayers();
+
+            // Nothing in the hands, nothing on screen (§10): the arm exists only while it is holding
+            // something - a box or a tool - and it goes out of the way of the power bar.
+            if (_arm != null)
+            {
+                _arm.gameObject.SetActive(_kind.HasValue && !charging);
+            }
+
+            if (charging && _gauge != null)
+            {
+                _gauge.Show(Carried, Charge);
+            }
+        }
+
+        /// <summary>
+        /// Moves the hand under the player's camera the first time this machine's own carrier runs. It is
+        /// only ever enabled for the person sitting here, so every other avatar keeps its hand on its body -
+        /// which is exactly the hand the rest of the crew see.
+        /// </summary>
+        private void EnsureView()
+        {
+            if (_view != null || _eyeCamera == null)
+            {
+                return;
+            }
+
+            DepotGreyboxConfig config = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Greybox
+                : null;
+            if (config == null)
+            {
+                return;
+            }
+
+            _view = HeldItemView.Create(_eyeCamera, _hand, config);
+        }
+
+        private void OnDisable()
+        {
+            IsInspecting = false;
         }
 
         private void Awake()
@@ -250,6 +490,7 @@ namespace BoxCo.Gameplay
                 handParent = transform;
             }
 
+            _player = GetComponent<NetworkPlayer>();
             _balance = GameContext.Instance != null && GameContext.Instance.Registry != null
                 ? GameContext.Instance.Registry.Balance
                 : null;
@@ -264,22 +505,17 @@ namespace BoxCo.Gameplay
                 : null;
             if (theme != null)
             {
-                _arm = HandKit.Build(_hand, theme, handLocalPosition.z);
+                _arm = HandKit.Build(_hand, theme, 0.6f);
                 _arm.gameObject.SetActive(false);
                 _gauge = ThrowGauge.Create(_hand, theme);
             }
 
-            // The camera, for the axis a vertical drag turns the box about. Found rather than wired,
-            // because a reference that has to be re-dragged after every restructure is one that will be
-            // missing one day.
-            Camera view = GetComponentInChildren<Camera>(true);
-            _eye = view != null ? view.transform : null;
+            // The camera, for what the player is facing. Found rather than wired, because a reference that
+            // has to be re-dragged after every restructure is one that will be missing one day.
+            _eyeCamera = GetComponentInChildren<Camera>(true);
+            _eye = _eyeCamera != null ? _eyeCamera.transform : null;
         }
 
-        /// <summary>
-        /// Whatever is stacked on the parcel comes with it - a tower is lifted as one, not unstacked box by
-        /// box. Everything above is already parented to it, so the tower follows for free.
-        /// </summary>
         /// <summary>
         /// Hands hold one thing (§10): not a box while a tool is in them, and never two boxes. A tower
         /// is one thing - everything stacked on it comes along, which is the point of a tower.
@@ -294,6 +530,8 @@ namespace BoxCo.Gameplay
         {
             get
             {
+                // Through the belt rather than through what is shown: the jack fills the hands too, and is
+                // not a held item as far as how it is drawn.
                 _tools ??= GetComponent<ToolBelt>();
                 return _tools != null && (_tools.HasTool || _tools.HasRubbish);
             }

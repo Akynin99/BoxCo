@@ -185,9 +185,9 @@ namespace BoxCo.Gameplay
                 _ghost.Hide();
             }
 
-            // Opening the pause menu switches this component off, and if that happened mid-turn the flag
+            // Opening the pause menu switches this component off, and if that happened mid-look the flag
             // would still be set when it came back - leaving the camera locked with nothing holding it.
-            Carrier.StopInspecting();
+            Carrier.SetInspectWanted(false);
 
             if (_mopping != null)
             {
@@ -218,7 +218,8 @@ namespace BoxCo.Gameplay
             UpdateInspect();
             UpdateTarget();
 
-            if (_interactAction != null && _interactAction.WasPressedThisFrame())
+            // Nothing else in the world can be reached while looking closely at what is in the hands (§10).
+            if (_interactAction != null && _interactAction.WasPressedThisFrame() && !Carrier.IsInspecting)
             {
                 Activate();
             }
@@ -228,7 +229,8 @@ namespace BoxCo.Gameplay
             // Its own key rather than the context action. Refusing somebody costs reputation and cannot be
             // taken back, and the interact button gets pressed several hundred times a day a metre from
             // the queue.
-            if (_refuseAction != null && _refuseAction.WasPressedThisFrame() && _target is Customer customer)
+            if (_refuseAction != null && _refuseAction.WasPressedThisFrame() && !Carrier.IsInspecting
+                && _target is Customer customer)
             {
                 customer.RequestRefuse();
             }
@@ -262,42 +264,40 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// Holding the inspect key turns the box in the hands instead of turning the head.
+        /// Holding the inspect key is the close look at whatever is in the hands (§10): the item comes to the
+        /// middle of the screen and the mouse turns it instead of the head. It costs nothing when the hands
+        /// are empty - the carrier simply says no - so there is no need to explain why it sometimes works.
         ///
-        /// It costs nothing when the hands are empty - the key simply does not apply - so there is no need
-        /// to explain why it sometimes works. The camera stands still while it is held, because the mouse
-        /// cannot be doing both, and a box you can only examine while the room spins is no use for
-        /// reading the code off a label.
+        /// The camera stands still while it is held, because the mouse cannot be doing both, and a box you
+        /// can only examine while the room spins is no use for reading the name off a label.
         /// </summary>
         private void UpdateInspect()
         {
-            bool held = _inspectAction != null && _inspectAction.IsPressed();
+            bool wanted = _inspectAction != null && _inspectAction.IsPressed();
+            bool inspecting = Carrier.SetInspectWanted(wanted);
             Vector2 delta = _lookAction != null ? _lookAction.ReadValue<Vector2>() : Vector2.zero;
 
             if (HeldTool == ToolKind.Stamp)
             {
-                UpdateDrum(held, delta);
+                UpdateDrum(inspecting, delta);
                 return;
             }
 
-            if (!held || !Carrier.IsCarrying)
+            if (inspecting)
             {
-                Carrier.StopInspecting();
-                return;
+                Carrier.Inspect(delta);
             }
-
-            Carrier.Inspect(delta);
         }
 
         /// <summary>
-        /// Rolling the stamp's drum: hold the same key that turns a box over, move the mouse up and
-        /// down, and whichever drawing ends up facing you is the one it will print (§02.1).
+        /// Rolling the stamp's drum: in the close look, move the mouse up and down, and whichever drawing
+        /// ends up facing you is the one it will print (§02.1). The stamp itself does not turn.
         ///
         /// The roll is local and continuous; only the slot it lands on is told to the host, once, when
-        /// the key comes up. A drum that replicated while it spun would be a dozen messages to say
+        /// the look ends. A drum that replicated while it spun would be a dozen messages to say
         /// one number.
         /// </summary>
-        private void UpdateDrum(bool held, Vector2 delta)
+        private void UpdateDrum(bool inspecting, Vector2 delta)
         {
             SharedTool stamp = Stamp;
             if (stamp == null)
@@ -308,16 +308,15 @@ namespace BoxCo.Gameplay
             GameSession session = GameSession.Instance;
             int slots = _balance != null ? Mathf.Max(1, _balance.stampSlots) : 1;
 
-            if (held && !_rollingDrum)
+            if (inspecting && !_rollingDrum)
             {
                 _rollingDrum = true;
                 _drumAt = session != null ? session.StampSlot : 0;
             }
 
-            if (held)
+            if (inspecting)
             {
                 _drumAt = Mathf.Repeat(_drumAt - delta.y * drumSensitivity, slots);
-                stamp.Focused = true;
                 stamp.ShowSlot(Mathf.RoundToInt(_drumAt) % slots);
                 return;
             }
@@ -325,7 +324,6 @@ namespace BoxCo.Gameplay
             if (_rollingDrum)
             {
                 _rollingDrum = false;
-                stamp.Focused = false;
                 session?.RequestStampSlot((byte)(Mathf.RoundToInt(_drumAt) % slots));
             }
 
@@ -426,6 +424,18 @@ namespace BoxCo.Gameplay
             Prompt = null;
             Parcel focus = null;
 
+            // Looking closely at what is held: nothing else is reachable, and there is nothing to say about
+            // what is under the crosshair, because the crosshair is gone (§10).
+            if (Carrier.IsInspecting)
+            {
+                Prompt = HeldTool == ToolKind.Stamp
+                    ? "Мышь вверх и вниз — выбрать печать"
+                    : "Мышь — повернуть предмет";
+                SetFocus(null);
+                _ghost.Hide();
+                return;
+            }
+
             Vector3 direction = aimSource.forward;
             Vector3 origin = aimSource.position + direction * aimSkin;
             float reach = _balance != null ? _balance.interactReach : 1.8f;
@@ -437,7 +447,8 @@ namespace BoxCo.Gameplay
             // closest: sweeping a sphere at a box on the floor often clips the floor first, and the floor
             // is not something the player can do anything with.
             int count = Physics.SphereCastNonAlloc(
-                origin, aimRadius, direction, _hits, distance, hitMask, QueryTriggerInteraction.Ignore);
+                origin, aimRadius, direction, _hits, distance, hitMask & ~HeldItemView.Mask,
+                QueryTriggerInteraction.Ignore);
 
             float bestDistance = float.MaxValue;
             for (int i = 0; i < count; i++)

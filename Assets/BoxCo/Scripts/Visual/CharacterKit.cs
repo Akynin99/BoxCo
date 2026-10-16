@@ -1,4 +1,4 @@
-using BoxCo.Data;
+﻿using BoxCo.Data;
 using UnityEngine;
 
 namespace BoxCo.Visual
@@ -43,17 +43,21 @@ namespace BoxCo.Visual
             PartKit.Box(root, "Torso", new Vector3(0f, legH + torsoH * 0.5f, 0f),
                 new Vector3(shoulder * 2f, torsoH, height * 0.11f), jacketM, b * 1.6f);
 
+            // Each arm hangs from a pivot at the shoulder, so a player who holds something up can raise it
+            // (§10 «Отображение для других игроков»). At rest the pivot changes nothing about how it looks.
             float armH = torsoH * 0.92f;
             float armX = shoulder + legW * 0.55f;
-            PartKit.Box(root, "Arm_L", new Vector3(-armX, legH + torsoH - armH * 0.5f, 0f),
-                new Vector3(legW * 0.85f, armH, legW * 0.85f), jacketM, b);
-            PartKit.Box(root, "Arm_R", new Vector3(armX, legH + torsoH - armH * 0.5f, 0f),
-                new Vector3(legW * 0.85f, armH, legW * 0.85f), jacketM, b);
+            foreach (int side in new[] { -1, 1 })
+            {
+                string suffix = side < 0 ? "L" : "R";
+                Transform pivot = PartKit.VisualRoot(root, $"ArmPivot_{suffix}");
+                pivot.localPosition = new Vector3(side * armX, legH + torsoH, 0f);
 
-            PartKit.Box(root, "Hand_L", new Vector3(-armX, legH + torsoH - armH - legW * 0.3f, 0f),
-                new Vector3(legW * 0.8f, legW * 0.7f, legW * 0.8f), skinM, b);
-            PartKit.Box(root, "Hand_R", new Vector3(armX, legH + torsoH - armH - legW * 0.3f, 0f),
-                new Vector3(legW * 0.8f, legW * 0.7f, legW * 0.8f), skinM, b);
+                PartKit.Box(pivot, $"Arm_{suffix}", new Vector3(0f, -armH * 0.5f, 0f),
+                    new Vector3(legW * 0.85f, armH, legW * 0.85f), jacketM, b);
+                PartKit.Box(pivot, $"Hand_{suffix}", new Vector3(0f, -armH - legW * 0.3f, 0f),
+                    new Vector3(legW * 0.8f, legW * 0.7f, legW * 0.8f), skinM, b);
+            }
 
             float headY = legH + torsoH + headR * 1.05f;
             Transform head = PartKit.VisualRoot(root, "HeadPivot");

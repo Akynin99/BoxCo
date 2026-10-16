@@ -41,34 +41,25 @@ namespace BoxCo.Gameplay
         private ToolKind _kind;
         private Transform _home;
         private Collider _collider;
-        private Vector3 _handOffset;
-        private Vector3 _handAngles;
-        private Vector3 _focusOffset;
+        private Vector3 _groundedOffset;
         private Transform _drum;
         private int _drumFaces;
         private int _shownHolder = -2;
-        private float _focus;
         private bool _grounded;
-
-        /// <summary>
-        /// Brought up in front of the face to be fiddled with - the drum of a stamp, say. Set by
-        /// whoever is holding it; purely local, because the gesture is not something the depot has to
-        /// agree about, only its result.
-        /// </summary>
-        public bool Focused { get; set; }
 
         public ToolKind Kind => _kind;
 
         /// <summary>Whose hands it is in right now, or -1 for "in its bracket".</summary>
         public int Holder => GameSession.Instance != null ? GameSession.Instance.HolderOf(_kind) : -1;
 
-        public void Configure(ToolKind kind, Transform home, Vector3 handOffset, Vector3 handAngles)
+        /// <summary>
+        /// A tool and its home. Where it sits in the hand is not its own business: the holder's carrier lays
+        /// every held item the same way (<see cref="ParcelCarrier.ApplyHeldItemPose"/>), from the pose table.
+        /// </summary>
+        public void Configure(ToolKind kind, Transform home)
         {
             _kind = kind;
             _home = home;
-            _handOffset = handOffset;
-            _handAngles = handAngles;
-            _focusOffset = handOffset;
             _collider = GetComponentInChildren<Collider>();
         }
 
@@ -76,15 +67,15 @@ namespace BoxCo.Gameplay
         /// A tool that stays on the floor - the jack - follows the holder's feet rather than their hand,
         /// so it rolls along in front of them instead of floating at chest height.
         /// </summary>
-        public void ConfigureGrounded()
+        public void ConfigureGrounded(Vector3 offset)
         {
             _grounded = true;
+            _groundedOffset = offset;
         }
 
-        /// <summary>A tool with something to read on it: where it goes when it is brought up close.</summary>
-        public void ConfigureFocus(Vector3 focusOffset, Transform drum, int drumFaces)
+        /// <summary>A tool with something to read on it: the drum the selected drawing is rolled round to.</summary>
+        public void ConfigureDrum(Transform drum, int drumFaces)
         {
-            _focusOffset = focusOffset;
             _drum = drum;
             _drumFaces = Mathf.Max(1, drumFaces);
         }
@@ -106,20 +97,6 @@ namespace BoxCo.Gameplay
                 _shownHolder = holder;
                 Reparent(holder);
             }
-
-            if (holder < 0 || _grounded)
-            {
-                Focused = false;
-                _focus = 0f;
-                return;
-            }
-
-            // Eased rather than snapped: the stamp comes up to be read and goes back down, and a tool
-            // that teleported between the two would read as a glitch rather than as a gesture.
-            _focus = Mathf.MoveTowards(_focus, Focused ? 1f : 0f, 6f * Time.deltaTime);
-            transform.localPosition = Vector3.Lerp(_handOffset, _focusOffset, _focus);
-            transform.localRotation = Quaternion.Slerp(
-                Quaternion.Euler(_handAngles), Quaternion.identity, _focus);
         }
 
         private void Reparent(int holder)
@@ -134,8 +111,10 @@ namespace BoxCo.Gameplay
             if (hand != null)
             {
                 transform.SetParent(hand, false);
-                transform.localPosition = _handOffset;
-                transform.localRotation = Quaternion.Euler(_handAngles);
+
+                // In the hand the holder's carrier places it every frame; this is only where it starts.
+                transform.localPosition = _grounded ? _groundedOffset : Vector3.zero;
+                transform.localRotation = Quaternion.identity;
             }
             else if (_home != null)
             {
@@ -471,10 +450,10 @@ namespace BoxCo.Gameplay
             }
 
             var shared = tool.gameObject.AddComponent<SharedTool>();
-            shared.Configure(kind, home, config.stampHandOffset, config.stampHandAngles);
+            shared.Configure(kind, home);
             if (kind == ToolKind.Stamp)
             {
-                shared.ConfigureFocus(config.stampFocusOffset, drum, balance.stampSlots);
+                shared.ConfigureDrum(drum, balance.stampSlots);
             }
         }
 
@@ -494,8 +473,8 @@ namespace BoxCo.Gameplay
 
             Transform jack = ToolKit.Jack(home, theme);
             var shared = jack.gameObject.AddComponent<SharedTool>();
-            shared.Configure(ToolKind.Jack, home, config.jackHandOffset, Vector3.zero);
-            shared.ConfigureGrounded();
+            shared.Configure(ToolKind.Jack, home);
+            shared.ConfigureGrounded(config.jackHandOffset);
         }
 
         /// <summary>The mop standing in its bucket in the staff room (prototype scene, 22).</summary>
@@ -513,8 +492,7 @@ namespace BoxCo.Gameplay
             Transform mop = ToolKit.Mop(root, theme, config.mopLength);
             mop.SetParent(home, false);
 
-            mop.gameObject.AddComponent<SharedTool>().Configure(
-                ToolKind.Mop, home, config.mopHandOffset, config.mopHandAngles);
+            mop.gameObject.AddComponent<SharedTool>().Configure(ToolKind.Mop, home);
         }
     }
 }

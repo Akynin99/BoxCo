@@ -258,6 +258,9 @@ namespace BoxCo.UI
             if (_crosshair != null)
             {
                 _crosshair.EnableInClassList("crosshair--active", !string.IsNullOrEmpty(prompt));
+
+                // Gone while the item is held up for a close look: the mouse is turning it, not aiming (§10).
+                MenuScreens.SetVisible(_crosshair, !_interactor.Carrier.IsInspecting);
             }
 
             MenuScreens.SetVisible(_prompt, !string.IsNullOrEmpty(prompt));

@@ -77,6 +77,11 @@ namespace BoxCo.Net
 
         private readonly SyncVar<ushort> _headAim = new SyncVar<ushort>(0);
 
+        // What other players are shown of the hands: whether this player is looking closely at what they hold,
+        // and how they have turned it (§10 «Отображение для других игроков»). Zero is "not turned".
+        private readonly SyncVar<bool> _inspecting = new SyncVar<bool>(false);
+        private readonly SyncVar<uint> _heldTurn = new SyncVar<uint>(0);
+
         private PlayerController _controller;
         private PlayerInteractor _interactor;
         private ParcelCarrier _carrier;
@@ -84,8 +89,18 @@ namespace BoxCo.Net
         private GameObject _viewRoot;
         private Renderer[] _bodyRenderers;
         private Transform _headPivot;
+        private Transform _armPivotLeft;
+        private Transform _armPivotRight;
         private ushort _lastSentHeadAim = ushort.MaxValue;
         private float _nextHeadAimSendTime;
+        private bool _lastSentInspecting;
+        private uint _lastSentHeldTurn;
+        private float _nextHeldSendTime;
+
+        // How far this machine has eased the avatar into holding something and into looking at it.
+        private float _remoteHold;
+        private float _remoteInspect;
+        private Quaternion _remoteTurn = Quaternion.identity;
 
         private void Awake()
         {
@@ -166,6 +181,8 @@ namespace BoxCo.Net
 
             _bodyRenderers = PlayerBodyBuilder.Build(transform, OwnerId, bodyHeight, bodyRadius);
             _headPivot = transform.Find("VisualRoot/HeadPivot");
+            _armPivotLeft = transform.Find("VisualRoot/ArmPivot_L");
+            _armPivotRight = transform.Find("VisualRoot/ArmPivot_R");
 
             if (IsOwner)
             {
@@ -204,6 +221,7 @@ namespace BoxCo.Net
                     }
                 }
 
+                SendHeldState();
                 return;
             }
 
@@ -214,8 +232,159 @@ namespace BoxCo.Net
                 : null;
             float smooth = balance != null ? balance.remoteHeadSmoothSeconds : 0.10f;
             float blend = smooth > 0f ? 1f - Mathf.Exp(-Time.deltaTime / smooth) : 1f;
-            Quaternion target = Quaternion.Euler(pitch, yaw, 0f);
+
+            // Looking at what they hold up: the head tips down towards it, and follows its turning a little.
+            float inspect = ShowHeldItem(blend);
+            DepotGreyboxConfig config = Greybox;
+            float tip = config != null ? config.remoteInspectHeadPitch * inspect : 0f;
+            float follow = inspect * 0.15f * Mathf.DeltaAngle(0f, _remoteTurn.eulerAngles.y);
+
+            Quaternion target = Quaternion.Euler(pitch + tip, yaw + follow, 0f);
             _headPivot.localRotation = Quaternion.Slerp(_headPivot.localRotation, target, blend);
+        }
+
+        /// <summary>
+        /// The owner's side: tells the host whether they are looking closely at what they hold and how they
+        /// have turned it, when either changes and no more often than the head is told. The final state is
+        /// always sent, because the comparison is against what was last sent and not against the last frame.
+        /// </summary>
+        private void SendHeldState()
+        {
+            if (_carrier == null || Time.unscaledTime < _nextHeldSendTime)
+            {
+                return;
+            }
+
+            bool inspecting = _carrier.IsInspecting;
+            uint turn = _carrier.HeldKind.HasValue ? PackTurn(_carrier.HeldTurn) : 0u;
+            if (inspecting == _lastSentInspecting && turn == _lastSentHeldTurn)
+            {
+                return;
+            }
+
+            BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance
+                : null;
+            float interval = balance != null ? balance.headAimSendInterval : 0.05f;
+            _nextHeldSendTime = Time.unscaledTime + Mathf.Max(0.05f, interval);
+            _lastSentInspecting = inspecting;
+            _lastSentHeldTurn = turn;
+            ServerSetHeldState(inspecting, turn);
+        }
+
+        [ServerRpc]
+        private void ServerSetHeldState(bool inspecting, uint turn)
+        {
+            _inspecting.Value = inspecting;
+            _heldTurn.Value = turn;
+        }
+
+        /// <summary>
+        /// Another player's hands, as this machine shows them: the item in the hand in front of the body, or
+        /// - when they look at it closely - up at chest height with the arms raised a little more. Eased over
+        /// the same fifth of a second the owner sees. Returns how far into the close look they are, 0 to 1.
+        /// </summary>
+        private float ShowHeldItem(float turnBlend)
+        {
+            DepotGreyboxConfig config = Greybox;
+            if (_carrier == null || config == null)
+            {
+                return 0f;
+            }
+
+            HeldItemKind? kind = ParcelCarrier.KindHeldBy(this);
+            float step = Time.deltaTime / Mathf.Max(0.02f, config.heldTransitionSeconds);
+            _remoteHold = Mathf.MoveTowards(_remoteHold, kind.HasValue ? 1f : 0f, step);
+            _remoteInspect = Mathf.MoveTowards(_remoteInspect, kind.HasValue && _inspecting.Value ? 1f : 0f, step);
+
+            float inspect = _remoteInspect * _remoteInspect * (3f - 2f * _remoteInspect);
+            _remoteTurn = Quaternion.Slerp(_remoteTurn, UnpackTurn(_heldTurn.Value), turnBlend);
+
+            if (_carrier.Hand != null)
+            {
+                _carrier.Hand.localPosition = Vector3.Lerp(config.remoteCarryHand, config.remoteInspectHand, inspect);
+            }
+
+            _carrier.ShowRemote(kind, _remoteTurn, inspect, config);
+
+            // Both arms for a box, which takes two hands; the right one alone for anything else.
+            float raise = Mathf.Lerp(config.remoteCarryArmPitch, config.remoteInspectArmPitch, inspect) * _remoteHold;
+            if (_armPivotRight != null)
+            {
+                _armPivotRight.localRotation = Quaternion.Euler(-raise, 0f, 0f);
+            }
+
+            if (_armPivotLeft != null)
+            {
+                _armPivotLeft.localRotation = Quaternion.Euler(kind == HeldItemKind.Box ? -raise : 0f, 0f, 0f);
+            }
+
+            return inspect;
+        }
+
+        // A quaternion in 32 bits: which component is largest, then the other three at ten bits each. The
+        // largest one is rebuilt from them, because the four of a unit quaternion are not independent. A
+        // valid turn never packs to zero, so zero stands for "not turned".
+        private const float PackRange = 0.70710678f;
+
+        private static uint PackTurn(Quaternion turn)
+        {
+            turn = Quaternion.Normalize(turn);
+            var c = new Vector4(turn.x, turn.y, turn.z, turn.w);
+
+            int largest = 0;
+            for (int i = 1; i < 4; i++)
+            {
+                if (Mathf.Abs(c[i]) > Mathf.Abs(c[largest]))
+                {
+                    largest = i;
+                }
+            }
+
+            float sign = c[largest] < 0f ? -1f : 1f;
+            uint packed = (uint)largest << 30;
+            int shift = 20;
+            for (int i = 0; i < 4; i++)
+            {
+                if (i == largest)
+                {
+                    continue;
+                }
+
+                float v = Mathf.Clamp(c[i] * sign, -PackRange, PackRange) / PackRange;
+                packed |= (uint)Mathf.RoundToInt((v * 0.5f + 0.5f) * 1023f) << shift;
+                shift -= 10;
+            }
+
+            return packed;
+        }
+
+        private static Quaternion UnpackTurn(uint packed)
+        {
+            if (packed == 0)
+            {
+                return Quaternion.identity;
+            }
+
+            int largest = (int)(packed >> 30);
+            var c = Vector4.zero;
+            float sumSquares = 0f;
+            int shift = 20;
+            for (int i = 0; i < 4; i++)
+            {
+                if (i == largest)
+                {
+                    continue;
+                }
+
+                float v = (((packed >> shift) & 1023u) / 1023f - 0.5f) * 2f * PackRange;
+                c[i] = v;
+                sumSquares += v * v;
+                shift -= 10;
+            }
+
+            c[largest] = Mathf.Sqrt(Mathf.Max(0f, 1f - sumSquares));
+            return new Quaternion(c.x, c.y, c.z, c.w);
         }
 
         private static ushort PackHeadAim(float yaw, float pitch)
