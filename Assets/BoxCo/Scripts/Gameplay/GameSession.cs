@@ -2459,7 +2459,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         internal void ServerReportDamage(Parcel parcel, DamageCause cause, int clientId)
         {
-            if (!IsServerStarted || parcel == null || !parcel.IsIntact)
+            if (!IsServerStarted || parcel == null || parcel.IsSpoiled)
             {
                 return;
             }
@@ -2614,7 +2614,7 @@ namespace BoxCo.Gameplay
             _scratch.Clear();
             foreach (Parcel parcel in SurfaceRegistry.AllParcels)
             {
-                if (parcel != null && parcel.IsIntact && parcel.State != ParcelState.Held)
+                if (parcel != null && parcel.State != ParcelState.Held)
                 {
                     _scratch.Add(parcel);
                 }
@@ -2624,7 +2624,7 @@ namespace BoxCo.Gameplay
             // it is above the wet, which is a reason to stack rather than scatter.
             foreach (Parcel parcel in _scratch)
             {
-                if (!parcel.IsIntact || parcel.RestsOnParcel)
+                if (parcel.Wet || parcel.RestsOnParcel)
                 {
                     continue;
                 }
@@ -2644,7 +2644,7 @@ namespace BoxCo.Gameplay
             // the one the wet spreads from on the nights that follow.
             foreach (Parcel parcel in _scratch)
             {
-                if (!parcel.IsIntact || parcel.Storage != StorageKind.Cold)
+                if (parcel.Wet || parcel.Storage != StorageKind.Cold)
                 {
                     continue;
                 }
@@ -2667,14 +2667,14 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
-                if (!source.IsSpoiled)
+                if (!source.Wet)
                 {
                     source.IsDampSource = false;
                     continue;
                 }
 
                 Parcel below = source.Surface != null ? source.Surface.Owner : null;
-                while (below != null && below.IsSpoiled)
+                while (below != null && below.Wet)
                 {
                     below = below.Surface != null ? below.Surface.Owner : null;
                 }
@@ -2704,7 +2704,7 @@ namespace BoxCo.Gameplay
                     under = under.Surface != null ? under.Surface.Owner : null;
                 }
 
-                while (under != null && under.IsSpoiled)
+                while (under != null && under.Crushed)
                 {
                     under = under.Surface != null ? under.Surface.Owner : null;
                 }
@@ -2715,7 +2715,7 @@ namespace BoxCo.Gameplay
                 }
 
                 ServerReportDamage(under, DamageCause.Pressed, parcel.LastHandledBy);
-                under.ServerSpoil(ParcelCondition.Crushed);
+                under.ServerCrush();
                 parcel.CrushDepth++;
             }
 
@@ -2740,7 +2740,7 @@ namespace BoxCo.Gameplay
                 SpawnPuddle(at, y, balance.puddleRadius);
                 foreach (Parcel other in _scratch)
                 {
-                    if (other != parcel && other.IsIntact && !other.RestsOnParcel
+                    if (other != parcel && !other.Wet && !other.RestsOnParcel
                         && Puddle.Reaches(at, y, balance.puddleRadius, other.transform.position, other.BottomY))
                     {
                         soaked.Add((other, blame));
@@ -2758,13 +2758,13 @@ namespace BoxCo.Gameplay
 
         private void Wet(Parcel parcel, DamageCause cause, int blame, List<(Parcel parcel, int blame)> wetTonight)
         {
-            if (parcel == null || !parcel.IsIntact)
+            if (parcel == null || parcel.Wet)
             {
                 return;
             }
 
             ServerReportDamage(parcel, cause, blame);
-            parcel.ServerSpoil(ParcelCondition.Damp);
+            parcel.ServerWet();
             wetTonight.Add((parcel, blame));
         }
 

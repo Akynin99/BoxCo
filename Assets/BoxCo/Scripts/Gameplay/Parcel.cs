@@ -26,7 +26,7 @@ namespace BoxCo.Gameplay
     /// Runtime state of one parcel, and the only place its physics mode is changed.
     ///
     /// Under GDD v2 a parcel has no type: it *is* its instance data - a shape, a storage condition, a
-    /// fragile flag, a code and a condition - and all of it rides along with the spawn as sync vars.
+    /// fragile flag, a code and state flags - and all of it rides along with the spawn as sync vars.
     /// There is one parcel prefab in the game and every box is built from these few bytes.
     ///
     /// The object is built as an unscaled root with a scaled mesh child. Scaling the root would be
@@ -41,7 +41,7 @@ namespace BoxCo.Gameplay
     {
         private readonly SyncVar<byte> _shape = new SyncVar<byte>(0);
         private readonly SyncVar<byte> _storage = new SyncVar<byte>(0);
-        private readonly SyncVar<byte> _condition = new SyncVar<byte>((byte)ParcelCondition.Intact);
+        private readonly SyncVar<byte> _flags = new SyncVar<byte>((byte)ParcelFlags.None);
         private readonly SyncVar<bool> _fragile = new SyncVar<bool>(false);
 
         /// <summary>
@@ -94,7 +94,10 @@ namespace BoxCo.Gameplay
         /// </summary>
         public ParcelSize SizeClass { get; private set; } = ParcelSize.Medium;
         public StorageKind Storage => (StorageKind)_storage.Value;
-        public ParcelCondition Condition => (ParcelCondition)_condition.Value;
+        public ParcelFlags Flags => (ParcelFlags)_flags.Value;
+        public bool Wet => (Flags & ParcelFlags.Wet) != 0;
+        public bool Crushed => (Flags & ParcelFlags.Crushed) != 0;
+        public bool Opened => (Flags & ParcelFlags.Opened) != 0;
         public bool Fragile => _fragile.Value;
         public bool Heavy => _heavy.Value;
 
@@ -102,14 +105,12 @@ namespace BoxCo.Gameplay
         public IReadOnlyList<StampPrint> Prints => _prints;
 
         /// <summary>
-        /// Broken by us, whichever way. Damp and crushed are one state wearing two faces: the face is
-        /// there to tell the player which mistake they made, never to change what the box can do.
+        /// Wet and crushed are independently visible, but either makes the box spoiled.
         /// </summary>
-        public bool IsSpoiled =>
-            Condition == ParcelCondition.Damp || Condition == ParcelCondition.Crushed;
+        public bool IsSpoiled => Wet || Crushed;
 
-        /// <summary>Fit to sit on a shelf. Anything else lives on the floor until it is dealt with.</summary>
-        public bool IsIntact => Condition == ParcelCondition.Intact;
+        /// <summary>No state flags at all, including the ordinary opened result of a fitting.</summary>
+        public bool IsIntact => !Wet && !Crushed && !Opened;
         public bool IsOutbound => _outbound.Value;
         public int Zone => _zone.Value;
 
@@ -284,7 +285,7 @@ namespace BoxCo.Gameplay
             _body.maxDepenetrationVelocity = 1f;
             _networkTransform = GetComponent<FishNet.Component.Transforming.NetworkTransform>();
             _placement.OnChange += OnPlacementChanged;
-            _condition.OnChange += OnConditionChanged;
+            _flags.OnChange += OnFlagsChanged;
             _prints.OnChange += OnPrintsChanged;
         }
 
@@ -426,9 +427,9 @@ namespace BoxCo.Gameplay
         /// </summary>
         internal void ServerOpen()
         {
-            if (IsServerStarted && Condition != ParcelCondition.Opened)
+            if (IsServerStarted && !Opened)
             {
-                _condition.Value = (byte)ParcelCondition.Opened;
+                _flags.Value = (byte)(Flags | ParcelFlags.Opened);
                 Repaint();
             }
         }
@@ -443,32 +444,37 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// Host only: this box is broken now.
-        ///
-        /// A shelf holds nothing but whole cargo, so a box that spoils while standing on one comes off it
-        /// the moment it happens - it does not quietly stay where it no longer belongs. Whatever was
-        /// stacked on it comes down too, which is the cost of having built on it.
+        /// Host only: add wetness without discarding an existing dent or opened lid.
         /// </summary>
-        internal void ServerSpoil(ParcelCondition condition)
+        internal void ServerWet()
         {
-            if (!IsServerStarted || !IsIntact || condition == ParcelCondition.Intact)
+            if (!IsServerStarted || Wet)
             {
                 return;
             }
 
-            _condition.Value = (byte)condition;
+            _flags.Value = (byte)(Flags | ParcelFlags.Wet);
             Repaint();
 
             // Deliberately nothing else: a box that spoils on a shelf stays on the shelf, load and all
             // (GDD v2.1 §03). The shelf refuses a spoiled box being *put* there; it does not push one off.
         }
 
-        /// <summary>Host only: a packing kit has put this box back together. There are no half measures.</summary>
+        internal void ServerCrush()
+        {
+            if (IsServerStarted && !Crushed)
+            {
+                _flags.Value = (byte)(Flags | ParcelFlags.Crushed);
+                Repaint();
+            }
+        }
+
+        /// <summary>Host only: a packing kit clears both damage flags but cannot undo opening.</summary>
         internal void ServerRestore()
         {
             if (IsServerStarted && IsSpoiled)
             {
-                _condition.Value = (byte)ParcelCondition.Intact;
+                _flags.Value = (byte)(Flags & ~(ParcelFlags.Wet | ParcelFlags.Crushed));
                 IsDampSource = false;
 
                 // New packaging: the old marks and smudges go with the old cardboard, and the real
@@ -581,7 +587,7 @@ namespace BoxCo.Gameplay
             }
         }
 
-        private void OnConditionChanged(byte previous, byte next, bool asServer)
+        private void OnFlagsChanged(byte previous, byte next, bool asServer)
         {
             if (!asServer)
             {
@@ -594,7 +600,7 @@ namespace BoxCo.Gameplay
             var view = GetComponent<ParcelView>();
             if (view != null)
             {
-                view.ApplyCondition(Condition);
+                view.ApplyFlags(Flags);
             }
         }
 
@@ -863,10 +869,10 @@ namespace BoxCo.Gameplay
             // Fragile means one thing and one thing only: do not throw this. The prompt says so while it
             // is in the hands, the sticker says so on the box, and there is no dice roll here - a player
             // who reads either of them never breaks anything (GDD v2: no randomness that penalises).
-            if (impulse != Vector3.zero && Fragile && IsIntact)
+            if (impulse != Vector3.zero && Fragile && !Crushed)
             {
                 GameSession.Instance?.ServerReportDamage(this, DamageCause.Thrown, sender.ClientId);
-                ServerSpoil(ParcelCondition.Crushed);
+                ServerCrush();
             }
 
             ServerRelease(impulse);

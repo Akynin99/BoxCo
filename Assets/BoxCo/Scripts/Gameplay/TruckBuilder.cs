@@ -79,9 +79,8 @@ namespace BoxCo.Gameplay
             // between loading and losing: a parcel that is not flagged outbound still has a client coming.
             surface.OutboundOnly = true;
 
-            // And only whole cargo: the aggregator will not take back what we broke. That is what leaves
-            // a spoiled box our problem, and why there is a utiliser to put it down.
-            surface.IntactOnly = true;
+            // The aggregator takes opened returns, but not cargo we damaged. Spoiled boxes stay ours.
+            surface.NotSpoiledOnly = true;
 
             // Everything below is dressing: the cab, the wheels, the lights. It rides the same root the
             // hull does, so the rig that drives the truck in and out moves all of it for free.

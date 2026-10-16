@@ -338,16 +338,22 @@ namespace BoxCo.UI
         /// </summary>
         private static string Status(Parcel parcel)
         {
-            switch (parcel.Condition)
+            if (parcel.Wet || parcel.Crushed)
             {
-                case ParcelCondition.Damp:
-                    return "промокла — на стол упаковки или в утилизатор";
+                string state = parcel.Wet
+                    ? parcel.Crushed ? "промокла и помята" : "промокла"
+                    : "помята";
+                if (parcel.Opened)
+                {
+                    state += " и вскрыта";
+                }
 
-                case ParcelCondition.Crushed:
-                    return "помята — на стол упаковки или в утилизатор";
+                return state + " — на стол упаковки или в утилизатор";
+            }
 
-                case ParcelCondition.Opened:
-                    return "вскрыта — только на отправку";
+            if (parcel.Opened)
+            {
+                return "вскрыта — только на отправку";
             }
 
             if (parcel.IsOutbound)

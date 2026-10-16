@@ -68,22 +68,14 @@ namespace BoxCo.Data
         Dry = 2
     }
 
-    /// <summary>
-    /// What shape the box is in.
-    ///
-    /// Damp and Crushed are mechanically one state - spoiled - with two looks. The look is not
-    /// decoration: it is how the player learns *what they did wrong*. Wet means a cold parcel was left
-    /// out; dented means it was thrown or crushed. Same rules, different lesson (GDD v2 §02).
-    ///
-    /// Opened is not damage at all. It is what comes back out of a fitting room (M7), and it cannot be
-    /// handed over again or repaired - it simply has to leave.
-    /// </summary>
-    public enum ParcelCondition : byte
+    /// <summary>Independent box states. Opening is not damage and a packing kit leaves it in place.</summary>
+    [Flags]
+    public enum ParcelFlags : byte
     {
-        Intact = 0,
-        Damp = 1,
+        None = 0,
+        Wet = 1,
         Crushed = 2,
-        Opened = 3
+        Opened = 4
     }
 
     /// <summary>
