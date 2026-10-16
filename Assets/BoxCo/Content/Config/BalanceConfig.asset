@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: BalanceConfig
   m_EditorClassIdentifier:
   morningSeconds: 10
-  customerQueueMax: 3
+  activeQueueSize: 2
   customerWalkSpeed: 1.6
   parcelsDayOneSolo: 10
   parcelsDayOneFourPlayers: 26

@@ -52,5 +52,35 @@ namespace BoxCo.Gameplay
 
             CharacterKit.Build(parent, theme, height, jacket, seed, cap: errand != CustomerErrand.Collect);
         }
+
+        public static void SetSeated(Transform parent, bool seated)
+        {
+            Transform body = parent.Find("VisualRoot");
+            if (body == null)
+            {
+                return;
+            }
+
+            const float height = 1.7f;
+            float legHeight = height * 0.42f;
+            body.localPosition = seated
+                ? new Vector3(0f, DecorKit.ChairSeatHeight - legHeight, 0f)
+                : Vector3.zero;
+
+            for (int i = 0; i < 2; i++)
+            {
+                Transform leg = body.Find(i == 0 ? "Leg_L" : "Leg_R");
+                if (leg == null)
+                {
+                    continue;
+                }
+
+                float x = height * 0.075f * (i == 0 ? -0.7f : 0.7f);
+                leg.localPosition = seated
+                    ? new Vector3(x, legHeight, legHeight * 0.45f)
+                    : new Vector3(x, legHeight * 0.5f, 0f);
+                leg.localRotation = seated ? Quaternion.Euler(80f, 0f, 0f) : Quaternion.identity;
+            }
+        }
     }
 }

@@ -63,8 +63,8 @@ namespace BoxCo.Gameplay
     /// One person at a service window.
     ///
     /// A client is planned, never rolled: they exist because a parcel on some pallet is theirs, so asking
-    /// for something the depot never had is impossible by construction (GDD v2 §05). They never come
-    /// inside, they never walk anywhere but their queue slot, and they have no patience meter - the day
+    /// for something the depot never had is impossible by construction (GDD v2 §05). They enter through
+    /// the street door, walk to their queue slot or waiting chair, and have no patience meter - the day
     /// is a finite list, not a race.
     ///
     /// Neither errand needs a keypress. A collector recognizes what lands on the counter and
@@ -77,6 +77,7 @@ namespace BoxCo.Gameplay
         private readonly SyncVar<byte> _errand = new SyncVar<byte>((byte)CustomerErrand.Collect);
         private readonly SyncVar<int> _windowIndex = new SyncVar<int>(0);
         private readonly SyncVar<int> _queueSlot = new SyncVar<int>(0);
+        private readonly SyncVar<int> _chairIndex = new SyncVar<int>(-1);
 
         /// <summary>Collect: the parcel they are owed. Bring: nothing, theirs do not exist yet.</summary>
         private readonly SyncVar<int> _parcelObjectId = new SyncVar<int>(-1);
@@ -189,10 +190,16 @@ namespace BoxCo.Gameplay
                             : FittingRoomBuilder.CabinSpot(greybox, _cabin.Value);
 
                     case FitStep.Leaving:
-                        return DepotGreyboxBuilder.CustomerStand(greybox, _windowIndex.Value, _queueSlot.Value)
+                        return DepotGreyboxBuilder.CustomerStand(greybox, _windowIndex.Value, 0)
                                + Vector3.forward * greybox.customerApproachDistance;
 
                     default:
+                        if (_chairIndex.Value >= 0)
+                        {
+                            Pose seat = DepotGreyboxBuilder.WaitingSeat(greybox, _chairIndex.Value);
+                            return new Vector3(seat.position.x, 0f, seat.position.z);
+                        }
+
                         return DepotGreyboxBuilder.CustomerStand(
                             greybox, _windowIndex.Value, _queueSlot.Value);
                 }
@@ -211,6 +218,7 @@ namespace BoxCo.Gameplay
         }
         public int WindowIndex => _windowIndex.Value;
         public int QueueSlot => _queueSlot.Value;
+        public int ChairIndex => _chairIndex.Value;
 
         public CustomerMoment Moment => (CustomerMoment)_moment.Value;
 
@@ -350,12 +358,13 @@ namespace BoxCo.Gameplay
 
         /// <summary>Called on the server before spawning, so the errand arrives with the person.</summary>
         public void ServerInitialize(
-            CustomerErrand errand, int windowIndex, int queueSlot,
+            CustomerErrand errand, int windowIndex, int queueSlot, int chairIndex,
             int parcelObjectId, short recipient, int bringCount)
         {
             _errand.Value = (byte)errand;
             _windowIndex.Value = windowIndex;
             _queueSlot.Value = queueSlot;
+            _chairIndex.Value = chairIndex;
             _parcelObjectId.Value = parcelObjectId;
             _recipient.Value = recipient;
             _bringCount.Value = (byte)Mathf.Clamp(bringCount, 0, 255);
@@ -375,6 +384,7 @@ namespace BoxCo.Gameplay
         public void ServerSetQueueSlot(int slot)
         {
             _queueSlot.Value = slot;
+            _chairIndex.Value = -1;
         }
 
         public override void OnStartClient()
@@ -431,12 +441,14 @@ namespace BoxCo.Gameplay
 
             Vector3 stand = StandPoint;
 
-            // Facing the window, except on the way to a cabin, where they face where they are going.
+            bool seated = _chairIndex.Value >= 0 && !IsFitting && AtStandPoint;
             Vector3 heading = stand - transform.position;
             heading.y = 0f;
-            transform.rotation = IsFitting && heading.sqrMagnitude > 0.05f
+            transform.rotation = heading.sqrMagnitude > 0.05f
                 ? Quaternion.LookRotation(heading)
-                : Quaternion.Euler(0f, 180f, 0f);
+                : seated
+                    ? DepotGreyboxBuilder.WaitingSeat(registry.Greybox, _chairIndex.Value).rotation
+                    : Quaternion.Euler(0f, 90f, 0f);
 
             if (!_placed)
             {
@@ -445,13 +457,15 @@ namespace BoxCo.Gameplay
                 gameObject.name = $"Customer_{Errand}";
 
                 // Appears out on the street and walks in, rather than blinking into the queue.
-                _approachFrom = stand + Vector3.forward * registry.Greybox.customerApproachDistance;
+                _approachFrom = DepotGreyboxBuilder.CustomerStand(registry.Greybox, _windowIndex.Value, 0)
+                    + Vector3.forward * registry.Greybox.customerApproachDistance;
                 transform.position = _approachFrom;
                 return;
             }
 
             float speed = registry.Balance != null ? registry.Balance.customerWalkSpeed : 1.6f;
             transform.position = StepTowards(transform.position, stand, speed);
+            CustomerBodyBuilder.SetSeated(transform, _chairIndex.Value >= 0 && AtStandPoint && !IsFitting);
         }
 
         // -------------------------------------------------------------------------------------------------
