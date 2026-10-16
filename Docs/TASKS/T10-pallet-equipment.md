@@ -11,6 +11,11 @@ skip and empties it. Today the scales are equipment moved only at night by the f
 (`Equipment.cs`, `FurnitureMover.cs`), and the bin is a fixed object with unlimited capacity (`Rubbish.cs`,
 `RubbishBinBuilder`).
 
+## What T13 left for you
+
+The scales (`scalesSpot`) and the rubbish bin (`rubbishBinSpot`) stand on the warehouse floor at their spots,
+without pallets; the skip is in the yard (`skipSpot`). The scales are still equipment from M9.1.
+
 ## What to build
 
 1. **Liftable bases.** Using what T09 built for "something the jack can lift", give the scales and the bin

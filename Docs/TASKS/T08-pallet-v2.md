@@ -14,6 +14,15 @@ outbound while a pallet is on it, and the truck leaves on the **red button** (`D
 
 Read `Docs/GDD/10.1-jack-and-pallet.md` in full and `Docs/GDD/04-flows.md` («Входящее»).
 
+## What T13 left for you
+
+- The skip exists outdoors in the yard: `DepotGreyboxConfig.skipSpot` / `skipSize`, built by
+  `DepotGreyboxBuilder` (look only). Make it the interactable described below.
+- The garage door (`TruckRig`) opens **only** with the truck (C166). Wheeling an empty pallet to the skip needs
+  a way out to the yard: open the door whenever the jack — or anyone — is near it from the inside, or keep it
+  open outside the truck's run; pick one and record it.
+- `firstPalletSpot` is where day one's pallet stands.
+
 ## What to build
 
 1. **An unwrapped pallet is an ordinary placement surface** — on the floor and on the jack. Remove the

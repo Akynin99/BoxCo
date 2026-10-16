@@ -10,6 +10,15 @@ the next visitors wait on the chairs** along the wall. Today the queue is a line
 `BalanceConfig.customerQueueMax` (`GameSession.UpdateCustomers`, `Customer.StandPoint`,
 `DepotGreyboxBuilder.CustomerStand`), and new clients simply are not sent while it is full.
 
+## What T13 left for you
+
+- `DepotGreyboxBuilder.WaitingSeat(config, i)` returns a `Pose` per chair (four chairs, config-driven).
+- The counter runs north–south and clients stand west of it, but `Customer` still turns them to face south,
+  so they stand **side-on** (tech plan C165). Turn the one at the counter to face it, and seated clients to
+  face the way their chair faces.
+- The street door is aligned with the queue column so clients come in on a straight line (C161). If the queue
+  line changes, keep the walk from the door clear of walls.
+
 ## What to build
 
 1. The active queue is two places: the one being served at the counter and one standing behind. Config

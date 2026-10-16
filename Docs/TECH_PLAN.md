@@ -597,6 +597,8 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 |---|---|---|
 | T01 — six parcel shapes, 10 cm grid | ✅ merged, not yet played | 52b8b13 |
 | T06 — camera as a head, metric 1.8 / 1.70 | ✅ merged, not yet played | c3b415b, a5625f2 |
+| T02 — box states as independent flags | ✅ merged, not yet played | 92a9a66, d97e5ad |
+| T13 — the prototype scene, the mail car removed | ✅ merged, not yet played | cf9cbd3 |
 
 ### T01 (C40–C44)
 
@@ -621,6 +623,43 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 Side effects worth knowing: night furniture moves now snap to 10 cm; the scanner hood clips the 70 cm box
 visually until T11 rebuilds the scanner; `PlayerInteractor.UpdateGhost` now asks the surface for the origin
 cell with the turn the box would land at.
+
+### T02 (C50–C52)
+
+- **C50. Opened together with damage.** The view keeps the opened flaps, the wet tint and the crushed shape
+  at once; §02.2 gives no separate look for the combination.
+- **C51. One buyout per box.** A box that is already spoiled is not charged again when it gains a second
+  damage flag.
+- **C52. Damaging an opened box costs the buyout.** Opening is not damage, but an opened box still belongs
+  to the aggregator, and wetting or crushing it is ours.
+- Found in review: the truck bed's "intact only" refused **opened** boxes, so a box a client declined after
+  the fitting room could never leave on the vehicle (a bug since M7.1). The bed now refuses spoiled cargo
+  only — `StorageSurface.NotSpoiledOnly`, «Испорченное не грузят».
+
+### T13 (C160–C169)
+
+- **C160. Scale.** The scheme's proportions at about the old hall's scale: warehouse 16×18 m, client zone
+  12.5×12.5, staff room 16×10.5, yard 11×13, the road 11 m north of the warehouse. Every position is a config
+  field (`FloorSpot` = position + yaw).
+- **C161. The street door** sits above the queue column, not in the corner the scheme draws: customers still
+  walk in on a straight line from the north.
+- **C162. The truck** backs into the east gates along a lane past the yard (`TruckRig` only moves straight);
+  the scheme's right-hand path is a footpath from the yard to the road.
+- **C163. No mail car.** `ShiftPhase.TrainArriving` is gone; the lobby (`Waiting`) is the staff room; every
+  arrival, late joiners included, spawns there; «Начать смену» goes straight to the morning.
+- **C164. The utiliser** stays in the warehouse beside the repair table.
+- **C165. The counter runs north–south** as drawn; clients stand west of it but still face south — side-on
+  until T14 turns them. `DepotGreyboxBuilder.WaitingSeat(config, i)` gives each chair's pose.
+- **C166. The gates are 5 m wide** against a 2.74 m truck (about a metre either side). The roll-up door still
+  opens only with the truck.
+- **C167. Zone floor strips are gone**; racks are equipment at `rackSpots`. Hazard paint remains at the gates,
+  the utiliser and the yard edge.
+- **C168. Invisible walls** ring the playable ground now that the scene is open to the street.
+- **C169. Buttons.** Dispatch inside the warehouse by the gates; «Открыться» on the client side of the
+  warehouse wall behind the counter; invite and start on the staff room's north wall.
+
+Known leftovers: `Depot.unity` still carries the old ambience points (one now sits in the client zone); a
+comment in `Sfx.cs` still mentions the train.
 
 ### T06 (C90–C91)
 

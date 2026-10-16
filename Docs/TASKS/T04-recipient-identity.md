@@ -44,9 +44,9 @@ through the scanner. Codes and zones are removed. Record this as your first C-nu
 5. **HUD card.** No zone chip, no code. Title is the printed name, or «Имя неизвестно — через сканер» before
    printing. Shape text from T01 stays.
 6. **Remove zones.** `rackZones`, `zoneColors`, `ZoneLabel`, `ZoneColor`; the zone sign on racks
-   (`RackBuilder`); zone floor paint (`DepotGreyboxBuilder.BuildFloorMarkings` — keep the hazard strips);
+   (`RackBuilder`); zone floor paint is already gone (T13, C167);
    `GameSession.ZonesInUse` and the zone roll; the rack line in the shop is capped by `maxOwned` only;
-   `EquipmentSpots.Rack` lays racks out by index. Rack equipment `Index` stays as a plain index.
+   racks already stand at `DepotGreyboxConfig.rackSpots` by index (T13) — check nothing there still reads a zone. Rack equipment `Index` stays as a plain index.
 7. **Remove the waybill and zone tab** from the box (`Visual/ParcelVisualKit.cs`). Do not add the QR or the
    printed name visually — that is T12; a simple placeholder decal for the printed name is acceptable if it is
    isolated in one method T12 will replace.
