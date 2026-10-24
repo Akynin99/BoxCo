@@ -10,6 +10,31 @@ namespace BoxCo.Visual
         private static readonly Dictionary<string, Material> NameMaterials = new Dictionary<string, Material>();
         private static readonly Dictionary<int, Material> StreakMaterials = new Dictionary<int, Material>();
         private static Material _cornerShade;
+        private static readonly Dictionary<Mesh, Mesh> OutwardPatches = new Dictionary<Mesh, Mesh>();
+
+        public static Mesh FacePatch(Vector3 size, Vector3 center, Vector3 across, Vector3 up,
+            Vector3 normal, float width, float height, bool crushed)
+        {
+            Mesh source = MeshKit.FacePatch(size, center, across, up, normal, width, height, crushed);
+            if (OutwardPatches.TryGetValue(source, out Mesh patch))
+            {
+                return patch;
+            }
+
+            // FacePatch's winding opposes its outward normals. Keep UVs and deformation, flip culling.
+            patch = Object.Instantiate(source);
+            patch.name = "outward parcel ink";
+            int[] triangles = patch.triangles;
+            for (int i = 0; i < triangles.Length; i += 3)
+            {
+                int swap = triangles[i + 1];
+                triangles[i + 1] = triangles[i + 2];
+                triangles[i + 2] = swap;
+            }
+            patch.triangles = triangles;
+            OutwardPatches.Add(source, patch);
+            return patch;
+        }
 
         // A compact uppercase Cyrillic print face. The supplied name remains mixed case in data and UI.
         private static readonly Dictionary<int, string[]> Glyphs = new Dictionary<int, string[]>

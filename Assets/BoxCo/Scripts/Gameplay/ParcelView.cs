@@ -241,7 +241,7 @@ namespace BoxCo.Gameplay
             StampPrint.AxesOf(face, out Vector3 across, out Vector3 up);
             Vector3 normal = StampPrint.NormalOf(face);
             across = Vector3.Cross(up, normal);
-            Mesh mesh = MeshKit.FacePatch(_parcel.Dimensions, center, across, up, normal,
+            Mesh mesh = ParcelPrintKit.FacePatch(_parcel.Dimensions, center, across, up, normal,
                 width, height, _crushed);
             PartKit.Place(parent, name, Vector3.zero, mesh, material);
         }
