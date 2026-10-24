@@ -65,6 +65,10 @@ namespace BoxCo.Gameplay
             plate.localPosition = new Vector3(width * 0.5f, 0.008f, width * 0.5f);
             plate.gameObject.AddComponent<BoxCollider>().size = new Vector3(width, 0.012f, width);
 
+            // The board is what the player sees and aims at, a sibling of the anchor: it stands for the surface
+            // as much as the thin plate does, from its top, its lip and its sides.
+            SurfaceProxy.Mark(surface, baseBoard.transform);
+
             anchor.gameObject.AddComponent<PalletLayer>().Configure(pallet, surface);
 
             // The film: a translucent shell around the whole load, with a collider so it can be aimed
