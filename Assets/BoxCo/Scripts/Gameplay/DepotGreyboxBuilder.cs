@@ -787,6 +787,14 @@ namespace BoxCo.Gameplay
 
             BuildBoundary(world, westEdge, eastEdge, southEdge, northEdge, config.wallHeight);
 
+            // Ground must exist even without the visual theme, throughout the playable boundary.
+            var ground = new GameObject("OutdoorGround").transform;
+            ground.SetParent(world, false);
+            ground.localPosition = new Vector3((westEdge + eastEdge) * 0.5f, -0.22f,
+                (southEdge + northEdge) * 0.5f);
+            ground.gameObject.AddComponent<BoxCollider>().size =
+                new Vector3(eastEdge - westEdge, 0.2f, northEdge - southEdge);
+
             if (theme == null)
             {
                 return;
@@ -803,7 +811,7 @@ namespace BoxCo.Gameplay
                 MaterialKit.Matte(theme.grass * 0.96f));
 
             float roadLength = eastEdge - westEdge;
-            PartKit.Box(world, "Road", new Vector3(lawnX, -0.15f, roadZ),
+            GroundBox(world, "Road", new Vector3(lawnX, -0.15f, roadZ),
                 new Vector3(roadLength, 0.3f, config.roadWidth), asphalt);
             for (float x = westEdge + 1.5f; x < eastEdge - 1f; x += 3f)
             {
@@ -813,7 +821,7 @@ namespace BoxCo.Gameplay
 
             foreach (int s in new[] { -1, 1 })
             {
-                PartKit.Box(world, "Kerb", new Vector3(lawnX, 0.03f, roadZ + s * (roadHalf + 0.12f)),
+                GroundBox(world, "Kerb", new Vector3(lawnX, 0.03f, roadZ + s * (roadHalf + 0.12f)),
                     new Vector3(roadLength, 0.1f, 0.24f), MaterialKit.Matte(theme.metal * 1.05f));
             }
 
@@ -825,9 +833,9 @@ namespace BoxCo.Gameplay
 
             // The truck's lane: east from the yard along the gates' line, then up to the road.
             float laneZ = config.gateCentreZ;
-            PartKit.Box(world, "Lane", new Vector3((yardEast + laneEnd) * 0.5f, -0.15f, laneZ),
+            GroundBox(world, "Lane", new Vector3((yardEast + laneEnd) * 0.5f, -0.15f, laneZ),
                 new Vector3(laneEnd - yardEast, 0.3f, 4.2f), asphalt);
-            PartKit.Box(world, "Lane_Turn", new Vector3(laneEnd - 2f, -0.15f, (laneZ - 2.1f + roadZ) * 0.5f),
+            GroundBox(world, "Lane_Turn", new Vector3(laneEnd - 2f, -0.15f, (laneZ - 2.1f + roadZ) * 0.5f),
                 new Vector3(4f, 0.3f, roadZ - laneZ + 2.1f), asphalt);
 
             // Lamps along the road's near side, clear of both paths.
@@ -877,8 +885,14 @@ namespace BoxCo.Gameplay
 
         private static void Path(Transform parent, string name, float x, float fromZ, float toZ, float width, Material paving)
         {
-            PartKit.Box(parent, name, new Vector3(x, -0.14f, (fromZ + toZ) * 0.5f),
+            GroundBox(parent, name, new Vector3(x, -0.14f, (fromZ + toZ) * 0.5f),
                 new Vector3(width, 0.3f, Mathf.Abs(toZ - fromZ)), paving);
+        }
+
+        private static void GroundBox(Transform parent, string name, Vector3 centre, Vector3 size, Material material)
+        {
+            GameObject ground = PartKit.Box(parent, name, centre, size, material);
+            ground.AddComponent<BoxCollider>().size = size;
         }
 
         private static void Tree(Transform parent, VisualTheme theme, Vector3 at, int seed)

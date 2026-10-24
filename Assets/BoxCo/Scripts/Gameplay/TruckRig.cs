@@ -27,11 +27,6 @@ namespace BoxCo.Gameplay
         /// <summary>How much of the approach is spent with the door already moving.</summary>
         private const float DoorFraction = 0.3f;
 
-        /// <summary>How close to the gate somebody has to be for it to open for them, and how long it takes.</summary>
-        private const float ProximityRadius = 3.5f;
-
-        private const float ProximitySeconds = 0.8f;
-
         private Transform _door;
         private Vector3 _dockPosition;
         private Vector3 _streetPosition;
@@ -45,6 +40,10 @@ namespace BoxCo.Gameplay
         // How far the gate is held open for somebody at it, 0 to 1. It is what lets the crew take a pallet
         // out to the skip between evenings (tech plan C111).
         private float _proximity;
+        private bool _heldOpen;
+        private float _openedAt;
+        private float _farSince = -1f;
+        private BalanceConfig _balance;
 
         private float _lastOpen = -1f;
         private bool _doorWasMoving;
@@ -74,6 +73,8 @@ namespace BoxCo.Gameplay
                     _audio.garageDoorMinDistance, _audio.garageDoorMaxDistance);
             }
 
+            _balance = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Balance : null;
             Apply(0f);
         }
 
@@ -127,29 +128,64 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            // Shut until the vehicle is nearly in, so the opening is never a way out to the street - except
-            // for somebody standing at it, while no vehicle is anywhere near: then it opens for them.
+            // Vehicle presentation and pedestrian clearance both hold the same gate open.
             float open = Mathf.InverseLerp(1f - DoorFraction, 1f, docked);
-            float wanted = docked <= 0.001f && SomebodyAtTheGate() ? 1f : 0f;
-            _proximity = Mathf.MoveTowards(_proximity, wanted, Time.deltaTime / ProximitySeconds);
+            float wanted = GateHeldOpen(open) ? 1f : 0f;
+            float seconds = _balance != null ? _balance.gateMoveSeconds : 0.8f;
+            _proximity = Mathf.MoveTowards(_proximity, wanted, Time.deltaTime / Mathf.Max(0.01f, seconds));
             open = Mathf.Max(open, Smooth(_proximity));
             _door.localPosition = _doorClosedPosition + Vector3.up * (_doorTravel * open);
 
             UpdateDoorSound(open);
         }
 
-        /// <summary>
-        /// The door rattles while it is moving and thuds when it arrives.
-        ///
-        /// Moving is decided by comparing this frame's position with the last, which is the only honest
-        /// definition for something whose position is derived rather than driven: there is no velocity
-        /// anywhere to read, only a number that came out different.
-        /// </summary>
-        /// <summary>
-        /// Whether any player is within a few metres of the gate, either side of it. Their positions are
-        /// already replicated, so every machine works out the same answer without anything being sent.
-        /// </summary>
-        private bool SomebodyAtTheGate()
+        private bool GateHeldOpen(float vehicleOpen)
+        {
+            if (_balance == null)
+            {
+                return false;
+            }
+
+            float openDistance = Mathf.Max(0f, _balance.gateOpenDistance);
+            float closeDistance = Mathf.Max(openDistance + 0.01f, _balance.gateCloseDistance);
+            bool near = SomebodyAtTheGate(openDistance);
+            bool withinClose = SomebodyAtTheGate(closeDistance);
+            float now = Time.time;
+            if (near || vehicleOpen > 0f)
+            {
+                if (!_heldOpen)
+                {
+                    _openedAt = now;
+                }
+                _heldOpen = true;
+            }
+
+            if (withinClose || vehicleOpen > 0f)
+            {
+                _farSince = -1f;
+            }
+            else if (_farSince < 0f)
+            {
+                _farSince = now;
+            }
+
+            // Count the minimum hold from reaching the open position, not from starting the motor.
+            if (_heldOpen && _proximity < 1f)
+            {
+                _openedAt = now;
+            }
+
+            if (_heldOpen && _farSince >= 0f
+                && now - _farSince >= Mathf.Max(0f, _balance.gateCloseDelaySeconds)
+                && now - _openedAt >= Mathf.Max(0f, _balance.gateMinimumOpenSeconds))
+            {
+                _heldOpen = false;
+            }
+
+            return _heldOpen;
+        }
+
+        private bool SomebodyAtTheGate(float distance)
         {
             Vector3 gate = _door.position;
             foreach (NetworkPlayer player in NetworkPlayer.All)
@@ -161,7 +197,7 @@ namespace BoxCo.Gameplay
 
                 Vector3 gap = player.transform.position - gate;
                 gap.y = 0f;
-                if (gap.sqrMagnitude <= ProximityRadius * ProximityRadius)
+                if (gap.sqrMagnitude <= distance * distance)
                 {
                     return true;
                 }

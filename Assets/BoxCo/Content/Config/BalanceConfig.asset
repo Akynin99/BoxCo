@@ -88,6 +88,11 @@ MonoBehaviour:
   reputationCleanDayBonus: 1
   truckArrivalSeconds: 4
   truckDepartureSeconds: 3.5
+  gateOpenDistance: 3.5
+  gateCloseDistance: 5
+  gateCloseDelaySeconds: 5
+  gateMinimumOpenSeconds: 5
+  gateMoveSeconds: 0.8
   palletCells: 15
   palletHeightCells: 23
   maxActiveParcels: 150
