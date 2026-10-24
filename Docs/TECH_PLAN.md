@@ -609,7 +609,10 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 | T11 — scanner conveyor, one box per station | ✅ merged, not yet played | f61d567 |
 | T09 — driving the jack | ✅ merged, not yet played | 68814ab |
 | T10 — scales and rubbish bin on pallets | ✅ accepted, merging | 13e0697 |
-| T15 — stamp polish | ✅ accepted, merging | d0e7c46 |
+| T15 — stamp polish | ✅ merged | d0e7c46 |
+| F1 — surfaces the aim could not find, the scales' dial | ✅ accepted, merging | e272a47 |
+| F2 — camera at the head's limit, the hand, the held box | ✅ accepted, merging | 1a77c3d, c83276b |
+| F3 — outdoor ground, gate, prints, jack, customers, F2 debug view | ✅ accepted, merging | c543607…0d9eb68 |
 
 ### T01 (C40–C44)
 
@@ -838,6 +841,52 @@ drawings, the pencil really turns over onto its rubber, and the «Готово»
 - **C181.** The «Готово» tab slides 3 cm toward the player on hover.
 - **C182.** The editor draws in the print's black (`StampSlots.Ink`); `stampInkColor` stays for the stamp's model.
 - **C183.** Both mouse buttons together erase.
+
+### First playtest, 23 October 2026 — fixes F1–F3
+
+Found in play (briefs `Docs/TASKS/F1-…`, `F2-…`, `F3-…`): no collision outdoors; surfaces the aim could not find;
+a released stack starting below the floor; the jack blocked by the cut film; prints facing inward; the camera
+stopping dead at its limit; and smaller items. Two compile errors from T06+T07 meeting were fixed first
+(2790486).
+
+**F1 (C190–C193)**
+- **C190. How the aim finds a surface:** through a collider under the surface's anchor, or through a solid marked
+  with `SurfaceProxy` (never a root that boxes stand under). The proxy answers first, but only when the surface has
+  something to offer; otherwise the object's own prompt answers (the pallet's jack hint, the scales'). New stations
+  that break the rule get a `[BOXCO]` warning at start in the editor and dev builds. This was the cause of the bench,
+  the scanner, the scales and the pallet base taking no box — hidden until T05 removed placing on the floor.
+- **C191.** The bench's top board moved under its anchor, as racks and the counter have it.
+- **C192. The scales' dial** stands on a post beside the pan (−X), centre at 1.25 m, tilted 20° up toward the person
+  weighing, clear of the widest box. The post makes the scales' measured footprint ~13 cm wider.
+- **C193. The top-shelf case is §06's rule, not a bug.** The top shelf's surface is at 1.47 m; any box 30 cm or taller
+  there has its top above 1.70 m and takes nothing. Proposed ways to make it legible without refusal text: a load
+  line painted on rack uprights at 1.70 m, and/or box tops above 1.70 m drawn slightly darker — **user to choose**.
+
+**F2 (C200–C204)**
+- **C200. At the head's yaw limit the body turns with it** (the user's decision): the view never stops turning on the
+  spot; the head still leads by up to the limit. A deviation from §10's literal «корпус не следует за направлением
+  головы» — **for the designer**. The jack's driving camera keeps its hard limits.
+- **C201.** The local arm is hidden under a box (the fit-to-screen distance put it inside the box); tools keep it;
+  other players still see the avatar's arm.
+- **C202. A released or thrown stack starts clear:** the host places the whole stack at `releaseHeight` (1.2 m)
+  `releaseReach` (0.7 m) in front of the player, pulls it toward the player in 5 cm steps until nothing overlaps, and
+  keeps its bottom above the floor; the client sends only its facing. Risk: pressed against a wall the stack can end
+  inside the player's capsule and be pushed out by physics.
+- **C203.** The box's carry angles equal its close-look angles (0): ПКМ only brings it closer.
+- **C204.** The stamp's close look turns it to (−140, 0, 0) and the drum sits slightly forward, so the drawings show.
+  The drawings may read rotated 90° — tune `inspectAngles.z` if so.
+
+**F3 (C210–C213)**
+- **C210. The garage door:** opens within 3.5 m, closes only after every player has been beyond 5 m for 5 s without a
+  break, and never sooner than 5 s after it finished opening (`BalanceConfig`). Presentation, not a phase timer.
+- **C211.** The cut film heap no longer blocks the jack; walls and separate boxes still do — this was the playtest's
+  "the jack will not move with an opened pallet".
+- **C212. The F2 debug view** is available in every build; parcel data and the jack's last blocker. While it is on,
+  a jack refusal is logged once per attempt.
+- **C213.** After the film is cut, the load volume's height follows the remaining stacks; width and depth stay.
+- Also: ground colliders outdoors (lawn, road, paths, kerbs, yard approach); prints and smudges face outward on all
+  six faces; a client with returns or a shipment unloads only once at the counter, and a box that fails to spawn or
+  park stays pending, so the client waits for all of them.
 
 ### T13 (C160–C169)
 

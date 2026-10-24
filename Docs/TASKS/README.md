@@ -135,6 +135,12 @@ The answers below are decisions, not placeholders. Executors follow them as writ
 - **Q5 (no task blocked).** Restoration is «не брать в разработку» in §02/§03, but the packing bench
   and kits work today. Kept as is; the scene's «стол для починки» is that bench.
 
+## First playtest
+
+Fixes from the first playtest are `F1-surfaces.md`, `F2-hands-and-camera.md`, `F3-world-and-tools.md`
+(reserved C190–C219). Decisions in `Docs/TECH_PLAN.md` §12. Next fix batches take C220 onward, scripts b0c00190
+onward, assets b0c10150 onward.
+
 ## Debts left by the pack (candidates for the next round)
 
 - **Jack view (T09):** with §10.2's starting coefficients the handle and its arrows are probably below the frame;
