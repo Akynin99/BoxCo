@@ -377,6 +377,7 @@ namespace BoxCo.UI
             AddKeyRow(list, "Бросить", InputNames.KeyFor("Drop") + " (удержать)");
             AddKeyRow(list, "Отказать клиенту", InputNames.KeyFor("Refuse"));
             AddKeyRow(list, "Эта справка", "F1");
+            AddKeyRow(list, "Отладочная панель", "F2");
             AddKeyRow(list, "Меню", "Esc");
         }
 

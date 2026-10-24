@@ -27,7 +27,12 @@ namespace BoxCo.Gameplay
         // the same as being in it.
         private const float Skin = 0.03f;
 
-        private static readonly Collider[] Overlaps = new Collider[32];
+        private static readonly Collider[] Overlaps = new Collider[128];
+        private Collider _blockingCollider;
+        private bool _refusingMotion;
+
+        public bool LogMovementRefusals { get; set; }
+        public string LastMovementRefusal { get; private set; }
 
         private NetworkPlayer _player;
         private CharacterController _body;
@@ -187,6 +192,7 @@ namespace BoxCo.Gameplay
             _sentYaw = _yaw;
             _sentSteer = _steer;
             _bodyClear = false;
+            _refusingMotion = false;
 
             // The body is placed by the handle from here on, not walked.
             if (_body != null)
@@ -303,8 +309,10 @@ namespace BoxCo.Gameplay
                 }
             }
 
+            _blockingCollider = null;
             if (Fits(origin, yaw, steer, record, jack))
             {
+                _refusingMotion = false;
                 _origin = origin;
                 _yaw = Mathf.Repeat(yaw, 360f);
                 _steer = steer;
@@ -317,6 +325,27 @@ namespace BoxCo.Gameplay
             {
                 // Something is in the way: the motion stops, with no push back and no shake (§10.2). The handle
                 // may still swing, where the person holding it has room.
+                if (push != 0 && !_refusingMotion)
+                {
+                    _refusingMotion = true;
+                    Transform blocked = _blockingCollider != null ? _blockingCollider.transform : null;
+                    string path = blocked != null ? blocked.name : "unknown";
+                    while (blocked != null && blocked.parent != null)
+                    {
+                        blocked = blocked.parent;
+                        path = blocked.name + "/" + path;
+                    }
+                    LastMovementRefusal = _blockingCollider != null
+                        ? _blockingCollider.name + "\n" + path : path;
+                    if (LogMovementRefusals)
+                    {
+                        Debug.Log($"[BOXCO] Jack movement refused by {path}.", this);
+                    }
+                }
+                if (push == 0)
+                {
+                    _refusingMotion = false;
+                }
                 _speed = 0f;
                 if (Fits(_origin, _yaw, steer, record, jack))
                 {
@@ -436,7 +465,11 @@ namespace BoxCo.Gameplay
                 if (load != null)
                 {
                     int turn = record.LoadTurn;
-                    Vector3 size = turn % 2 == 0 ? load.Size : new Vector3(load.Size.z, load.Size.y, load.Size.x);
+                    Vector3 size = load.Size;
+                    if (turn % 2 != 0)
+                    {
+                        size = new Vector3(size.z, size.y, size.x);
+                    }
                     centre = floor + forward * JackGeometry.SeatDistance(_balance, load.HalfDepth(turn))
                              + Vector3.up * (lift + size.y * 0.5f);
                     half = size * 0.5f - Vector3.one * Skin;
@@ -457,12 +490,24 @@ namespace BoxCo.Gameplay
             int count = Physics.OverlapCapsuleNonAlloc(bottom, top, radius * 0.95f, Overlaps, ~HeldItemView.Mask,
                 QueryTriggerInteraction.Ignore);
 
+            Collider[] hits = Overlaps;
+            if (count == Overlaps.Length)
+            {
+                hits = Physics.OverlapCapsule(bottom, top, radius * 0.95f, ~HeldItemView.Mask,
+                    QueryTriggerInteraction.Ignore);
+                count = hits.Length;
+            }
+
             bool clear = true;
             for (int i = 0; i < count; i++)
             {
-                if (!Ignorable(Overlaps[i], jack, false))
+                if (!Ignorable(hits[i], jack, false))
                 {
                     clear = false;
+                    if (_bodyClear)
+                    {
+                        _blockingCollider = hits[i];
+                    }
                     break;
                 }
             }
@@ -480,10 +525,20 @@ namespace BoxCo.Gameplay
             half = Vector3.Max(half, Vector3.one * 0.005f);
             int count = Physics.OverlapBoxNonAlloc(centre, half, Overlaps, rotation, ~HeldItemView.Mask,
                 QueryTriggerInteraction.Ignore);
+            // A loaded pallet can fill the reusable buffer with its own colliders. Never miss a wall.
+            Collider[] hits = Overlaps;
+            if (count == Overlaps.Length)
+            {
+                hits = Physics.OverlapBox(centre, half, rotation, ~HeldItemView.Mask,
+                    QueryTriggerInteraction.Ignore);
+                count = hits.Length;
+            }
+
             for (int i = 0; i < count; i++)
             {
-                if (!Ignorable(Overlaps[i], jack, underLoads))
+                if (!Ignorable(hits[i], jack, underLoads))
                 {
+                    _blockingCollider = hits[i];
                     return true;
                 }
             }
@@ -505,7 +560,8 @@ namespace BoxCo.Gameplay
                 return true;
             }
 
-            if (hit.GetComponentInParent<Puddle>() != null)
+            // Loose shrink film is stepped over, not a wall for the carriage or a raised pallet.
+            if (hit.GetComponentInParent<Rubbish>() != null || hit.GetComponentInParent<Puddle>() != null)
             {
                 return true;
             }

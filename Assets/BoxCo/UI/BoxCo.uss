@@ -407,11 +407,18 @@
 
 /* ------------------------------------------------------------- address card */
 
-.address-card {
+.hud-bottom-row {
     position: absolute;
     left: 24px;
+    right: 24px;
     bottom: 24px;
+    flex-direction: row;
+    align-items: flex-end;
+}
+
+.address-card {
     width: 380px;
+    flex-shrink: 1;
     background-color: var(--boxco-hud-card);
     border-radius: 8px;
     padding: 12px;
@@ -640,4 +647,28 @@
     color: var(--boxco-text-dim);
     white-space: normal;
     margin-top: 4px;
+}
+
+.debug-panel {
+    width: 440px;
+    flex-shrink: 1;
+    margin-left: 16px;
+    padding: 12px;
+    border-radius: 8px;
+    background-color: var(--boxco-hud-card);
+}
+
+.debug-title {
+    font-size: 16px;
+    -unity-font-style: bold;
+    color: var(--boxco-accent);
+    margin-bottom: 6px;
+}
+
+.debug-text {
+    font-size: 12px;
+    color: var(--boxco-text);
+    white-space: normal;
+    overflow: hidden;
+    margin-bottom: 6px;
 }

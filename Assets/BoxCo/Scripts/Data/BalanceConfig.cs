@@ -150,6 +150,13 @@ namespace BoxCo.Data
 
         public float truckDepartureSeconds = 3.5f;
 
+        [Header("Garage gate proximity")]
+        public float gateOpenDistance = 3.5f;
+        public float gateCloseDistance = 5f;
+        public float gateCloseDelaySeconds = 5f;
+        public float gateMinimumOpenSeconds = 5f;
+        public float gateMoveSeconds = 0.8f;
+
         [Header("The pallet")]
         [Tooltip("Edge of the square pallet base, in cells. The manifest is stood on it in towers, so " +
                  "this and the height together decide how much one pallet can bring.")]

@@ -2626,6 +2626,11 @@ namespace BoxCo.Gameplay
         /// </summary>
         private void ServeBringer(Customer customer, StorageSurface counter)
         {
+            if (customer.QueueSlot != 0 || customer.ChairIndex >= 0 || customer.IsFitting || !customer.HasArrived)
+            {
+                return;
+            }
+
             while (customer.Undropped.Count > 0)
             {
                 ParcelSpec spec = customer.Undropped[0];
@@ -2639,13 +2644,19 @@ namespace BoxCo.Gameplay
                 }
 
                 Parcel parcel = ParcelFactory.Create(_registry, counter.transform.position, spec);
-                customer.Undropped.RemoveAt(0);
                 if (parcel == null)
                 {
-                    continue;
+                    break;
                 }
 
                 parcel.ServerPark(counter, origin, turn);
+                if (parcel.Surface != counter)
+                {
+                    Remove(parcel);
+                    break;
+                }
+
+                customer.Undropped.RemoveAt(0);
                 customer.Dropped.Add(parcel.ObjectId);
             }
 
