@@ -235,21 +235,47 @@ namespace BoxCo.Gameplay
         public JackLoadKind Kind { get; private set; }
         public ushort Number { get; private set; }
 
-        /// <summary>Across, up and along its own forward, in metres.</summary>
-        public Vector3 Size { get; private set; }
+        private Vector3 _size;
+
+        /// <summary>Across, up and along its own forward, in metres; cut pallets use their remaining cargo.</summary>
+        public Vector3 Size
+        {
+            get
+            {
+                Pallet pallet = Kind == JackLoadKind.Pallet ? GetComponent<Pallet>() : null;
+                if (pallet == null || !pallet.IsCut || pallet.Base == null)
+                {
+                    return _size;
+                }
+
+                float baseTop = transform.InverseTransformPoint(pallet.Base.transform.position).y;
+                float height = baseTop + 0.014f; // Include the pallet's surface plate.
+                foreach (Parcel parcel in pallet.Base.Grid.Occupants)
+                {
+                    if (parcel != null)
+                    {
+                        float cell = parcel.Dimensions.y / Mathf.Max(1, parcel.Footprint.y);
+                        height = Mathf.Max(height, baseTop + parcel.StackHeightCells * cell);
+                    }
+                }
+
+                // Keep seating dimensions stable; only the now-absent cargo height disappears.
+                return new Vector3(_size.x, height, _size.z);
+            }
+        }
 
         public void Configure(JackLoadKind kind, ushort number, Vector3 size)
         {
             Kind = kind;
             Number = number;
-            Size = size;
+            _size = size;
         }
 
         /// <summary>Half its depth along the jack's forks, for a jack this many quarter turns round from it.</summary>
-        public float HalfDepth(int turn) => (turn % 2 == 0 ? Size.z : Size.x) * 0.5f;
+        public float HalfDepth(int turn) => (turn % 2 == 0 ? _size.z : _size.x) * 0.5f;
 
         /// <summary>Its width across the jack's forks.</summary>
-        public float Width(int turn) => turn % 2 == 0 ? Size.x : Size.z;
+        public float Width(int turn) => turn % 2 == 0 ? _size.x : _size.z;
 
         public bool IsOnJack => GameSession.Instance != null && GameSession.Instance.JackState.Carries(Kind, Number);
 
