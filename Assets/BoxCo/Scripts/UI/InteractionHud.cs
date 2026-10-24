@@ -37,6 +37,7 @@ namespace BoxCo.UI
         private PlayerInteractor _interactor;
         private Camera _camera;
         private SpeechBubbles _speech;
+        private DebugHud _debug;
         private GameObject _uiHost;
 
         private VisualElement _root;
@@ -147,6 +148,7 @@ namespace BoxCo.UI
             _newsHeadline = _root.Q<Label>("news-headline");
             _newsBody = _root.Q<Label>("news-body");
             _addressCard = _root.Q<VisualElement>("address-card");
+            _debug = new DebugHud(_root.Q<VisualElement>("debug-panel"), _interactor);
             MenuScreens.SetVisible(_root.Q<VisualElement>("sector-chip"), false);
             _parcelTitle = _root.Q<Label>("parcel-title");
             _parcelShape = _root.Q<Label>("parcel-shape");
@@ -183,6 +185,7 @@ namespace BoxCo.UI
             UpdateBanner();
             UpdatePrompt();
             UpdateAddressCard();
+            _debug?.Update();
             UpdateReport();
             UpdateNews();
 
