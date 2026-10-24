@@ -135,7 +135,7 @@ MonoBehaviour:
     carryScreen: {x: 0.8, y: 0.15}
     carryDepth: 0.6
     carryMaxFraction: 0.5
-    carryAngles: {x: -25, y: -30, z: 0}
+    carryAngles: {x: 0, y: 0, z: 0}
     inspectFraction: 0.6
     inspectAngles: {x: 0, y: 0, z: 0}
   - kind: 1
@@ -144,7 +144,7 @@ MonoBehaviour:
     carryMaxFraction: 0
     carryAngles: {x: -40, y: -20, z: 5}
     inspectFraction: 0.6
-    inspectAngles: {x: -85, y: 0, z: 0}
+    inspectAngles: {x: -140, y: 0, z: 0}
   - kind: 2
     carryScreen: {x: 0.8, y: 0.15}
     carryDepth: 0.45
@@ -179,6 +179,9 @@ MonoBehaviour:
   remoteCarryArmPitch: 45
   remoteInspectArmPitch: 75
   remoteInspectHeadPitch: 28
+  releaseHeight: 1.2
+  releaseReach: 0.7
+  releaseClearance: 0.02
   toolPanelZ: 0.9
   toolPanelHeight: 1.15
   toolPanelWidth: 1.2

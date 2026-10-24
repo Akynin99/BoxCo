@@ -36,7 +36,8 @@ namespace BoxCo.Visual
             // mouse brings the next drawing round to the top.
             drum = new GameObject("Drum").transform;
             drum.SetParent(root, false);
-            drum.localPosition = new Vector3(0f, 0.095f, 0.085f);
+            // C204: far enough forward that the body's front face does not cut into the top slot's plate.
+            drum.localPosition = new Vector3(0f, 0.095f, 0.095f);
 
             slots = Mathf.Max(1, slots);
             float radius = 0.055f;
