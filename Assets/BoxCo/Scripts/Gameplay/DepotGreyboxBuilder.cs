@@ -248,10 +248,6 @@ namespace BoxCo.Gameplay
             bench.localPosition = config.benchSpot.Point;
             bench.localRotation = config.benchSpot.Rotation;
 
-            CreateBox(bench, "Top",
-                new Vector3(0f, config.benchHeight - 0.04f, 0f),
-                new Vector3(width + 0.12f, 0.08f, depth + 0.12f), config.benchColor);
-
             CreateBox(bench, "Leg_Left",
                 new Vector3(-width * 0.45f, config.benchHeight * 0.5f, 0f),
                 new Vector3(0.1f, config.benchHeight, depth * 0.9f), config.benchColor * 0.8f);
@@ -264,6 +260,12 @@ namespace BoxCo.Gameplay
             anchor.SetParent(bench, false);
             anchor.localPosition = new Vector3(-width * 0.5f, config.benchHeight, -depth * 0.5f);
             anchor.localRotation = Quaternion.identity;
+
+            // The table top is the anchor's own child, so a ray that hits the table resolves to the bench's
+            // surface. As a sibling of the anchor it was a table the aim could not put anything on.
+            CreateBox(anchor, "Top",
+                new Vector3(width * 0.5f, -0.04f, depth * 0.5f),
+                new Vector3(width + 0.12f, 0.08f, depth + 0.12f), config.benchColor);
 
             var surface = anchor.gameObject.AddComponent<StorageSurface>();
             surface.Configure(new Vector2Int(cellsWide, cellsDeep),

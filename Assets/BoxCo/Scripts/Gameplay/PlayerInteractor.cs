@@ -550,6 +550,17 @@ namespace BoxCo.Gameplay
         /// </summary>
         private bool TryResolve(Collider collider, out IInteractable target, out string prompt)
         {
+            // A solid that stands for a surface (SurfaceProxy: the bench's table, a pallet's base board, the
+            // scanner's body) speaks for it first - but only when the surface has something to offer. Whatever
+            // else lives on that solid, a pallet that wants a jack, the scales that are moved by one, answers
+            // as before when it does not.
+            SurfaceProxy proxy = collider.GetComponentInParent<SurfaceProxy>();
+            if (proxy != null && proxy.Target != null && proxy.Target.TryGetPrompt(this, out prompt))
+            {
+                target = proxy.Target;
+                return true;
+            }
+
             target = collider.GetComponentInParent<IInteractable>();
             if (target != null && target.TryGetPrompt(this, out prompt))
             {

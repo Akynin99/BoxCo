@@ -379,17 +379,20 @@ namespace BoxCo.Gameplay
 
             Material shell = GreyboxMaterials.Shared(config.scannerColor);
 
-            CreateBox(station, "Body", new Vector3(0f, height * 0.5f, 0f),
-                new Vector3(width + 0.2f, height, length + 0.2f), shell);
-            CreateBox(station, "Belt", new Vector3(0f, height - 0.02f, 0f),
-                new Vector3(width, 0.04f, length), GreyboxMaterials.Shared(config.scannerScreenIdle));
+            var solids = new List<Transform>
+            {
+                CreateBox(station, "Body", new Vector3(0f, height * 0.5f, 0f),
+                    new Vector3(width + 0.2f, height, length + 0.2f), shell),
+                CreateBox(station, "Belt", new Vector3(0f, height - 0.02f, 0f),
+                    new Vector3(width, 0.04f, length), GreyboxMaterials.Shared(config.scannerScreenIdle))
+            };
 
             float tunnelHeight = Mathf.Max(config.scannerHeadroomCells * cell, 0.75f);
             foreach (int s in new[] { -1, 1 })
             {
-                CreateBox(station, "TunnelWall",
+                solids.Add(CreateBox(station, "TunnelWall",
                     new Vector3(s * (width * 0.5f + 0.06f), height + tunnelHeight * 0.5f, 0f),
-                    new Vector3(0.1f, tunnelHeight, width * 0.85f), shell);
+                    new Vector3(0.1f, tunnelHeight, width * 0.85f), shell));
             }
 
             CreateBox(station, "TunnelRoof", new Vector3(0f, height + tunnelHeight + 0.06f, 0f),
@@ -404,6 +407,10 @@ namespace BoxCo.Gameplay
                 cell, "сканер");
             surface.SingleItemOnly = true;
             surface.AssignShelfId(SurfaceIds.Scanner);
+
+            // The machine is the surface as far as the aim goes: the belt and its body are siblings of the anchor,
+            // and the tunnel walls are what a player at the input end is looking at.
+            SurfaceProxy.Mark(surface, solids.ToArray());
 
             // The screen faces the player along the long side of the tunnel.
             var panel = new GameObject("Screen").transform;
@@ -446,20 +453,23 @@ namespace BoxCo.Gameplay
             Material shell = GreyboxMaterials.Shared(config.scalesColor);
 
             float baseHeight = config.palletBaseHeight;
-            CreateBox(station, "PalletBase", new Vector3(0f, baseHeight * 0.5f, 0f),
-                new Vector3(config.scalesPalletSize.x, baseHeight, config.scalesPalletSize.y),
-                GreyboxMaterials.Shared(config.palletBaseColor));
+            var solids = new List<Transform>
+            {
+                CreateBox(station, "PalletBase", new Vector3(0f, baseHeight * 0.5f, 0f),
+                    new Vector3(config.scalesPalletSize.x, baseHeight, config.scalesPalletSize.y),
+                    GreyboxMaterials.Shared(config.palletBaseColor))
+            };
             var machine = new GameObject("ScalesMachine").transform;
             machine.SetParent(station, false);
             machine.localPosition = Vector3.up * baseHeight;
 
-            CreateBox(machine, "Column", new Vector3(0f, height * 0.5f, 0f),
-                new Vector3(0.22f, height, 0.22f), shell);
+            solids.Add(CreateBox(machine, "Column", new Vector3(0f, height * 0.5f, 0f),
+                new Vector3(0.22f, height, 0.22f), shell));
 
-            CreateBox(machine, "Foot", new Vector3(0f, 0.04f, 0f), new Vector3(0.5f, 0.08f, 0.5f), shell);
+            solids.Add(CreateBox(machine, "Foot", new Vector3(0f, 0.04f, 0f), new Vector3(0.5f, 0.08f, 0.5f), shell));
 
-            CreateBox(machine, "Pan", new Vector3(0f, height - 0.03f, 0f),
-                new Vector3(width + 0.14f, 0.06f, width + 0.14f), shell);
+            solids.Add(CreateBox(machine, "Pan", new Vector3(0f, height - 0.03f, 0f),
+                new Vector3(width + 0.14f, 0.06f, width + 0.14f), shell));
 
             var anchor = new GameObject("Surface").transform;
             anchor.SetParent(machine, false);
@@ -477,11 +487,22 @@ namespace BoxCo.Gameplay
             var panCollider = panTarget.gameObject.AddComponent<BoxCollider>();
             panCollider.size = new Vector3(width, 0.01f, width);
 
-            // The dial on a stalk behind the pan, tilted towards whoever put the box on it.
+            // The dial on a post beside the pan, off-centre, so the widest box the pan takes (all of it, the
+            // pan being its footprint) never stands between it and the person at the scales. The working side
+            // is +Z: the dial looks that way and is tipped up towards the eyes, not down at the floor. Its
+            // centre is a radius and a hand's breadth clear of the pan's edge; it is part of the machine, so it
+            // goes wherever the jack takes the scales.
+            float postX = -(width * 0.5f + config.scalesDialRadius + 0.06f);
+            float dialY = height + config.scalesDialHeight;
+            solids.Add(CreateBox(machine, "Arm", new Vector3(postX * 0.5f, 0.04f, 0f),
+                new Vector3(Mathf.Abs(postX), 0.08f, 0.12f), shell));
+            solids.Add(CreateBox(machine, "Post", new Vector3(postX, (0.08f + dialY) * 0.5f, 0f),
+                new Vector3(0.05f, dialY - 0.08f, 0.05f), shell));
+
             var face = new GameObject("Face").transform;
             face.SetParent(machine, false);
-            face.localPosition = new Vector3(0f, height + config.scalesDialHeight, -0.22f);
-            face.localRotation = Quaternion.Euler(-20f, 180f, 0f);
+            face.localPosition = new Vector3(postX, dialY, 0.03f);
+            face.localRotation = Quaternion.Euler(DialTiltUp, 180f, 0f);
 
             Transform needle = Visual.StationKit.Dial(
                 face, config.scalesDialRadius,
@@ -490,11 +511,19 @@ namespace BoxCo.Gameplay
                 GreyboxMaterials.Shared(config.scalesHeavyColor),
                 GreyboxMaterials.Shared(config.scalesNeedleColor));
 
+            // Every solid of the machine stands for its pan while a box is in the hands; with empty hands the
+            // piece answers as before («Весы переставляют рохлей»).
+            SurfaceProxy.Mark(surface, solids.ToArray());
+
             station.gameObject.AddComponent<Scales>().Configure(surface, needle);
             return station;
         }
 
-        private static void CreateBox(Transform parent, string name, Vector3 centre, Vector3 size, Material material)
+        // How far the scales' dial is tipped up from upright, degrees: from a dial at about 1.25 m to eyes at 1.7 m
+        // a metre or so away, which is where somebody putting a box on the pan stands.
+        private const float DialTiltUp = 20f;
+
+        private static Transform CreateBox(Transform parent, string name, Vector3 centre, Vector3 size, Material material)
         {
             GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
             box.name = name;
@@ -502,6 +531,7 @@ namespace BoxCo.Gameplay
             box.transform.localPosition = centre;
             box.transform.localScale = size;
             box.GetComponent<MeshRenderer>().sharedMaterial = material;
+            return box.transform;
         }
     }
 }

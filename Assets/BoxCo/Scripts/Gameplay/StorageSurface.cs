@@ -19,6 +19,9 @@ namespace BoxCo.Gameplay
     /// Every check takes the quarter turn the box would stand at, because boxes are not square: which
     /// cells a box needs depends on which way round it goes down.
     ///
+    /// The aim reaches a surface only through a solid inside it or one marked for it
+    /// (<see cref="SurfaceProxy"/>, which spells out the rule). Whoever builds a surface owns that.
+    ///
     /// A placement is asked for in one step by <see cref="FindPlacement"/> - the turn, the cell and whether
     /// it fits - and the host runs the same <see cref="CanPlace"/> on what the client sends, so the ghost,
     /// the prediction and the host's answer cannot disagree about the rules.
@@ -78,6 +81,11 @@ namespace BoxCo.Gameplay
             ShelfId = id;
             SurfaceRegistry.RegisterShelf(id, this);
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        // After everything around it has been built, one frame on.
+        private void Start() => SurfaceProxy.Audit(this);
+#endif
 
         public Vector2Int Cells => cells;
         public int HeadroomCells => headroomCells;
