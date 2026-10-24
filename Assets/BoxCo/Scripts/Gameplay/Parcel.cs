@@ -839,7 +839,8 @@ namespace BoxCo.Gameplay
         }
 
         [ServerRpc(RequireOwnership = false)]
-        public void ServerRequestRelease(Vector3 impulse, bool breakStack, NetworkConnection sender = null)
+        public void ServerRequestRelease(Vector3 impulse, bool breakStack, Vector3 facing,
+            NetworkConnection sender = null)
         {
             NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
             if (player == null || player.Carrier == null || player.Carrier.Carried != this)
@@ -850,6 +851,9 @@ namespace BoxCo.Gameplay
 
             player.Carrier.SetCarried(null);
             LastHandledBy = sender.ClientId;
+
+            // Before the tower comes apart, so every box of a thrown one starts from the clear spot too.
+            MoveClearOf(player, facing);
 
             // A thrown tower comes apart in the air; a tower let go of stays together as it falls.
             if (breakStack)
@@ -867,6 +871,86 @@ namespace BoxCo.Gameplay
             }
 
             ServerRelease(impulse);
+        }
+
+        /// <summary>
+        /// C202: where a box leaving the hands starts. The held view draws it wherever it fits the screen, and
+        /// on the host's own player that can be low, far or inside a wall, so it is not used: the whole stack
+        /// goes in front of the player at chest height and is pulled back toward them until it touches
+        /// nothing, with its bottom above whatever floor is under it. The pose is upright already
+        /// (<see cref="ParcelCarrier.SetCarried"/>); only the position changes.
+        /// </summary>
+        internal void MoveClearOf(NetworkPlayer player, Vector3 facing)
+        {
+            DepotGreyboxConfig config = GameContext.Instance != null && GameContext.Instance.Registry != null
+                ? GameContext.Instance.Registry.Greybox
+                : null;
+            if (config == null || !HeldItemView.MeasureBounds(transform, out Bounds local))
+            {
+                return;
+            }
+
+            // Only the owner's view knows where they are looking; it can only choose a direction, never a place.
+            facing.y = 0f;
+            if (facing.sqrMagnitude < 0.0001f)
+            {
+                facing = player.transform.forward;
+                facing.y = 0f;
+            }
+
+            facing.Normalize();
+
+            // A predicted release has already made the stack solid again, and it must not stand in its own way.
+            SetStackCollidersEnabled(false);
+            Quaternion rotation = transform.rotation;
+            Vector3 extents = Vector3.Scale(local.extents, transform.lossyScale);
+            float clearance = config.releaseClearance;
+            Vector3 half = extents + Vector3.one * clearance;
+            Vector3 feet = player.transform.position;
+            int mask = Physics.DefaultRaycastLayers & ~HeldItemView.Mask;
+
+            const float step = 0.05f;
+            float reach = Mathf.Max(0f, config.releaseReach);
+            Vector3 centre = feet + Vector3.up * config.releaseHeight;
+            for (float distance = reach; ; distance = Mathf.Max(0f, distance - step))
+            {
+                centre = feet + facing * distance + Vector3.up * config.releaseHeight;
+
+                // A tall tower would start with its bottom in the floor: lift it onto whatever is under it.
+                Vector3 above = centre + Vector3.up * extents.y;
+                if (Physics.Raycast(above, Vector3.down, out RaycastHit floor, extents.y * 2f + config.releaseHeight,
+                        mask, QueryTriggerInteraction.Ignore))
+                {
+                    centre.y = Mathf.Max(centre.y, floor.point.y + extents.y + clearance);
+                }
+
+                if (distance <= 0f || IsClear(centre, half, rotation, mask, player))
+                {
+                    break;
+                }
+            }
+
+            transform.position = centre - rotation * Vector3.Scale(local.center, transform.lossyScale);
+            SetStackCollidersEnabled(State != ParcelState.Held);
+            Physics.SyncTransforms();
+        }
+
+        private static readonly Collider[] ClearBuffer = new Collider[16];
+
+        /// <summary>Nothing but the releasing player in the box's way. The held stack's colliders are off.</summary>
+        private static bool IsClear(Vector3 centre, Vector3 half, Quaternion rotation, int mask, NetworkPlayer player)
+        {
+            int count = Physics.OverlapBoxNonAlloc(centre, half, ClearBuffer, rotation, mask,
+                QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < count; i++)
+            {
+                if (ClearBuffer[i].GetComponentInParent<NetworkPlayer>() != player)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>Server side release, also used when a stack is knocked apart.</summary>

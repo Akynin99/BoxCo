@@ -210,7 +210,21 @@ namespace BoxCo.Gameplay
                 }
             }
 
-            _targetYaw = Mathf.Clamp(_targetYaw + delta.x, -left, right);
+            _targetYaw += delta.x;
+            if (!driving)
+            {
+                // C200: past the head's limit the body turns with it, so turning on the spot never stops dead.
+                // Deviates from §10's "the body turns only with WASD"; the head still leads by up to the limit.
+                float overflow = _targetYaw > right ? _targetYaw - right : _targetYaw < -left ? _targetYaw + left : 0f;
+                if (overflow != 0f)
+                {
+                    transform.Rotate(0f, overflow, 0f, Space.World);
+                    _targetYaw -= overflow;
+                    _yaw -= overflow;
+                }
+            }
+
+            _targetYaw = Mathf.Clamp(_targetYaw, -left, right);
             _targetPitch = Mathf.Clamp(_targetPitch - delta.y, -up, down);
             _yaw = Mathf.Clamp(Mathf.SmoothDampAngle(_yaw, _targetYaw, ref _yawVelocity, smooth), -left, right);
             _pitch = Mathf.Clamp(Mathf.SmoothDampAngle(_pitch, _targetPitch, ref _pitchVelocity, smooth), -up, down);

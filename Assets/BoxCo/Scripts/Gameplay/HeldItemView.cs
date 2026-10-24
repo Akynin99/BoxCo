@@ -270,9 +270,22 @@ namespace BoxCo.Gameplay
         {
             centre = Vector3.zero;
             side = 0.3f;
-            if (item == null)
+            if (!MeasureBounds(item, out Bounds bounds))
             {
                 return;
+            }
+
+            centre = bounds.center;
+            side = Mathf.Max(0.05f, bounds.size.x, bounds.size.y, bounds.size.z);
+        }
+
+        /// <summary>Everything that draws under an item, as one box in the item's own space.</summary>
+        public static bool MeasureBounds(Transform item, out Bounds bounds)
+        {
+            bounds = new Bounds();
+            if (item == null)
+            {
+                return false;
             }
 
             List<Renderer> renderers = MeasureBuffer;
@@ -280,7 +293,6 @@ namespace BoxCo.Gameplay
 
             Matrix4x4 toItem = item.worldToLocalMatrix;
             bool any = false;
-            var bounds = new Bounds();
 
             foreach (Renderer renderer in renderers)
             {
@@ -314,13 +326,7 @@ namespace BoxCo.Gameplay
                 }
             }
 
-            if (!any)
-            {
-                return;
-            }
-
-            centre = bounds.center;
-            side = Mathf.Max(0.05f, bounds.size.x, bounds.size.y, bounds.size.z);
+            return any;
         }
 
         /// <summary>A point on the screen at a depth, in the camera's own space. y is from the bottom.</summary>

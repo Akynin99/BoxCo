@@ -442,10 +442,11 @@ namespace BoxCo.Gameplay
             _view?.ApplyLayers();
 
             // Nothing in the hands, nothing on screen (§10): the arm exists only while it is holding
-            // something - a box or a tool - and it goes out of the way of the power bar.
+            // a tool - and it goes out of the way of the power bar. C201: never under a box, whose fitted
+            // distance puts the hand inside it; the avatar others see keeps its own arm.
             if (_arm != null)
             {
-                _arm.gameObject.SetActive(_kind.HasValue && !charging);
+                _arm.gameObject.SetActive(_kind.HasValue && _kind != HeldItemKind.Box && !charging);
             }
 
             if (charging && _gauge != null)
@@ -594,7 +595,8 @@ namespace BoxCo.Gameplay
             {
                 Parcel parcel = Carried;
                 parcel.PredictPlacement(ParcelPlacement.Loose);
-                parcel.ServerRequestRelease(Vector3.zero, breakStack: false);
+                parcel.MoveClearOf(_player, Facing);
+                parcel.ServerRequestRelease(Vector3.zero, breakStack: false, Facing);
             }
         }
 
@@ -606,8 +608,12 @@ namespace BoxCo.Gameplay
                 // second simulation guessing at it would only have to be corrected.
                 Parcel parcel = Carried;
                 parcel.PredictPlacement(ParcelPlacement.Loose);
-                parcel.ServerRequestRelease(direction.normalized * speed, breakStack: true);
+                parcel.MoveClearOf(_player, Facing);
+                parcel.ServerRequestRelease(direction.normalized * speed, breakStack: true, Facing);
             }
         }
+
+        /// <summary>Where the player is looking, for the host to start a released box in front of them.</summary>
+        private Vector3 Facing => _eye != null ? _eye.forward : transform.forward;
     }
 }
