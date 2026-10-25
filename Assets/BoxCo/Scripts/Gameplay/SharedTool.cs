@@ -37,9 +37,10 @@ namespace BoxCo.Gameplay
         private ToolKind _kind;
         private Transform _home;
         private Collider _collider;
-        private Transform _drum;
-        private int _drumFaces;
-        private int _drumVersion = -1;
+        private Visual.StampFace _face;
+        private int _faceSlots = 1;
+        private int _previewSlot;
+        private int _previewFrame = -10;
         private int _shownHolder = -2;
         private bool _hidden;
 
@@ -78,28 +79,29 @@ namespace BoxCo.Gameplay
             }
         }
 
-        /// <summary>A tool with something to read on it: the drum the selected drawing is rolled round to.</summary>
-        public void ConfigureDrum(Transform drum, int drumFaces)
+        /// <summary>A tool with something to read on it: the card on the stamp's back.</summary>
+        public void ConfigureFace(Visual.StampFace face, int slots)
         {
-            _drum = drum;
-            _drumFaces = Mathf.Max(1, drumFaces);
+            _face = face;
+            _faceSlots = Mathf.Max(1, slots);
         }
 
-        /// <summary>Turns the drum so the given slot is the one facing the player.</summary>
+        /// <summary>
+        /// Shows a slot on the card this frame - the one being rolled to in the holder's close look. Without
+        /// a call the card shows the session's selected slot, which is what every other machine sees.
+        /// </summary>
         public void ShowSlot(int slot)
         {
-            if (_drum != null)
-            {
-                _drum.localRotation = Quaternion.Euler(ToolKit.StampDrumRestAngle - 360f / _drumFaces * slot, 0f, 0f);
-            }
+            _previewSlot = slot;
+            _previewFrame = Time.frameCount;
+            _face?.Show(slot, _faceSlots);
         }
 
         private void Update()
         {
-            if (_drum != null && _drumVersion != Visual.StampSlots.DrawingVersion)
+            if (_face != null && Time.frameCount - _previewFrame > 1 && GameSession.Instance != null)
             {
-                Visual.StampSlots.RefreshDrum(_drum);
-                _drumVersion = Visual.StampSlots.DrawingVersion;
+                _face.Show(GameSession.Instance.StampSlot, _faceSlots);
             }
 
             int holder = Holder;
@@ -348,14 +350,14 @@ namespace BoxCo.Gameplay
             PartKit.Box(seat, "Rest", new Vector3(0f, 0.08f, -0.13f), new Vector3(0.11f, 0.16f, 0.012f), steel, 0.004f);
 
             // A copy of the stamp for the cradle to show; the real one is never moved off its owner's hand.
-            Transform dummy = ToolKit.Stamp(seat, theme, config.stampInkColor, balance.stampSlots, out Transform drum);
+            Transform dummy = ToolKit.Stamp(seat, theme, config.stampInkColor, balance.stampSlots, out Visual.StampFace face);
             Object.Destroy(dummy.GetComponent<Collider>());
 
             var probe = holder.gameObject.AddComponent<BoxCollider>();
             probe.center = new Vector3(0f, 0.1f, 0f);
             probe.size = new Vector3(0.17f, 0.2f, 0.17f);
 
-            holder.gameObject.AddComponent<StampHolder>().Configure(dummy, drum, balance.stampSlots);
+            holder.gameObject.AddComponent<StampHolder>().Configure(dummy, face, balance.stampSlots);
         }
 
         /// <summary>
@@ -468,11 +470,11 @@ namespace BoxCo.Gameplay
             home.localPosition = at;
 
             Transform tool;
-            Transform drum = null;
+            Visual.StampFace face = null;
             switch (kind)
             {
                 case ToolKind.Stamp:
-                    tool = ToolKit.Stamp(home, theme, config.stampInkColor, balance.stampSlots, out drum);
+                    tool = ToolKit.Stamp(home, theme, config.stampInkColor, balance.stampSlots, out face);
                     home.localRotation = Quaternion.Euler(-25f, 0f, 0f);
                     break;
 
@@ -489,7 +491,7 @@ namespace BoxCo.Gameplay
             shared.Configure(kind, home);
             if (kind == ToolKind.Stamp)
             {
-                shared.ConfigureDrum(drum, balance.stampSlots);
+                shared.ConfigureFace(face, balance.stampSlots);
             }
         }
 

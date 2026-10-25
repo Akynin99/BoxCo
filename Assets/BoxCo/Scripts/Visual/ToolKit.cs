@@ -12,15 +12,14 @@ namespace BoxCo.Visual
     public static class ToolKit
     {
         /// <summary>
-        /// The stamp: a triggerless applicator, the print pad at the muzzle, and the drum of drawings in a
-        /// housing at the rear where a hammer would be, showing one drawing through one window.
+        /// The stamp: a pistol with no hammer and no trigger, the print pad at the muzzle, and on its back a
+        /// card showing the drawing it will print and "slot / slots" under it.
         ///
-        /// The drum is a real wheel with the drawings on its faces, not a menu - §02.1 wants the
-        /// current symbol readable on the device itself, with no screen anywhere. Returned separately
-        /// so the thing that scrolls it can turn it. Only the face in the window is visible: an open drum
-        /// showed the slot opposite the selected one as well, which read as two drawings at once.
+        /// §02.1 wants the current symbol readable on the device itself, with no screen anywhere. The card
+        /// stands a centimetre clear of the rear face so nothing of the body can ever cover it, and it is light
+        /// because the ink is dark. Returned separately so whoever owns the stamp can say which slot to show.
         /// </summary>
-        public static Transform Stamp(Transform parent, VisualTheme theme, Color ink, int slots, out Transform drum)
+        public static Transform Stamp(Transform parent, VisualTheme theme, Color ink, int slots, out StampFace face)
         {
             var root = new GameObject("Stamp").transform;
             root.SetParent(parent, false);
@@ -28,46 +27,43 @@ namespace BoxCo.Visual
             Material shell = MaterialKit.Matte(theme.metalDark);
             Material grip = MaterialKit.Matte(theme.rubber);
             Material pad = MaterialKit.Matte(ink);
+            Material card = MaterialKit.Matte(theme.label);
 
             PartKit.Box(root, "Slide", new Vector3(0f, 0.14f, 0.035f), new Vector3(0.085f, 0.06f, 0.23f), shell, 0.012f);
+
+            // A taller block at the back, so the rear face is big enough to stand for the card.
+            PartKit.Box(root, "Rear", new Vector3(0f, 0.15f, StampRearZ + 0.01f), new Vector3(0.085f, 0.09f, 0.02f), shell, 0.008f);
             PartKit.Box(root, "Grip", new Vector3(0f, 0.035f, -0.035f), new Vector3(0.06f, 0.15f, 0.065f), grip, 0.01f)
                 .transform.localRotation = Quaternion.Euler(-17f, 0f, 0f);
             PartKit.Box(root, "Muzzle", new Vector3(0f, 0.14f, 0.16f), new Vector3(0.07f, 0.055f, 0.04f), shell);
             PartKit.Box(root, "PrintPad", new Vector3(0f, 0.14f, 0.183f), new Vector3(0.062f, 0.048f, 0.008f), pad);
 
-            // The drum: one flat face per slot around an axle running across the tool. A roll of the mouse
-            // brings the next drawing round into the window, whose direction is StampWindowNormal.
-            drum = new GameObject("Drum").transform;
-            drum.SetParent(root, false);
-            drum.localPosition = StampDrumCentre;
-            drum.localRotation = Quaternion.Euler(StampDrumRestAngle, 0f, 0f);
+            // The card, StampFaceGap behind the rear face, facing back (-Z) toward whoever holds the stamp.
+            var display = new GameObject("Display").transform;
+            display.SetParent(root, false);
+            display.localPosition = new Vector3(0f, 0.15f, StampRearZ - StampFaceGap);
+            display.localRotation = Quaternion.LookRotation(StampFaceNormal, StampFaceUp);
 
-            BuildDrumHousing(root, shell);
+            // In the display's frame +Z points away from the stamp, so things nearer the viewer have larger z.
+            PartKit.Box(display, "Card", new Vector3(0f, 0f, -0.001f), new Vector3(0.075f, 0.085f, 0.002f), card);
 
-            slots = Mathf.Max(1, slots);
-            float radius = 0.05f;
-            PartKit.Cylinder(drum, "Core", Vector3.zero, radius * 0.55f, 0.07f, shell, 8)
-                .transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+            // MeshKit.Decal's visible side is its -Z (its winding matches Unity's own Quad, whatever its comment
+            // says), so each quad is turned half round to show that side to the viewer - which also keeps the
+            // texture's left on the viewer's left, so the count does not read mirrored.
+            Quaternion facingViewer = Quaternion.Euler(0f, 180f, 0f);
 
-            for (int i = 0; i < slots; i++)
-            {
-                float angle = 360f / slots * i;
-                Quaternion facing = Quaternion.Euler(angle, 0f, 0f);
-                Vector3 outward = facing * Vector3.up;
-                Vector3 imageUp = facing * Vector3.forward;
+            GameObject drawing = PartKit.Place(display, "Drawing", new Vector3(0f, 0.0135f, 0.0015f), MeshKit.Decal(), pad);
+            drawing.transform.localRotation = facingViewer;
+            drawing.transform.localScale = new Vector3(0.055f, 0.055f, 1f);
 
-                Material face = StampSlots.MaterialOf(i, StampSlots.LatestRevision(i));
-                GameObject plate = PartKit.Place(drum, $"Slot_{i}", outward * (radius + 0.002f),
-                    MeshKit.Decal(), face != null ? face : pad);
+            // The count's texture is 512 x 96, so the quad keeps that shape.
+            GameObject count = PartKit.Place(display, "Count", new Vector3(0f, -0.0315f, 0.0015f), MeshKit.Decal(), pad);
+            count.transform.localRotation = facingViewer;
+            count.transform.localScale = new Vector3(0.065f, 0.065f * 96f / 512f, 1f);
 
-                plate.transform.localRotation = Quaternion.LookRotation(outward, imageUp);
-                plate.transform.localScale = new Vector3(0.075f, 0.075f, 1f);
-
-                // A backing plate behind each drawing, or the drum would be a ring of floating symbols.
-                PartKit.Box(drum, $"Face_{i}", outward * radius * 0.86f,
-                    new Vector3(0.078f, 0.078f, 0.005f), shell)
-                    .transform.localRotation = Quaternion.LookRotation(outward, imageUp);
-            }
+            face = display.gameObject.AddComponent<StampFace>();
+            face.Configure(drawing.GetComponent<Renderer>(), count.GetComponent<Renderer>(), ink);
+            face.Show(0, slots);
 
             var probe = root.gameObject.AddComponent<BoxCollider>();
             probe.center = new Vector3(0f, 0.105f, 0.035f);
@@ -76,60 +72,17 @@ namespace BoxCo.Visual
             return root;
         }
 
-        /// <summary>
-        /// A closed box around the drum, square to the window, open only in the window itself: four bars
-        /// framing it on the front and full walls everywhere else.
-        /// </summary>
-        private static void BuildDrumHousing(Transform root, Material shell)
-        {
-            var housing = new GameObject("DrumHousing").transform;
-            housing.SetParent(root, false);
-            housing.localPosition = StampDrumCentre;
+        /// <summary>The stamp's rear face, in its own frame. The card stands behind it.</summary>
+        public const float StampRearZ = -0.08f;
 
-            // Local +Z is the window's outward normal, local +Y the drawing's up.
-            housing.localRotation = Quaternion.LookRotation(StampWindowNormal, StampWindowUp);
+        /// <summary>How far behind the rear face the card stands, so the body never covers it.</summary>
+        public const float StampFaceGap = 0.01f;
 
-            const float inner = 0.068f;
-            const float wall = 0.006f;
-            const float outer = inner + wall;
-            const float window = 0.064f;
-            float bar = outer - window * 0.5f;
+        /// <summary>The card's outward direction in the stamp's frame: straight back toward the holder.</summary>
+        public static readonly Vector3 StampFaceNormal = Vector3.back;
 
-            PartKit.Box(housing, "Back", new Vector3(0f, 0f, -inner - wall * 0.5f),
-                new Vector3(outer * 2f, outer * 2f, wall), shell);
-            foreach (int s in new[] { -1, 1 })
-            {
-                PartKit.Box(housing, "Side", new Vector3(s * (inner + wall * 0.5f), 0f, 0f),
-                    new Vector3(wall, outer * 2f, inner * 2f), shell);
-                PartKit.Box(housing, "Cap", new Vector3(0f, s * (inner + wall * 0.5f), 0f),
-                    new Vector3(inner * 2f, wall, inner * 2f), shell);
-
-                // The window's frame: bars above and below, then left and right between them.
-                PartKit.Box(housing, "Frame", new Vector3(0f, s * (window * 0.5f + bar * 0.5f), inner + wall * 0.5f),
-                    new Vector3(outer * 2f, bar, wall), shell);
-                PartKit.Box(housing, "Frame", new Vector3(s * (window * 0.5f + bar * 0.5f), 0f, inner + wall * 0.5f),
-                    new Vector3(bar, window, wall), shell);
-            }
-        }
-
-        /// <summary>
-        /// Rest angle of the drum about its axle, chosen so slot 0's face (drum +Y) points along
-        /// <see cref="StampWindowNormal"/>: rotating +Y by -60° about X gives (0, 0.5, -0.866). Anything that
-        /// shows a slot turns the drum to this minus the slot's own angle.
-        /// </summary>
-        public const float StampDrumRestAngle = -60f;
-
-        /// <summary>Where the drum's axle runs, in the stamp's own frame: the rear top, where a hammer would be.</summary>
-        public static readonly Vector3 StampDrumCentre = new Vector3(0f, 0.195f, -0.105f);
-
-        /// <summary>
-        /// The window's outward direction in the stamp's frame: back toward the holder's wrist and 30° up.
-        /// Whatever presents the stamp to a camera aims this at the eye.
-        /// </summary>
-        public static readonly Vector3 StampWindowNormal = new Vector3(0f, 0.5f, -0.8660254f);
-
-        /// <summary>The drawing's up as seen through the window, in the stamp's frame (drum +Z at rest).</summary>
-        public static readonly Vector3 StampWindowUp = new Vector3(0f, 0.8660254f, 0.5f);
+        /// <summary>The card's up in the stamp's frame.</summary>
+        public static readonly Vector3 StampFaceUp = Vector3.up;
 
         /// <summary>Tip to rubber, in metres. The editor stands the pencil half of this above the paper.</summary>
         public const float PencilLength = 0.14f;

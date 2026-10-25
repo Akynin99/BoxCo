@@ -91,29 +91,6 @@ namespace BoxCo.Visual
             return list[Mathf.Clamp(revision, 0, list.Count - 1)];
         }
 
-        /// <summary>Redrawing a slot replaces the image on both physical drums without changing old prints.</summary>
-        public static void RefreshDrum(Transform drum)
-        {
-            if (drum == null)
-            {
-                return;
-            }
-
-            for (int i = 0; i < Count; i++)
-            {
-                Transform plate = drum.Find($"Slot_{i}");
-                if (plate == null || !plate.TryGetComponent(out Renderer renderer))
-                {
-                    continue;
-                }
-
-                Material material = MaterialOf(i, LatestRevision(i));
-                if (renderer.sharedMaterial != material)
-                {
-                    renderer.sharedMaterial = material;
-                }
-            }
-        }
 
         public static Material WetMaterialOf(int slot, int revision)
         {

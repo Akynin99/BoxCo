@@ -614,7 +614,8 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 | F2 — camera at the head's limit, the hand, the held box | ✅ merged | 1a77c3d, c83276b |
 | F3 — outdoor ground, gate, prints, jack, customers, F2 debug view | ✅ merged | c543607…0d9eb68 |
 | F4 — the stamp as a triggerless pistol, a visible smudge | ✅ merged | 25b7858 |
-| F5 — the stamp's drum in a housing with one window, aimed at the eye | ✅ done by the orchestrator on master | — |
+| F5 — the stamp's drum in a housing with one window, aimed at the eye | superseded by F6 | b197063 |
+| F6 — the stamp's card: the selected drawing and "N/M" on its back | ✅ done by the orchestrator on master | — |
 
 ### T01 (C40–C44)
 
@@ -911,6 +912,24 @@ ceiling in the close look and the slot opposite it showed underneath.
   Checked numerically (70° FOV, 16:9): the window's normal points at the eye in both poses (0.0° off); in the carry pose
   the muzzle points forward-right and a little up, in the close look 30° up.
 - **C232.** The mouse never turns the stamp in the close look (it rolls the drum), so the aim holds.
+
+**F6 (C233–C236)** — fourth round, 25 October 2026, on master. Even through a window the selected drawing could not be
+told apart; the user asked for no drum at all.
+- **C233. No drum.** The stamp is the pistol body only (pad at the muzzle). On its back a light card shows the selected
+  drawing and under it `slot/slots` («2/4»), so which drawing will print is read, not guessed. The card stands 1 cm
+  behind the rear face (`ToolKit.StampRearZ`, `StampFaceGap`), the drawing 1.15 cm, so nothing of the body covers it;
+  the card is light because the ink is dark. `Visual/StampFace` draws it; whoever owns the stamp says which slot.
+- **C234. Which slot the card shows.** The session's selected slot on every machine; while its holder rolls in the
+  close look, the slot being rolled to (`SharedTool.ShowSlot`, one frame at a time). The desk holder's copy shows the
+  session's slot. Redrawn when a drawing changes (`StampSlots.DrawingVersion`).
+- **C235. The held stamp is aimed** with F5's `HeldItemView.FaceEye`, now at the card's normal (straight back): the
+  card faces the eye in the carry pose and the close look, and the muzzle points straight away from the eye.
+- **C236. `MeshKit.Decal` is visible from its −Z side**, not +Z as its comment says (its winding is Unity's Quad's,
+  and decals cull back faces). The card's quads are turned 180° so the visible side faces the viewer and the count is
+  not mirrored. This is also why the old drum showed "a second drawing": the near plate was culled and the far
+  plate's inner side showed through. `MeshKit.Decal`'s comment is wrong; its other users (the stamp editor's strip)
+  were verified in play as they are, so the mesh itself is left alone. Digits and «/» added to `ParcelPrintKit`'s
+  raster alphabet.
 
 ### T13 (C160–C169)
 

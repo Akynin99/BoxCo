@@ -1,6 +1,6 @@
 # F5 — The stamp shows one drawing, facing the eye, by construction
 
-**Third playtest round, 25 October 2026. Done by the orchestrator directly on master — see TECH_PLAN §12, F5.** Runs alone. Reserved: C230–C239, script GUIDs b0c001a0–b0c001af, asset
+**Third playtest round, 25 October 2026. Done by the orchestrator directly on master, then superseded by F6 (no drum; a card on the back) — see TECH_PLAN §12.** Runs alone. Reserved: C230–C239, script GUIDs b0c001a0–b0c001af, asset
 GUIDs b0c10160–b0c1016f.
 
 Read `Docs/TASKS/README.md`, `Docs/TECH_PLAN.md` §12 (T07 C100–C105, F2 C204, F4 C220–C221) and

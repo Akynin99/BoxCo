@@ -131,18 +131,17 @@ namespace BoxCo.Gameplay
         public static StampHolder Instance { get; private set; }
 
         private Transform _dummy;
-        private Transform _drum;
+        private StampFace _face;
         private int _faces = 1;
-        private int _drumVersion = -1;
         private SharedTool _stamp;
 
         /// <summary>The stamp is seated here, by the person at this machine.</summary>
         public bool IsDocked { get; private set; }
 
-        public void Configure(Transform dummy, Transform drum, int faces)
+        public void Configure(Transform dummy, StampFace face, int faces)
         {
             _dummy = dummy;
-            _drum = drum;
+            _face = face;
             _faces = Mathf.Max(1, faces);
             ShowSeated(false);
         }
@@ -184,16 +183,8 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            // The drum is locked on the drawing that was chosen: the copy shows the same one the real stamp has.
-            if (_drum != null)
-            {
-                _drum.localRotation = Quaternion.Euler(ToolKit.StampDrumRestAngle - 360f / _faces * session.StampSlot, 0f, 0f);
-                if (_drumVersion != StampSlots.DrawingVersion)
-                {
-                    StampSlots.RefreshDrum(_drum);
-                    _drumVersion = StampSlots.DrawingVersion;
-                }
-            }
+            // The copy shows the same drawing the real stamp has.
+            _face?.Show(session.StampSlot, _faces);
         }
 
         private bool IsFarFrom(NetworkPlayer player)

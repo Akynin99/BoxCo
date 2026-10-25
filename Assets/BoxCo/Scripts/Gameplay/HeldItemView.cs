@@ -173,12 +173,12 @@ namespace BoxCo.Gameplay
             Quaternion carryTurn = Quaternion.Euler(pose.carryAngles);
             Quaternion lookTurn = Quaternion.Euler(pose.inspectAngles);
 
-            // The stamp is aimed rather than angled: its window turns to face the eye from wherever the item
-            // sits, with the drawing upright. Hand-picked angles missed twice; this cannot.
+            // The stamp is aimed rather than angled: the card on its back turns to face the eye from wherever
+            // the item sits, upright, so the muzzle points straight away. Hand-picked angles missed twice.
             if (kind.Value == HeldItemKind.Stamp)
             {
-                carryTurn = FaceEye(carry, Visual.ToolKit.StampWindowNormal, Visual.ToolKit.StampWindowUp);
-                lookTurn = FaceEye(look, Visual.ToolKit.StampWindowNormal, Visual.ToolKit.StampWindowUp);
+                carryTurn = FaceEye(carry, Visual.ToolKit.StampFaceNormal, Visual.ToolKit.StampFaceUp);
+                lookTurn = FaceEye(look, Visual.ToolKit.StampFaceNormal, Visual.ToolKit.StampFaceUp);
             }
 
             Quaternion rotation = Quaternion.Slerp(carryTurn, lookTurn, toLook);
