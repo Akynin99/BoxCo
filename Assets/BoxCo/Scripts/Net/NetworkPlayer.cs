@@ -185,6 +185,7 @@ namespace BoxCo.Net
                 // Added here rather than authored on the prefab: it is meaningless on a remote avatar, and a
                 // component that must be dragged on by hand is a component that will be missing one day.
                 gameObject.AddComponent<PauseMenu>();
+                gameObject.AddComponent<GameConsole>();
             }
 
             _bodyRenderers = PlayerBodyBuilder.Build(transform, OwnerId, bodyHeight, bodyRadius);
