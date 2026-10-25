@@ -83,7 +83,8 @@ Assets/BoxCo/
   Scripts/UI/         menus and hud, all UI Toolkit
   Prefabs/            networked prefabs (player, session, customer, parcel); everything else is data
   Content/            authored content assets (configs)
-  Art/                authored art — the sky shader and its material, referenced from configs
+  Art/                authored art — the sky shader and its material; Art/Models: generated models that
+                      replace procedural pieces, one folder per piece id (Docs/MODELS.md)
   UI/                 UXML screens, one USS, the theme — text files, edited like code
   Resources/          DefinitionRegistry, UiCatalog and GreyboxBase.mat — loaded by name at startup
   Scenes/             Boot (services and the main menu) and Depot (the mail car and the depot floor)

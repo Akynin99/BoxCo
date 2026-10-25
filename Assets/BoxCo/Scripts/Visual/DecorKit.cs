@@ -11,6 +11,9 @@ namespace BoxCo.Visual
     /// Pure look, like every kit here: no colliders and no state. Whatever a player must not walk through
     /// is made solid by the builder that places it, which also knows where it stands. Every piece stands on
     /// its own origin on the floor and faces its local +Z.
+    ///
+    /// Each piece is replaceable by an authored model under its own name (`ModelSwap`, Docs/MODELS.md): what
+    /// is built here stays as the fallback and as the size the model is fitted to.
     /// </summary>
     public static class DecorKit
     {
@@ -77,7 +80,7 @@ namespace BoxCo.Visual
                 new Vector3(0.6f, 0.06f, 0.06f), feet);
             PartKit.Box(root, "Foot", new Vector3(half - SofaShortArm + 0.2f, 0.03f, 0f),
                 new Vector3(0.06f, 0.06f, 0.6f), feet);
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         /// <summary>A low wooden table in front of the sofa, with a magazine on it.</summary>
@@ -94,7 +97,7 @@ namespace BoxCo.Visual
             PartKit.Box(root, "Magazine", new Vector3(0.2f, size.y + 0.006f, 0.05f),
                 new Vector3(0.22f, 0.01f, 0.3f), MaterialKit.Matte(theme.paintRed)).transform.localRotation =
                 Quaternion.Euler(0f, 12f, 0f);
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         /// <summary>A swivel office chair: a star foot, a gas column, a seat and a back on the -Z side.</summary>
@@ -114,7 +117,7 @@ namespace BoxCo.Visual
             PartKit.Cylinder(root, "Column", new Vector3(0f, 0.25f, 0f), 0.03f, 0.36f, metal, 8);
             PartKit.Box(root, "Seat", new Vector3(0f, 0.46f, 0f), new Vector3(0.48f, 0.08f, 0.46f), dark, 0.03f);
             PartKit.Box(root, "Back", new Vector3(0f, 0.78f, -0.22f), new Vector3(0.44f, 0.52f, 0.06f), dark, 0.03f);
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         /// <summary>A floor plant: a pot and a loose crown of leaves.</summary>
@@ -130,7 +133,7 @@ namespace BoxCo.Visual
             PartKit.Sphere(root, "Crown", new Vector3(0f, 0.95f, 0f), 0.3f, leaves);
             PartKit.Sphere(root, "Crown", new Vector3(0.14f, 0.78f, 0.08f), 0.2f, MaterialKit.Matte(green * 0.9f));
             PartKit.Sphere(root, "Crown", new Vector3(-0.12f, 0.8f, -0.1f), 0.22f, leaves);
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         /// <summary>
@@ -172,7 +175,7 @@ namespace BoxCo.Visual
                     MaterialKit.Matte(fruit[i]));
             }
 
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         /// <summary>A water cooler: a cabinet with two taps on the +Z side and a blue bottle on top.</summary>
@@ -190,7 +193,7 @@ namespace BoxCo.Visual
                 new Vector3(0.2f, 0.02f, 0.08f), MaterialKit.Matte(theme.metalDark));
             PartKit.Cylinder(root, "Bottle", new Vector3(0f, body + 0.2f, 0f), 0.14f, 0.4f,
                 MaterialKit.Translucent(new Color(theme.paintBlue.r, theme.paintBlue.g, theme.paintBlue.b, 0.6f)), 12);
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         /// <summary>
@@ -212,7 +215,7 @@ namespace BoxCo.Visual
             seat = new GameObject("Seat").transform;
             seat.SetParent(root, false);
             seat.localPosition = new Vector3(0f, ChairSeatHeight, 0.02f);
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         /// <summary>A cash register for the counter top: a body, a keypad and a little screen facing -Z.</summary>
@@ -228,7 +231,7 @@ namespace BoxCo.Visual
             PartKit.Box(root, "Screen", new Vector3(0f, 0.27f, -0.13f), new Vector3(0.22f, 0.12f, 0.03f),
                 MaterialKit.Emissive(theme.paintGreen * 0.7f));
             PartKit.Box(root, "Neck", new Vector3(0f, 0.18f, -0.13f), new Vector3(0.05f, 0.1f, 0.03f), body);
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         /// <summary>A small pedal bin.</summary>
@@ -238,7 +241,7 @@ namespace BoxCo.Visual
             PartKit.Cylinder(root, "Body", new Vector3(0f, 0.22f, 0f), 0.15f, 0.44f, MaterialKit.Matte(theme.metal), 12);
             PartKit.Cylinder(root, "Lid", new Vector3(0f, 0.455f, 0f), 0.155f, 0.03f,
                 MaterialKit.Matte(theme.metalDark), 12);
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         /// <summary>An open laptop: the base on the origin, the screen hinged up at its -Z edge.</summary>
@@ -258,7 +261,7 @@ namespace BoxCo.Visual
             PartKit.Box(hinge, "Back", new Vector3(0f, 0.11f, -0.006f), new Vector3(0.34f, 0.22f, 0.012f), shell, 0.004f);
             PartKit.Box(hinge, "Screen", new Vector3(0f, 0.11f, 0.001f), new Vector3(0.3f, 0.18f, 0.002f),
                 MaterialKit.Emissive(theme.paintBlue * 0.8f));
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         /// <summary>
@@ -289,7 +292,7 @@ namespace BoxCo.Visual
                 MaterialKit.Matte(theme.wood), 0.005f);
             PartKit.Box(root, "Lip", new Vector3(0f, 0.01f, 0.145f), new Vector3(width, 0.04f, 0.01f),
                 MaterialKit.Matte(theme.wood * 0.85f));
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         /// <summary>A mop bucket with a wringer, open at the top for the mop to stand in.</summary>
@@ -307,7 +310,7 @@ namespace BoxCo.Visual
                     MaterialKit.Matte(theme.rubber), 6);
             }
 
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         /// <summary>The outdoor skip: a tapered green body with a lid, sized by `size`, open end +Z.</summary>
@@ -328,7 +331,7 @@ namespace BoxCo.Visual
                     MaterialKit.Matte(theme.rubber), 8).transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
             }
 
-            return root;
+            return ModelSwap.Dress(root);
         }
 
         private static Transform Piece(Transform parent, string name, Vector3 at, float yaw)

@@ -97,6 +97,11 @@ namespace BoxCo.Gameplay
             BuildParcelExhibit(theme, greybox, balance, ParcelShape.Standard,
                 new Vector3(spoiledX + 2.4f, 0f, 2f), ParcelFlags.Wet | ParcelFlags.Crushed);
 
+            // Decor, twice: the procedural piece in front, the same piece as the model library dresses it
+            // behind - the quickest way to judge a newly generated model against what it replaces.
+            BuildDecorRow(theme, greybox, 7f, false);
+            BuildDecorRow(theme, greybox, 10f, true);
+
             // Landscape, in a loose arc so the fog and the parallax pieces can be judged at depth.
             for (int i = 0; i < 6; i++)
             {
@@ -120,6 +125,45 @@ namespace BoxCo.Gameplay
             EnvironmentKit.Hill(transform, theme, new Vector3(0f, -0.6f, -26f), 61);
             EnvironmentKit.Mountain(transform, theme, new Vector3(-20f, 0f, -46f), 71);
             EnvironmentKit.Mountain(transform, theme, new Vector3(14f, 0f, -52f), 72);
+        }
+
+        private void BuildDecorRow(VisualTheme theme, DepotGreyboxConfig greybox, float z, bool dressed)
+        {
+            bool was = ModelSwap.Enabled;
+            ModelSwap.Enabled = dressed;
+            try
+            {
+                float x = -14f;
+                DecorKit.CornerSofa(transform, theme, new Vector3(x, 0f, z), 180f);
+                x += 3.5f;
+                DecorKit.CoffeeTable(transform, theme, new Vector3(x, 0f, z), 0f);
+                x += 1.6f;
+                DecorKit.OfficeChair(transform, theme, new Vector3(x, 0f, z), 0f);
+                x += 1.2f;
+                DecorKit.Plant(transform, theme, new Vector3(x, 0f, z));
+                x += 1.6f;
+                DecorKit.CoffeeCorner(transform, theme, new Vector3(x, 0f, z), 0f);
+                x += 2f;
+                DecorKit.WaterCooler(transform, theme, new Vector3(x, 0f, z), 0f);
+                x += 1f;
+                DecorKit.WaitingChair(transform, theme, new Vector3(x, 0f, z), 0f, out Transform _);
+                x += 1f;
+                DecorKit.CashRegister(transform, theme, new Vector3(x, 0f, z), 0f);
+                x += 0.8f;
+                DecorKit.SmallBin(transform, theme, new Vector3(x, 0f, z));
+                x += 0.8f;
+                DecorKit.Laptop(transform, theme, new Vector3(x, 0f, z), 0f);
+                x += 1.2f;
+                DecorKit.Pegboard(transform, theme, new Vector3(x, 1.2f, z), 0f, 1.4f);
+                x += 1.6f;
+                DecorKit.MopBucket(transform, theme, new Vector3(x, 0f, z));
+                x += 2f;
+                DecorKit.Skip(transform, theme, new Vector3(x, 0f, z), 0f, greybox.skipSize);
+            }
+            finally
+            {
+                ModelSwap.Enabled = was;
+            }
         }
 
         private Transform Pedestal(string name, Vector3 at)

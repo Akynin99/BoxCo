@@ -23,6 +23,10 @@ namespace BoxCo.Data
         [Tooltip("What clients say at each moment. Lines are text, so adding one needs no programmer.")]
         [SerializeField] private CustomerLinesConfig customerLines;
 
+        [Tooltip("Authored models that replace procedural pieces (Docs/MODELS.md). Filled by the import " +
+                 "pipeline; referenced here so every listed model ends up in a build.")]
+        [SerializeField] private ModelLibrary models;
+
         [Tooltip("Every world event that can be the morning's news. Order here does not matter: the network " +
                  "index is the position in this list sorted by id.")]
         [SerializeField] private WorldEventDefinition[] worldEvents;
@@ -44,6 +48,7 @@ namespace BoxCo.Data
         public AudioConfig Audio => audio;
         public VisualTheme Theme => theme;
         public CustomerLinesConfig CustomerLines => customerLines;
+        public ModelLibrary Models => models;
 
         /// <summary>The world events sorted ordinally by id, so an index means the same event on every machine.</summary>
         public IReadOnlyList<WorldEventDefinition> WorldEvents
