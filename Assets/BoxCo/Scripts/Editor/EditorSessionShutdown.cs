@@ -1,5 +1,6 @@
 #if UNITY_EDITOR
 using FishNet;
+using BoxCo.Net;
 using UnityEditor;
 using UnityEngine;
 
@@ -29,6 +30,12 @@ namespace BoxCo.EditorTools
             // ExitingPlayMode fires while everything is still alive, which is the whole point of using it.
             if (change != PlayModeStateChange.ExitingPlayMode || InstanceFinder.NetworkManager == null)
             {
+                return;
+            }
+
+            if (SessionLauncher.Local != null)
+            {
+                SessionLauncher.Local.Leave();
                 return;
             }
 

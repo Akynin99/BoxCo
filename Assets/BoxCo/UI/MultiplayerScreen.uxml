@@ -2,12 +2,16 @@
     <ui:VisualElement name="multiplayer-overlay" class="menu-overlay">
         <ui:VisualElement class="menu-panel">
             <ui:Label text="Мультиплеер" class="menu-title" />
-            <ui:Label text="Создай комнату и позови друзей — или подключись к чужой по адресу." class="menu-subtitle" />
-            <ui:Button name="create" text="Создать комнату" class="menu-button" />
-            <ui:TextField name="address" label="Адрес" value="localhost" />
-            <ui:Button name="join" text="Подключиться" class="menu-button" />
-            <ui:Label class="menu-note" text="Стима пока нет, поэтому код комнаты — это адрес хоста." />
-            <ui:Button name="multiplayer-back" text="Назад" class="menu-button" />
+            <ui:Label name="connection-status" class="menu-subtitle" />
+            <ui:VisualElement name="connection-form">
+                <ui:Label text="Создай комнату и передай её код другу. Для игры нужен интернет." class="menu-subtitle" />
+                <ui:Button name="create" text="Создать комнату" class="menu-button" />
+                <ui:TextField name="join-code" label="Код комнаты" max-length="12" />
+                <ui:Button name="join" text="Подключиться" class="menu-button" />
+                <ui:Label class="menu-note" text="Код действует, пока хост остаётся в комнате." />
+                <ui:Button name="multiplayer-back" text="Назад" class="menu-button" />
+            </ui:VisualElement>
+            <ui:Button name="connection-cancel" text="Отменить и вернуться в меню" class="menu-button" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

@@ -16,6 +16,11 @@ namespace BoxCo.Data
     [CreateAssetMenu(menuName = "BOXCO/Balance Config", fileName = "BalanceConfig")]
     public sealed class BalanceConfig : ScriptableObject
     {
+        [Header("Multiplayer")]
+        [Tooltip("Total crew size, including the host. Relay reserves the remaining connections.")]
+        [Range(2, 16)]
+        public int maxPlayers = 4;
+
         [Header("Day pacing (no deadlines - these pace presentation, they never punish)")]
         [Tooltip("The look-around beat between closing the svodka and the first client setting out. " +
                  "Pacing, not pressure: nothing is lost when it ends (placeholder B1).")]

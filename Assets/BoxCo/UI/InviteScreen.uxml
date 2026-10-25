@@ -2,10 +2,10 @@
     <ui:VisualElement name="invite-overlay" class="menu-overlay">
         <ui:VisualElement class="menu-panel">
             <ui:Label text="Пригласить друзей" class="menu-title" />
-            <ui:Label text="Передай этот адрес другу — он вводит его в главном меню, в «Мультиплеер»." class="menu-subtitle" />
-            <ui:TextField name="room-address" label="Адрес комнаты" readonly="true" />
-            <ui:Button name="copy-address" text="Скопировать" class="menu-button" />
-            <ui:Label class="menu-note" text="Стима пока нет, поэтому код комнаты — это адрес хоста в сети. В одной квартире работает сразу; через интернет понадобится проброс порта." />
+            <ui:Label text="Передай код другу — он вводит его в главном меню, в «Мультиплеер»." class="menu-subtitle" />
+            <ui:TextField name="room-code" label="Код комнаты" readonly="true" />
+            <ui:Button name="copy-code" text="Скопировать код" class="menu-button" />
+            <ui:Label name="invite-note" class="menu-note" text="Для подключения нужен интернет. Код действует, пока хост остаётся в игре." />
             <ui:Button name="invite-close" text="Закрыть" class="menu-button" />
         </ui:VisualElement>
     </ui:VisualElement>

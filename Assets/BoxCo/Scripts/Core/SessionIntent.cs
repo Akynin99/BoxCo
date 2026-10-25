@@ -14,9 +14,7 @@ namespace BoxCo.Core
     /// The one thing that survives the walk from the main menu into the depot.
     ///
     /// A scene load destroys everything else, so the choice of hosting or joining has to be written down
-    /// somewhere outside both scenes. It is deliberately two fields and no behaviour: this is a note passed
-    /// between scenes, not a service, and anything more would become a second place where session state
-    /// lives.
+    /// somewhere outside both scenes. Connection failures travel back along the same path.
     ///
     /// Mode None is not an error - it is what pressing Play directly in the depot looks like, and the
     /// launcher reads it as "decide for yourself", which is what keeps the developer loop working without a
@@ -26,17 +24,47 @@ namespace BoxCo.Core
     {
         public static SessionMode Mode { get; private set; } = SessionMode.None;
 
-        public static string Address { get; private set; } = "localhost";
+        public static string JoinCode { get; private set; } = "";
+        public static string Error { get; private set; } = "";
 
         public static void Host()
         {
             Mode = SessionMode.Host;
+            Error = "";
         }
 
-        public static void Join(string address)
+        public static void Join(string code)
         {
             Mode = SessionMode.Join;
-            Address = string.IsNullOrWhiteSpace(address) ? "localhost" : address.Trim();
+            JoinCode = NormaliseCode(code);
+            Error = "";
+        }
+
+        public static string NormaliseCode(string code) => (code ?? "").Trim().ToUpperInvariant();
+
+        public static bool IsValidCode(string code)
+        {
+            code = NormaliseCode(code);
+            if (code.Length < 6 || code.Length > 12)
+            {
+                return false;
+            }
+
+            foreach (char character in code)
+            {
+                if (!(character >= 'A' && character <= 'Z') && !(character >= '0' && character <= '9'))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public static void Fail(string message)
+        {
+            Clear();
+            Error = message;
         }
 
         /// <summary>
@@ -46,6 +74,7 @@ namespace BoxCo.Core
         public static void Clear()
         {
             Mode = SessionMode.None;
+            Error = "";
         }
     }
 }

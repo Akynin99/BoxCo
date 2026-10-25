@@ -49,11 +49,12 @@ namespace BoxCo.UI
         private VisualElement _settingsScreen;
         private VisualElement _helpScreen;
         private VisualElement _inviteScreen;
-        private TextField _addressField;
+        private TextField _codeField;
         private Label _worldStateLabel;
         private SettingsPanel _settings;
 
         private Screen _screen = Screen.Closed;
+        private bool _showInitialInvite;
 
         public bool IsOpen => _screen != Screen.Closed;
 
@@ -67,6 +68,8 @@ namespace BoxCo.UI
         private void Start()
         {
             BuildUi();
+            _showInitialInvite = SessionLauncher.Local != null
+                && SessionLauncher.Local.IsRelay && SessionLauncher.Local.IsHost;
         }
 
         private void OnDisable()
@@ -107,6 +110,13 @@ namespace BoxCo.UI
             if ((GameConsole.Local != null && GameConsole.Local.IsOpen)
                 || Time.frameCount == GameConsole.ClosedFrame)
             {
+                return;
+            }
+
+            if (_showInitialInvite)
+            {
+                _showInitialInvite = false;
+                OpenInvite();
                 return;
             }
 
@@ -158,7 +168,7 @@ namespace BoxCo.UI
         /// <summary>
         /// Opens the invite panel, from the pause menu or from the button on the waiting room wall.
         ///
-        /// Like the help sheet it does not stop the world: reading an address out to somebody is no reason
+        /// Like the help sheet it does not stop the world: reading a room code out to somebody is no reason
         /// for a depot with other people in it to freeze.
         /// </summary>
         public void OpenInvite()
@@ -303,9 +313,9 @@ namespace BoxCo.UI
                 ApplyVisibility();
             });
 
-            _addressField = _inviteScreen.Q<TextField>("room-address");
-            _inviteScreen.Q<Button>("copy-address").clicked += () =>
-                GUIUtility.systemCopyBuffer = SessionLauncher.RoomAddress;
+            _codeField = _inviteScreen.Q<TextField>("room-code");
+            _inviteScreen.Q<Button>("copy-code").clicked += () =>
+                GUIUtility.systemCopyBuffer = SessionLauncher.RoomCode;
             _inviteScreen.Q<Button>("invite-close").clicked += Close;
 
             Local = this;
@@ -319,9 +329,14 @@ namespace BoxCo.UI
             MenuScreens.SetVisible(_helpScreen, _screen == Screen.Help);
             MenuScreens.SetVisible(_inviteScreen, _screen == Screen.Invite);
 
-            if (_screen == Screen.Invite && _addressField != null)
+            if (_screen == Screen.Invite && _codeField != null)
             {
-                _addressField.SetValueWithoutNotify(SessionLauncher.RoomAddress);
+                _codeField.SetValueWithoutNotify(SessionLauncher.RoomCode);
+                bool hasCode = !string.IsNullOrEmpty(SessionLauncher.RoomCode);
+                _inviteScreen.Q<Button>("copy-code").SetEnabled(hasCode);
+                _inviteScreen.Q<Label>("invite-note").text = hasCode
+                    ? "Для подключения нужен интернет. Код действует, пока хост остаётся в игре."
+                    : "Это локальный запуск для разработки. Для игры через интернет создайте комнату из главного меню.";
             }
 
             if (_screen == Screen.Root && _worldStateLabel != null)

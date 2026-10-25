@@ -12,6 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b0c00006000000000000000000000000, type: 3}
   m_Name: BalanceConfig
   m_EditorClassIdentifier: 
+  maxPlayers: 4
   morningSeconds: 10
   activeQueueSize: 2
   customerWalkSpeed: 1.6
