@@ -610,9 +610,10 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 | T09 — driving the jack | ✅ merged, not yet played | 68814ab |
 | T10 — scales and rubbish bin on pallets | ✅ accepted, merging | 13e0697 |
 | T15 — stamp polish | ✅ merged | d0e7c46 |
-| F1 — surfaces the aim could not find, the scales' dial | ✅ accepted, merging | e272a47 |
-| F2 — camera at the head's limit, the hand, the held box | ✅ accepted, merging | 1a77c3d, c83276b |
-| F3 — outdoor ground, gate, prints, jack, customers, F2 debug view | ✅ accepted, merging | c543607…0d9eb68 |
+| F1 — surfaces the aim could not find, the scales' dial | ✅ merged | e272a47 |
+| F2 — camera at the head's limit, the hand, the held box | ✅ merged | 1a77c3d, c83276b |
+| F3 — outdoor ground, gate, prints, jack, customers, F2 debug view | ✅ merged | c543607…0d9eb68 |
+| F4 — the stamp as a triggerless pistol, a visible smudge | ✅ accepted, merging | 25b7858 |
 
 ### T01 (C40–C44)
 
@@ -887,6 +888,15 @@ stopping dead at its limit; and smaller items. Two compile errors from T06+T07 m
 - Also: ground colliders outdoors (lawn, road, paths, kerbs, yard approach); prints and smudges face outward on all
   six faces; a client with returns or a shipment unloads only once at the counter, and a box that fails to spawn or
   park stays pending, so the client waits for all of them.
+
+**F4 (C220–C221)** — second round, 25 October 2026. The drum was hidden inside the stamp's body in every pose, so
+the stamp was redesigned by the user's decision: a pistol with no hammer and no trigger, the print pad at the muzzle,
+the drum of drawings at the rear top where a hammer would be, axis across the gun, the selected drawing facing back
+and up toward the holder's eye (`ToolKit.Stamp`, `StampDrumRestAngle`); held like a pistol; the close look turns the
+rear toward the camera. The wiped-print smudge (alpha peaked at 0.12) is now clearly visible.
+- **C220.** Drawings on the stamp and on its copy in the desk holder refresh when a slot is redrawn; prints already on
+  boxes keep their revision.
+- **C221.** The smudge's colour and strength live in `VisualTheme`, with a separate lighter colour on wet cardboard.
 
 ### T13 (C160–C169)
 
