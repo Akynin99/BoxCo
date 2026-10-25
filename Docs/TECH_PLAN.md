@@ -615,7 +615,8 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 | F3 — outdoor ground, gate, prints, jack, customers, F2 debug view | ✅ merged | c543607…0d9eb68 |
 | F4 — the stamp as a triggerless pistol, a visible smudge | ✅ merged | 25b7858 |
 | F5 — the stamp's drum in a housing with one window, aimed at the eye | superseded by F6 | b197063 |
-| F6 — the stamp's card: the selected drawing and "N/M" on its back | ✅ done by the orchestrator on master | — |
+| F6 — the stamp's card: the selected drawing and "N/M" on its back | ✅ done by the orchestrator on master | 9c09e82 |
+| F7 — names and prints on boxes no longer mirrored | ✅ done by the orchestrator on master | — |
 
 ### T01 (C40–C44)
 
@@ -930,6 +931,13 @@ told apart; the user asked for no drum at all.
   plate's inner side showed through. `MeshKit.Decal`'s comment is wrong; its other users (the stamp editor's strip)
   were verified in play as they are, so the mesh itself is left alone. Digits and «/» added to `ParcelPrintKit`'s
   raster alphabet.
+
+**F7 (C237)** — 25 October 2026, on master. Recipient names on boxes read backwards.
+- **C237. Outward ink patches mirror U.** F3 made parcel ink visible from outside by flipping the winding of
+  `MeshKit.FacePatch`'s copy but kept its UVs; seen from outside, `u` grows to the viewer's left (`across` =
+  `Cross(up, normal)`), so the name and every user print were mirrored. `ParcelPrintKit.FacePatch` now mirrors `u` on
+  the same copy. Positions on the face are unchanged; only the image inside each patch turns. QR, streaks and shading
+  are unaffected to the eye.
 
 ### T13 (C160–C169)
 

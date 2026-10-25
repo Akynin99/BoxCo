@@ -21,7 +21,8 @@ namespace BoxCo.Visual
                 return patch;
             }
 
-            // FacePatch's winding opposes its outward normals. Keep UVs and deformation, flip culling.
+            // FacePatch's winding opposes its outward normals, so this copy is seen from the other side: flip
+            // the culling and mirror U with it, or every name and print reads backwards from outside the box.
             patch = Object.Instantiate(source);
             patch.name = "outward parcel ink";
             int[] triangles = patch.triangles;
@@ -32,6 +33,12 @@ namespace BoxCo.Visual
                 triangles[i + 2] = swap;
             }
             patch.triangles = triangles;
+            Vector2[] uv = patch.uv;
+            for (int i = 0; i < uv.Length; i++)
+            {
+                uv[i] = new Vector2(1f - uv[i].x, uv[i].y);
+            }
+            patch.uv = uv;
             OutwardPatches.Add(source, patch);
             return patch;
         }
