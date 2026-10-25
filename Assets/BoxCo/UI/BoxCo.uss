@@ -744,6 +744,51 @@
     color: var(--boxco-console-text);
 }
 
+.console-filters {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.console-filter-label {
+    margin-right: 12px;
+    font-size: 11px;
+    color: var(--boxco-console-muted);
+}
+
+.console-filter-button {
+    height: 28px;
+    min-width: 100px;
+    margin-top: 0;
+    margin-right: 6px;
+    padding: 0 10px;
+    font-size: 12px;
+    background-color: var(--boxco-console-hover);
+    color: var(--boxco-console-text);
+    border-width: 1px;
+    border-color: var(--boxco-console-accent);
+    border-radius: 0;
+}
+
+.console-filter-button:hover:enabled,
+.console-filter-button:hover:focus:enabled {
+    background-color: var(--boxco-console-input);
+    color: var(--boxco-console-text);
+}
+
+.console-filter-button--off,
+.console-filter-button--off:focus:enabled {
+    background-color: var(--boxco-console-surface);
+    color: var(--boxco-console-muted);
+    border-color: var(--boxco-console-border);
+}
+
+.console-filter-button--off:hover:enabled,
+.console-filter-button--off:hover:focus:enabled {
+    background-color: var(--boxco-console-input);
+    color: var(--boxco-console-muted);
+}
+
 .console-scroll {
     flex-grow: 1;
     background-color: var(--boxco-console-surface);
