@@ -1,4 +1,5 @@
 using BoxCo.Core;
+using BoxCo.UI;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -45,6 +46,12 @@ namespace BoxCo.Gameplay
 
         private void Update()
         {
+            if ((GameConsole.Local != null && GameConsole.Local.IsOpen)
+                || Time.frameCount == GameConsole.ClosedFrame)
+            {
+                return;
+            }
+
             Keyboard keys = Keyboard.current;
             Mouse mouse = Mouse.current;
             if (keys == null)

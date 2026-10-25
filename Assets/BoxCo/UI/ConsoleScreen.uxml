@@ -2,7 +2,7 @@
     <ui:VisualElement name="console-overlay" class="console-overlay">
         <ui:VisualElement class="console-panel">
             <ui:VisualElement class="console-header">
-                <ui:Label text="Консоль" class="console-title" />
+                <ui:Label text="BOXCO  //  КОНСОЛЬ" class="console-title" />
                 <ui:Button name="console-copy" text="Скопировать весь лог" class="menu-button console-button" />
                 <ui:Button name="console-close" text="Закрыть" class="menu-button console-button" />
             </ui:VisualElement>
@@ -10,6 +10,7 @@
                 <ui:TextField name="console-log" class="console-log" />
             </ui:ScrollView>
             <ui:TextField name="console-input" label="Команда" class="console-input" />
+            <ui:Label text="~ — закрыть  ·  help — команды  ·  clear — очистить" class="console-hint" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

@@ -1,4 +1,5 @@
 using BoxCo.Data;
+using BoxCo.UI;
 using UnityEngine;
 
 namespace BoxCo.Core
@@ -32,6 +33,7 @@ namespace BoxCo.Core
             DontDestroyOnLoad(host);
             Instance = host.AddComponent<GameContext>();
             Instance.Initialize();
+            host.AddComponent<GameConsole>();
         }
 
         private void Initialize()

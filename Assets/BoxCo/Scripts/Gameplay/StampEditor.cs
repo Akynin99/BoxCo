@@ -438,6 +438,12 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            if ((GameConsole.Local != null && GameConsole.Local.IsOpen)
+                || Time.frameCount == GameConsole.ClosedFrame)
+            {
+                return;
+            }
+
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
             {
                 // Escape is the spare way out of the editor (§02.1), and it keeps the drawing: the

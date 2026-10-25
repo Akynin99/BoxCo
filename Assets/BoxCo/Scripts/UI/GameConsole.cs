@@ -1,8 +1,11 @@
 ﻿using System;
 using System.Text;
+using BoxCo.Core;
 using BoxCo.Gameplay;
+using BoxCo.Net;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace BoxCo.UI
@@ -21,13 +24,18 @@ namespace BoxCo.UI
         private PlayerController _controller;
         private PlayerInteractor _interactor;
         private JackDriver _driver;
+        private bool _controllerWasEnabled;
+        private bool _interactorWasEnabled;
+        private bool _driverWasEnabled;
+        private CursorLockMode _cursorLockBeforeOpen;
+        private bool _cursorVisibleBeforeOpen;
         private GameObject _uiHost;
         private VisualElement _screen;
         private ScrollView _scroll;
         private TextField _log;
         private TextField _input;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
         private static void BeginSession()
         {
             Application.logMessageReceived -= Capture;
@@ -39,7 +47,7 @@ namespace BoxCo.UI
 
         private static void Capture(string message, string trace, LogType type)
         {
-            Lines.Append('[').Append(DateTime.Now.ToString("HH:mm:ss")).Append("] ")
+            Lines.Append('[').Append(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")).Append("] ")
                 .Append(type).Append(": ").AppendLine(message);
             if ((type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
                 && !string.IsNullOrWhiteSpace(trace))
@@ -52,10 +60,12 @@ namespace BoxCo.UI
 
         private void Awake()
         {
-            _controller = GetComponent<PlayerController>();
-            _interactor = GetComponent<PlayerInteractor>();
-            _driver = GetComponent<JackDriver>();
             Local = this;
+        }
+
+        private void OnEnable()
+        {
+            SceneManager.activeSceneChanged += OnSceneChanged;
         }
 
         private void Start()
@@ -69,6 +79,7 @@ namespace BoxCo.UI
             }
 
             _uiHost = new GameObject("[Console]");
+            _uiHost.transform.SetParent(transform, false);
             var document = _uiHost.AddComponent<UIDocument>();
             document.panelSettings = catalog.PanelSettings;
             document.sortingOrder = 2;
@@ -85,7 +96,27 @@ namespace BoxCo.UI
             MenuScreens.SetVisible(_screen, false);
         }
 
-        private void OnDisable() => Close();
+        private void OnDisable()
+        {
+            SceneManager.activeSceneChanged -= OnSceneChanged;
+            Close();
+        }
+
+        private void OnSceneChanged(Scene previous, Scene next)
+        {
+            if (!IsOpen)
+            {
+                return;
+            }
+
+            Close();
+            if (next.name == SceneNames.Boot || next.name == SceneNames.Showcase)
+            {
+                bool showcase = next.name == SceneNames.Showcase;
+                UnityEngine.Cursor.lockState = showcase ? CursorLockMode.Locked : CursorLockMode.None;
+                UnityEngine.Cursor.visible = !showcase;
+            }
+        }
 
         private void OnDestroy()
         {
@@ -115,8 +146,7 @@ namespace BoxCo.UI
                 {
                     Close();
                 }
-                else if (UnityEngine.Cursor.lockState == CursorLockMode.Locked
-                    && (PauseMenu.Local == null || !PauseMenu.Local.IsOpen))
+                else
                 {
                     Open();
                 }
@@ -132,14 +162,33 @@ namespace BoxCo.UI
 
         private void Open()
         {
+            NetworkPlayer player = NetworkPlayer.Local;
+            _controller = player != null ? player.GetComponent<PlayerController>() : null;
+            _interactor = player != null ? player.GetComponent<PlayerInteractor>() : null;
+            _driver = player != null ? player.GetComponent<JackDriver>() : null;
+            _controllerWasEnabled = _controller != null && _controller.enabled;
+            _interactorWasEnabled = _interactor != null && _interactor.enabled;
+            _driverWasEnabled = _driver != null && _driver.enabled;
+            _cursorLockBeforeOpen = UnityEngine.Cursor.lockState;
+            _cursorVisibleBeforeOpen = UnityEngine.Cursor.visible;
             IsOpen = true;
-            _controller.enabled = false;
-            _interactor.enabled = false;
-            if (_driver != null)
+            if (_controllerWasEnabled)
+            {
+                _controller.enabled = false;
+            }
+
+            if (_interactorWasEnabled)
+            {
+                _interactor.enabled = false;
+            }
+
+            if (_driverWasEnabled)
             {
                 _driver.enabled = false;
             }
 
+            UnityEngine.Cursor.lockState = CursorLockMode.None;
+            UnityEngine.Cursor.visible = true;
             MenuScreens.SetVisible(_screen, true);
             RefreshLog();
             _input.SetValueWithoutNotify(string.Empty);
@@ -157,20 +206,26 @@ namespace BoxCo.UI
             ClosedFrame = Time.frameCount;
             MenuScreens.SetVisible(_screen, false);
             _input?.SetValueWithoutNotify(string.Empty);
-            if (_controller != null)
+            if (_controllerWasEnabled && _controller != null)
             {
                 _controller.enabled = true;
             }
 
-            if (_interactor != null)
+            if (_interactorWasEnabled && _interactor != null)
             {
                 _interactor.enabled = true;
             }
 
-            if (_driver != null)
+            if (_driverWasEnabled && _driver != null)
             {
                 _driver.enabled = true;
             }
+
+            UnityEngine.Cursor.lockState = _cursorLockBeforeOpen;
+            UnityEngine.Cursor.visible = _cursorVisibleBeforeOpen;
+            _controller = null;
+            _interactor = null;
+            _driver = null;
         }
 
         private void RefreshLog()
