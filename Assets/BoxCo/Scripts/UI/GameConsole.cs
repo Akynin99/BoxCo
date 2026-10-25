@@ -115,7 +115,7 @@ namespace BoxCo.UI
                 {
                     Close();
                 }
-                else if (Cursor.lockState == CursorLockMode.Locked
+                else if (UnityEngine.Cursor.lockState == CursorLockMode.Locked
                     && (PauseMenu.Local == null || !PauseMenu.Local.IsOpen))
                 {
                     Open();
