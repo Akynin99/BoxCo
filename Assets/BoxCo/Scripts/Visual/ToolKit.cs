@@ -12,11 +12,13 @@ namespace BoxCo.Visual
     public static class ToolKit
     {
         /// <summary>
-        /// The stamp: a triggerless applicator with the drawings exposed at the rear.
+        /// The stamp: a triggerless applicator, the print pad at the muzzle, and the drum of drawings in a
+        /// housing at the rear where a hammer would be, showing one drawing through one window.
         ///
         /// The drum is a real wheel with the drawings on its faces, not a menu - §02.1 wants the
         /// current symbol readable on the device itself, with no screen anywhere. Returned separately
-        /// so the thing that scrolls it can turn it.
+        /// so the thing that scrolls it can turn it. Only the face in the window is visible: an open drum
+        /// showed the slot opposite the selected one as well, which read as two drawings at once.
         /// </summary>
         public static Transform Stamp(Transform parent, VisualTheme theme, Color ink, int slots, out Transform drum)
         {
@@ -33,12 +35,14 @@ namespace BoxCo.Visual
             PartKit.Box(root, "Muzzle", new Vector3(0f, 0.14f, 0.16f), new Vector3(0.07f, 0.055f, 0.04f), shell);
             PartKit.Box(root, "PrintPad", new Vector3(0f, 0.14f, 0.183f), new Vector3(0.062f, 0.048f, 0.008f), pad);
 
-            // The drum: one flat face per slot around an axle running across the tool, so a roll of the
-            // mouse brings the next drawing round to the top.
+            // The drum: one flat face per slot around an axle running across the tool. A roll of the mouse
+            // brings the next drawing round into the window, whose direction is StampWindowNormal.
             drum = new GameObject("Drum").transform;
             drum.SetParent(root, false);
-            drum.localPosition = new Vector3(0f, 0.195f, -0.105f);
+            drum.localPosition = StampDrumCentre;
             drum.localRotation = Quaternion.Euler(StampDrumRestAngle, 0f, 0f);
+
+            BuildDrumHousing(root, shell);
 
             slots = Mathf.Max(1, slots);
             float radius = 0.05f;
@@ -72,7 +76,60 @@ namespace BoxCo.Visual
             return root;
         }
 
-        public const float StampDrumRestAngle = -45f;
+        /// <summary>
+        /// A closed box around the drum, square to the window, open only in the window itself: four bars
+        /// framing it on the front and full walls everywhere else.
+        /// </summary>
+        private static void BuildDrumHousing(Transform root, Material shell)
+        {
+            var housing = new GameObject("DrumHousing").transform;
+            housing.SetParent(root, false);
+            housing.localPosition = StampDrumCentre;
+
+            // Local +Z is the window's outward normal, local +Y the drawing's up.
+            housing.localRotation = Quaternion.LookRotation(StampWindowNormal, StampWindowUp);
+
+            const float inner = 0.068f;
+            const float wall = 0.006f;
+            const float outer = inner + wall;
+            const float window = 0.064f;
+            float bar = outer - window * 0.5f;
+
+            PartKit.Box(housing, "Back", new Vector3(0f, 0f, -inner - wall * 0.5f),
+                new Vector3(outer * 2f, outer * 2f, wall), shell);
+            foreach (int s in new[] { -1, 1 })
+            {
+                PartKit.Box(housing, "Side", new Vector3(s * (inner + wall * 0.5f), 0f, 0f),
+                    new Vector3(wall, outer * 2f, inner * 2f), shell);
+                PartKit.Box(housing, "Cap", new Vector3(0f, s * (inner + wall * 0.5f), 0f),
+                    new Vector3(inner * 2f, wall, inner * 2f), shell);
+
+                // The window's frame: bars above and below, then left and right between them.
+                PartKit.Box(housing, "Frame", new Vector3(0f, s * (window * 0.5f + bar * 0.5f), inner + wall * 0.5f),
+                    new Vector3(outer * 2f, bar, wall), shell);
+                PartKit.Box(housing, "Frame", new Vector3(s * (window * 0.5f + bar * 0.5f), 0f, inner + wall * 0.5f),
+                    new Vector3(bar, window, wall), shell);
+            }
+        }
+
+        /// <summary>
+        /// Rest angle of the drum about its axle, chosen so slot 0's face (drum +Y) points along
+        /// <see cref="StampWindowNormal"/>: rotating +Y by -60° about X gives (0, 0.5, -0.866). Anything that
+        /// shows a slot turns the drum to this minus the slot's own angle.
+        /// </summary>
+        public const float StampDrumRestAngle = -60f;
+
+        /// <summary>Where the drum's axle runs, in the stamp's own frame: the rear top, where a hammer would be.</summary>
+        public static readonly Vector3 StampDrumCentre = new Vector3(0f, 0.195f, -0.105f);
+
+        /// <summary>
+        /// The window's outward direction in the stamp's frame: back toward the holder's wrist and 30° up.
+        /// Whatever presents the stamp to a camera aims this at the eye.
+        /// </summary>
+        public static readonly Vector3 StampWindowNormal = new Vector3(0f, 0.5f, -0.8660254f);
+
+        /// <summary>The drawing's up as seen through the window, in the stamp's frame (drum +Z at rest).</summary>
+        public static readonly Vector3 StampWindowUp = new Vector3(0f, 0.8660254f, 0.5f);
 
         /// <summary>Tip to rubber, in metres. The editor stands the pencil half of this above the paper.</summary>
         public const float PencilLength = 0.14f;

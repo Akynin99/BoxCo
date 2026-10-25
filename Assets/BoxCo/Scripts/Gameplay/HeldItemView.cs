@@ -170,13 +170,34 @@ namespace BoxCo.Gameplay
             // Coming into the hand: up from below the edge of the screen rather than appearing.
             position += new Vector3(0.1f, -0.4f, 0f) * arriving;
 
-            Quaternion rotation = Quaternion.Slerp(
-                Quaternion.Euler(pose.carryAngles), Quaternion.Euler(pose.inspectAngles), toLook);
+            Quaternion carryTurn = Quaternion.Euler(pose.carryAngles);
+            Quaternion lookTurn = Quaternion.Euler(pose.inspectAngles);
+
+            // The stamp is aimed rather than angled: its window turns to face the eye from wherever the item
+            // sits, with the drawing upright. Hand-picked angles missed twice; this cannot.
+            if (kind.Value == HeldItemKind.Stamp)
+            {
+                carryTurn = FaceEye(carry, Visual.ToolKit.StampWindowNormal, Visual.ToolKit.StampWindowUp);
+                lookTurn = FaceEye(look, Visual.ToolKit.StampWindowNormal, Visual.ToolKit.StampWindowUp);
+            }
+
+            Quaternion rotation = Quaternion.Slerp(carryTurn, lookTurn, toLook);
             rotation = Quaternion.Slerp(rotation, Quaternion.identity, toWindUp);
 
             _hand.localPosition = position;
             _hand.localRotation = Quaternion.identity;
             PoseRotation = rotation;
+        }
+
+        /// <summary>
+        /// The turn that points an item's local <paramref name="normal"/> from <paramref name="at"/> (camera
+        /// space) straight at the camera, with its local <paramref name="up"/> as close to the screen's up as
+        /// that allows.
+        /// </summary>
+        public static Quaternion FaceEye(Vector3 at, Vector3 normal, Vector3 up)
+        {
+            Vector3 toEye = at.sqrMagnitude > 0.0001f ? -at.normalized : Vector3.back;
+            return Quaternion.LookRotation(toEye, Vector3.up) * Quaternion.Inverse(Quaternion.LookRotation(normal, up));
         }
 
         /// <summary>Forgets where the last item was: the next one comes up from the edge of the screen.</summary>

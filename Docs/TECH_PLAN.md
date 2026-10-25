@@ -613,7 +613,8 @@ merged here as C40 and up, in the ranges `Docs/TASKS/README.md` assigns.
 | F1 — surfaces the aim could not find, the scales' dial | ✅ merged | e272a47 |
 | F2 — camera at the head's limit, the hand, the held box | ✅ merged | 1a77c3d, c83276b |
 | F3 — outdoor ground, gate, prints, jack, customers, F2 debug view | ✅ merged | c543607…0d9eb68 |
-| F4 — the stamp as a triggerless pistol, a visible smudge | ✅ accepted, merging | 25b7858 |
+| F4 — the stamp as a triggerless pistol, a visible smudge | ✅ merged | 25b7858 |
+| F5 — the stamp's drum in a housing with one window, aimed at the eye | ✅ done by the orchestrator on master | — |
 
 ### T01 (C40–C44)
 
@@ -897,6 +898,19 @@ rear toward the camera. The wiped-print smudge (alpha peaked at 0.12) is now cle
 - **C220.** Drawings on the stamp and on its copy in the desk holder refresh when a slot is redrawn; prints already on
   boxes keep their revision.
 - **C221.** The smudge's colour and strength live in `VisualTheme`, with a separate lighter colour on wet cardboard.
+
+**F5 (C230–C232)** — third round, 25 October 2026, done directly on master. After F4 the selected drawing faced the
+ceiling in the close look and the slot opposite it showed underneath.
+- **C230. One window.** The drum sits in a closed housing with a single window on the rear (`ToolKit.BuildDrumHousing`);
+  only the face in the window shows, and rolling carries drawings past it. The window looks back and 30° up in the
+  stamp's frame (`ToolKit.StampWindowNormal` (0, 0.5, −0.866), drawing up `StampWindowUp` (0, 0.866, 0.5)); the drum's
+  rest angle is −60° so slot 0 faces it (`StampDrumRestAngle`), which `ShowSlot` and the desk holder already use.
+- **C231. The stamp is aimed, not angled.** `HeldItemView.FaceEye` turns the window's normal straight at the camera
+  from wherever the item sits, drawing upright, for the carry pose and the close look alike; the Stamp row's
+  `carryAngles`/`inspectAngles` no longer apply to the owner's view (other players still use them for the avatar).
+  Checked numerically (70° FOV, 16:9): the window's normal points at the eye in both poses (0.0° off); in the carry pose
+  the muzzle points forward-right and a little up, in the close look 30° up.
+- **C232.** The mouse never turns the stamp in the close look (it rolls the drum), so the aim holds.
 
 ### T13 (C160–C169)
 
