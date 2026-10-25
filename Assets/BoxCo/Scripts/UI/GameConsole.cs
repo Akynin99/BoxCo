@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.Text;
 using BoxCo.Core;
 using BoxCo.Gameplay;
@@ -14,8 +15,24 @@ namespace BoxCo.UI
     [DisallowMultipleComponent]
     public sealed class GameConsole : MonoBehaviour
     {
+        private readonly struct ConsoleEntry
+        {
+            public readonly string Text;
+            public readonly LogType? Type;
+
+            public ConsoleEntry(string text, LogType? type)
+            {
+                Text = text;
+                Type = type;
+            }
+        }
+
         private static readonly StringBuilder Lines = new StringBuilder();
+        private static readonly List<ConsoleEntry> Entries = new List<ConsoleEntry>();
         private static event Action LogChanged;
+        private static int _logCount;
+        private static int _warningCount;
+        private static int _errorCount;
 
         public static GameConsole Local { get; private set; }
         public static int ClosedFrame { get; private set; } = -1;
@@ -34,6 +51,12 @@ namespace BoxCo.UI
         private ScrollView _scroll;
         private TextField _log;
         private TextField _input;
+        private Button _logsFilter;
+        private Button _warningsFilter;
+        private Button _errorsFilter;
+        private bool _showLogs = true;
+        private bool _showWarnings = true;
+        private bool _showErrors = true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterAssembliesLoaded)]
         private static void BeginSession()
@@ -41,18 +64,43 @@ namespace BoxCo.UI
             Application.logMessageReceived -= Capture;
             Application.logMessageReceived += Capture;
             Lines.Clear();
+            Entries.Clear();
+            _logCount = 0;
+            _warningCount = 0;
+            _errorCount = 0;
             LogChanged = null;
             ClosedFrame = -1;
         }
 
         private static void Capture(string message, string trace, LogType type)
         {
-            Lines.Append('[').Append(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")).Append("] ")
+            var entry = new StringBuilder();
+            entry.Append('[').Append(DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ")).Append("] ")
                 .Append(type).Append(": ").AppendLine(message);
             if ((type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
                 && !string.IsNullOrWhiteSpace(trace))
             {
-                Lines.AppendLine(trace);
+                entry.AppendLine(trace);
+            }
+
+            AddEntry(entry.ToString(), type);
+        }
+
+        private static void AddEntry(string text, LogType? type)
+        {
+            Entries.Add(new ConsoleEntry(text, type));
+            Lines.Append(text);
+            if (type == LogType.Warning)
+            {
+                _warningCount++;
+            }
+            else if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
+            {
+                _errorCount++;
+            }
+            else if (type.HasValue)
+            {
+                _logCount++;
             }
 
             LogChanged?.Invoke();
@@ -89,7 +137,14 @@ namespace BoxCo.UI
             _log.multiline = true;
             _log.isReadOnly = true;
             _input = _screen.Q<TextField>("console-input");
-            _input.RegisterCallback<KeyDownEvent>(OnInputKeyDown);
+            // TextField consumes Enter before a bubbling callback can submit a command.
+            _input.RegisterCallback<KeyDownEvent>(OnInputKeyDown, TrickleDown.TrickleDown);
+            _logsFilter = _screen.Q<Button>("console-filter-logs");
+            _warningsFilter = _screen.Q<Button>("console-filter-warnings");
+            _errorsFilter = _screen.Q<Button>("console-filter-errors");
+            _logsFilter.clicked += () => { _showLogs = !_showLogs; RefreshLog(); };
+            _warningsFilter.clicked += () => { _showWarnings = !_showWarnings; RefreshLog(); };
+            _errorsFilter.clicked += () => { _showErrors = !_showErrors; RefreshLog(); };
             _screen.Q<Button>("console-copy").clicked += () => GUIUtility.systemCopyBuffer = Lines.ToString();
             _screen.Q<Button>("console-close").clicked += Close;
             LogChanged += RefreshLog;
@@ -235,13 +290,45 @@ namespace BoxCo.UI
                 return;
             }
 
-            _log.SetValueWithoutNotify(Lines.ToString());
+            _logsFilter.text = $"Логи {_logCount}";
+            _warningsFilter.text = $"Предупреждения {_warningCount}";
+            _errorsFilter.text = $"Ошибки {_errorCount}";
+            _logsFilter.EnableInClassList("console-filter-button--off", !_showLogs);
+            _warningsFilter.EnableInClassList("console-filter-button--off", !_showWarnings);
+            _errorsFilter.EnableInClassList("console-filter-button--off", !_showErrors);
+
+            var visible = new StringBuilder();
+            foreach (ConsoleEntry entry in Entries)
+            {
+                if (!entry.Type.HasValue || ShouldShow(entry.Type.Value))
+                {
+                    visible.Append(entry.Text);
+                }
+            }
+
+            _log.SetValueWithoutNotify(visible.ToString());
             _scroll?.schedule.Execute(() => _scroll.scrollOffset = new Vector2(0f, float.MaxValue));
+        }
+
+        private bool ShouldShow(LogType type)
+        {
+            if (type == LogType.Warning)
+            {
+                return _showWarnings;
+            }
+
+            if (type == LogType.Error || type == LogType.Exception || type == LogType.Assert)
+            {
+                return _showErrors;
+            }
+
+            return _showLogs;
         }
 
         private void OnInputKeyDown(KeyDownEvent evt)
         {
-            if (evt.keyCode != KeyCode.Return && evt.keyCode != KeyCode.KeypadEnter)
+            if (evt.keyCode != KeyCode.Return && evt.keyCode != KeyCode.KeypadEnter
+                && evt.character != '\n' && evt.character != '\r')
             {
                 return;
             }
@@ -258,21 +345,18 @@ namespace BoxCo.UI
             if (string.Equals(command, "clear", StringComparison.OrdinalIgnoreCase))
             {
                 Lines.Clear();
+                Entries.Clear();
+                _logCount = 0;
+                _warningCount = 0;
+                _errorCount = 0;
                 RefreshLog();
                 return;
             }
 
-            Lines.Append("> ").AppendLine(command);
-            if (string.Equals(command, "help", StringComparison.OrdinalIgnoreCase))
-            {
-                Lines.AppendLine("Команды: help — справка, clear — очистить журнал.");
-            }
-            else
-            {
-                Lines.AppendLine("Неизвестная команда. Введите help.");
-            }
-
-            RefreshLog();
+            string response = string.Equals(command, "help", StringComparison.OrdinalIgnoreCase)
+                ? "Команды: help — справка, clear — очистить журнал."
+                : "Неизвестная команда. Введите help.";
+            AddEntry($"> {command}{Environment.NewLine}{response}{Environment.NewLine}", null);
         }
     }
 }

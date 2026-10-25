@@ -6,6 +6,12 @@
                 <ui:Button name="console-copy" text="Скопировать весь лог" class="menu-button console-button" />
                 <ui:Button name="console-close" text="Закрыть" class="menu-button console-button" />
             </ui:VisualElement>
+            <ui:VisualElement class="console-filters">
+                <ui:Label text="ПОКАЗЫВАТЬ" class="console-filter-label" />
+                <ui:Button name="console-filter-logs" text="Логи 0" class="menu-button console-filter-button" />
+                <ui:Button name="console-filter-warnings" text="Предупреждения 0" class="menu-button console-filter-button" />
+                <ui:Button name="console-filter-errors" text="Ошибки 0" class="menu-button console-filter-button" />
+            </ui:VisualElement>
             <ui:ScrollView name="console-scroll" class="console-scroll">
                 <ui:TextField name="console-log" class="console-log" />
             </ui:ScrollView>
