@@ -130,6 +130,7 @@ GameObject:
   - component: {fileID: 600001}
   - component: {fileID: 600002}
   - component: {fileID: 600003}
+  - component: {fileID: 600004}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -247,6 +248,14 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!81 &600004
+AudioListener:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 600000}
+  m_Enabled: 1
 --- !u!1 &700000
 GameObject:
   m_ObjectHideFlags: 0
