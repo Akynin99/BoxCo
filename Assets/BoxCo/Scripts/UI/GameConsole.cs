@@ -217,6 +217,25 @@ namespace BoxCo.UI
 
         private void Open()
         {
+            IsOpen = true;
+            SuspendPlayer();
+            MenuScreens.SetVisible(_screen, true);
+            RefreshLog();
+            _input.SetValueWithoutNotify(string.Empty);
+            _input.Focus();
+        }
+
+        public void OnPlayerReady()
+        {
+            // Relay may finish connecting while the console is already open with no avatar to suspend.
+            if (IsOpen)
+            {
+                SuspendPlayer();
+            }
+        }
+
+        private void SuspendPlayer()
+        {
             NetworkPlayer player = NetworkPlayer.Local;
             _controller = player != null ? player.GetComponent<PlayerController>() : null;
             _interactor = player != null ? player.GetComponent<PlayerInteractor>() : null;
@@ -226,7 +245,6 @@ namespace BoxCo.UI
             _driverWasEnabled = _driver != null && _driver.enabled;
             _cursorLockBeforeOpen = UnityEngine.Cursor.lockState;
             _cursorVisibleBeforeOpen = UnityEngine.Cursor.visible;
-            IsOpen = true;
             if (_controllerWasEnabled)
             {
                 _controller.enabled = false;
@@ -244,10 +262,6 @@ namespace BoxCo.UI
 
             UnityEngine.Cursor.lockState = CursorLockMode.None;
             UnityEngine.Cursor.visible = true;
-            MenuScreens.SetVisible(_screen, true);
-            RefreshLog();
-            _input.SetValueWithoutNotify(string.Empty);
-            _input.Focus();
         }
 
         private void Close()

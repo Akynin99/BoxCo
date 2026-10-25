@@ -1,189 +1,366 @@
-using System;
-using System.Net;
+﻿using System;
 using System.Net.NetworkInformation;
-using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
 using BoxCo.Core;
+using BoxCo.UI;
 using FishNet;
 using FishNet.Connection;
+using FishNet.Managing;
 using FishNet.Transporting;
+using FishNet.Transporting.UTP;
+using Unity.Services.Authentication;
+using Unity.Services.Core;
+using Unity.Services.Relay;
+using Unity.Services.Relay.Models;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace BoxCo.Net
 {
     /// <summary>
-    /// Starts or joins the session the player asked for.
-    ///
-    /// There are two doors into the depot and this serves both. Through the main menu, SessionIntent says
-    /// host or join and this obeys it. Straight into the depot scene - which is how the game is developed,
-    /// and the only way Multiplayer Play Mode can work, since virtual players cannot click through a menu -
-    /// there is no intent, and it falls back to "host if you can, join if you cannot".
-    ///
-    /// That fallback exists because every instance runs the same scene asset, so per-instance inspector
-    /// settings cannot exist: a virtual player reads the same serialized flags as the editor that spawned
-    /// it. Racing for the port and letting the loser join is the only arrangement that needs no
-    /// configuration to stay in sync.
-    ///
-    /// Everything still runs over Tugboat; Steam replaces the transport later, not this flow.
+    /// Menu sessions use Relay. Entering Depot directly keeps the local host-or-join development loop.
+    /// The transport is on the scene's NetworkManager before Awake: FishNet binds its callbacks there.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SessionLauncher : MonoBehaviour
     {
-        [Tooltip("Take part in a session as soon as the depot loads: host if the port is free, otherwise " +
-                 "join whoever already holds it.")]
         [SerializeField] private bool autoStartSession = true;
+        [SerializeField] private ushort localPort = 7770;
+        [Tooltip("Connection deadline only; never ends or advances a gameplay phase.")]
+        [SerializeField] private float connectionTimeoutSeconds = 60f;
 
-        [SerializeField] private string joinAddress = "localhost";
+        private static readonly SemaphoreSlim ServicesGate = new SemaphoreSlim(1, 1);
+        // Separate processes may share PlayerPrefs, but must not join Relay as the same anonymous player.
+        private static readonly string AuthProfile = "boxco-" + Guid.NewGuid().ToString("N").Substring(0, 16);
 
+        public static SessionLauncher Local { get; private set; }
+        public static string RoomCode { get; private set; } = "";
+        public bool IsReady { get; private set; }
+        public string Status { get; private set; } = "Подготовка подключения…";
+        public bool IsRelay => _mode != SessionMode.None;
+        public bool IsHost => _manager != null && _manager.IsServerStarted;
+
+        private NetworkManager _manager;
+        private UnityTransport _transport;
+        private CancellationTokenSource _lifetime;
+        private SessionMode _mode;
+        private string _joinCode;
+        private string _attempt;
+        private string _stage = "setup";
+        private double _startedAt;
+        private double _stageStartedAt;
         private bool _awaitingHostStart;
+        private bool _joiningLocalFallback;
+        private bool _leaving;
+        private bool _returnToMenu;
+        private string _failure;
 
-        private void Start()
+        private async void Start()
         {
-            if (InstanceFinder.NetworkManager == null)
+            Local = this;
+            RoomCode = "";
+            _mode = SessionIntent.Mode;
+            _joinCode = SessionIntent.JoinCode;
+            _attempt = Guid.NewGuid().ToString("N").Substring(0, 8);
+            _startedAt = _stageStartedAt = Time.realtimeSinceStartupAsDouble;
+            _lifetime = new CancellationTokenSource();
+            Application.quitting -= ClearAnonymousSession;
+            Application.quitting += ClearAnonymousSession;
+            CancellationToken token = _lifetime.Token;
+            _manager = InstanceFinder.NetworkManager;
+            Log($"Begin: version={Application.version}, build={Application.buildGUID}, " +
+                $"fishnet={NetworkManager.FISHNET_VERSION}, unity={Application.unityVersion}, " +
+                $"platform={Application.platform}, project={Application.cloudProjectId}, auto={autoStartSession}.");
+
+            if (_manager == null)
             {
-                Debug.LogError(
-                    "[BOXCO] No FishNet NetworkManager in the scene, so no session can start. " +
-                    "Drag Assets/FishNet/Demos/Prefabs/NetworkManager.prefab into the Depot scene.", this);
-                enabled = false;
+                Fail("В сцене нет сетевого менеджера.", "NetworkManager missing.");
+                return;
+            }
+            _transport = _manager.TransportManager.Transport as UnityTransport;
+            if (_transport == null)
+            {
+                Fail("Не настроен сетевой транспорт. Проверьте установку пакетов проекта.",
+                    "Expected UnityTransport on NetworkManager before Awake.");
                 return;
             }
 
-            // FishNet overwrites the frame cap whenever a connection starts, and it exists now where it did
-            // not when the settings loaded. Handing it the player's number here is what stops it clobbering.
             GameSettings.ApplyFrameRate();
-
-            InstanceFinder.ServerManager.OnServerConnectionState += OnServerConnectionState;
-            InstanceFinder.ServerManager.OnRemoteConnectionState += OnServerRemoteConnectionState;
-            InstanceFinder.ServerManager.OnAuthenticationResult += OnServerAuthenticationResult;
-            InstanceFinder.ClientManager.OnClientConnectionState += OnClientConnectionState;
-            InstanceFinder.ClientManager.OnRemoteConnectionState += OnClientRemoteConnectionState;
-            InstanceFinder.ClientManager.OnAuthenticated += OnClientAuthenticated;
-            InstanceFinder.SceneManager.OnClientLoadedStartScenes += OnClientLoadedStartScenes;
-
-            Transport transport = InstanceFinder.TransportManager != null
-                ? InstanceFinder.TransportManager.Transport
-                : null;
-            Debug.Log($"[BOXCO/NET] Session launcher ready: mode={SessionIntent.Mode}, auto={autoStartSession}, " +
-                $"transport={(transport != null ? transport.GetType().Name : "missing")}, " +
-                $"port={(transport != null ? transport.GetPort().ToString() : "unknown")}, " +
-                $"version={Application.version}, unity={Application.unityVersion}, platform={Application.platform}.");
-
+            _manager.ServerManager.OnServerConnectionState += OnServerConnectionState;
+            _manager.ServerManager.OnRemoteConnectionState += OnServerRemoteConnectionState;
+            _manager.ServerManager.OnAuthenticationResult += OnServerAuthenticationResult;
+            _manager.ClientManager.OnClientConnectionState += OnClientConnectionState;
+            _manager.ClientManager.OnRemoteConnectionState += OnClientRemoteConnectionState;
+            _manager.ClientManager.OnAuthenticated += OnClientAuthenticated;
+            _manager.SceneManager.OnClientLoadedStartScenes += OnClientLoadedStartScenes;
+            gameObject.AddComponent<ConnectionScreen>();
             if (!autoStartSession)
             {
+                Status = "Автоподключение выключено.";
                 return;
             }
-
-            switch (SessionIntent.Mode)
-            {
-                case SessionMode.Host:
-                    StartHost();
-                    return;
-
-                case SessionMode.Join:
-                    joinAddress = SessionIntent.Address;
-                    Join();
-                    return;
-            }
-
-            // No intent, so the depot was entered directly. Asking the operating system first, rather than
-            // trying and failing. FishNet logs a red error the
-            // moment a bind fails, before anything of ours can react, and a scary log line on every second
-            // instance would train us to ignore exactly the message that matters when the port really is the
-            // problem. The state based fallback below still covers two instances starting at the same moment.
-            if (IsSessionPortTaken())
-            {
-                Debug.Log("[BOXCO] Session port already in use, so another instance is hosting. Joining it.");
-                Join();
-            }
-            else
-            {
-                StartHost();
-            }
-        }
-
-        /// <summary>
-        /// What to hand a friend so they can join.
-        ///
-        /// The machine's own address on the local network, which is as far as this goes before Steam: the
-        /// invite panel shows it and the main menu takes it. Steam replaces what is behind this property,
-        /// not the panel that displays it.
-        /// </summary>
-        public static string RoomAddress
-        {
-            get
-            {
-                try
-                {
-                    foreach (IPAddress address in Dns.GetHostEntry(Dns.GetHostName()).AddressList)
-                    {
-                        if (address.AddressFamily == AddressFamily.InterNetwork
-                            && !IPAddress.IsLoopback(address))
-                        {
-                            return address.ToString();
-                        }
-                    }
-                }
-                catch (Exception exception)
-                {
-                    Debug.LogWarning($"[BOXCO] Could not read this machine's address ({exception.Message}).");
-                }
-
-                // Still useful: two instances on one machine is how this gets tested most days.
-                return "localhost";
-            }
-        }
-
-        /// <summary>Is something already listening on the transport's port on this machine.</summary>
-        private static bool IsSessionPortTaken()
-        {
-            Transport transport = InstanceFinder.TransportManager != null
-                ? InstanceFinder.TransportManager.Transport
-                : null;
-
-            if (transport == null)
-            {
-                return false;
-            }
-
-            ushort port = transport.GetPort();
 
             try
             {
-                foreach (IPEndPoint endPoint in IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners())
+                int maxPlayers = Mathf.Clamp(GameContext.Instance.Registry.Balance.maxPlayers, 2, 16);
+                _transport.SetMaximumClients(maxPlayers);
+                _transport.UseWebSockets = false;
+                _transport.UseEncryption = false;
+                if (IsRelay)
                 {
-                    if (endPoint.Port == port)
-                    {
-                        return true;
-                    }
+                    await PrepareRelay(maxPlayers, token);
+                    token.ThrowIfCancellationRequested();
+                    if (_mode == SessionMode.Host) StartHost();
+                    else Join();
                 }
+                else
+                {
+                    _transport.SetConnectionData("127.0.0.1", localPort, "127.0.0.1");
+                    Log($"Local development transport configured: loopback UDP port={localPort}.");
+                    if (IsSessionPortTaken()) Join();
+                    else StartHost();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                Log("Pending connection work cancelled; late results discarded.");
             }
             catch (Exception exception)
             {
-                // Not available on every platform. Falling through means we try to host and let the
-                // connection state tell us how it went.
-                Debug.LogWarning($"[BOXCO] Could not inspect UDP listeners ({exception.Message}).");
+                if (!token.IsCancellationRequested)
+                {
+                    string code = exception is RequestFailedException request ? request.ErrorCode.ToString() : "none";
+                    string reason = exception is RelayServiceException relay ? relay.Reason.ToString() : "none";
+                    string message = exception.Message;
+                    if (!string.IsNullOrEmpty(_joinCode)) message = message.Replace(_joinCode, "[room code]");
+                    Fail(ErrorMessage(exception), $"{exception.GetType().Name}: code={code}, reason={reason}, " +
+                        $"message={message}\n{exception.StackTrace}");
+                }
+            }
+        }
+
+        private async Task PrepareRelay(int maxPlayers, CancellationToken token)
+        {
+            if (_mode == SessionMode.Join && !SessionIntent.IsValidCode(_joinCode))
+                throw new ArgumentException("Room code must contain 6-12 ASCII letters or digits.");
+
+            SetStage("services", "Подключение к онлайн-сервисам…");
+            // SDK requests are not cancellable. Serialising initialization also protects an immediate retry
+            // while the previous scene's request is still finishing. Every result is checked before use.
+            await ServicesGate.WaitAsync(token);
+            try
+            {
+                token.ThrowIfCancellationRequested();
+                if (UnityServices.State != ServicesInitializationState.Initialized)
+                    await UnityServices.InitializeAsync(new InitializationOptions().SetProfile(AuthProfile));
+                token.ThrowIfCancellationRequested();
+                SetStage("authentication", "Вход в онлайн-сервисы…");
+                if (!AuthenticationService.Instance.IsAuthorized)
+                    await AuthenticationService.Instance.SignInAnonymouslyAsync();
+                token.ThrowIfCancellationRequested();
+            }
+            finally
+            {
+                ServicesGate.Release();
             }
 
+            if (_mode == SessionMode.Host)
+            {
+                SetStage("allocation-create", "Создание комнаты…");
+                Allocation allocation = await RelayService.Instance.CreateAllocationAsync(maxPlayers - 1);
+                token.ThrowIfCancellationRequested();
+                Log($"Allocation created: id={allocation.AllocationId}, region={allocation.Region}, " +
+                    $"remoteCapacity={maxPlayers - 1}, protocol=dtls.");
+                SetStage("join-code", "Получение кода комнаты…");
+                string code = await RelayService.Instance.GetJoinCodeAsync(allocation.AllocationId);
+                token.ThrowIfCancellationRequested();
+                _transport.SetRelayServerData(AllocationUtils.ToRelayServerData(allocation, "dtls"));
+                RoomCode = code;
+                Log("Room code obtained; Relay transport configured.");
+            }
+            else
+            {
+                SetStage("allocation-join", "Поиск комнаты…");
+                JoinAllocation allocation = await RelayService.Instance.JoinAllocationAsync(_joinCode);
+                token.ThrowIfCancellationRequested();
+                _transport.SetRelayServerData(AllocationUtils.ToRelayServerData(allocation, "dtls"));
+                RoomCode = _joinCode;
+                Log($"Allocation joined: id={allocation.AllocationId}, region={allocation.Region}, protocol=dtls.");
+            }
+        }
+
+        private void Update()
+        {
+            if (_returnToMenu)
+            {
+                // FishNet may still be dispatching the event that failed. Tear down on the next Update.
+                _returnToMenu = false;
+                Leave();
+                if (string.IsNullOrEmpty(_failure)) SessionIntent.Clear();
+                else SessionIntent.Fail(_failure);
+                SceneManager.LoadScene(SceneNames.Boot, LoadSceneMode.Single);
+                return;
+            }
+            if (autoStartSession && !IsReady && !_leaving
+                && Time.realtimeSinceStartupAsDouble - _startedAt > Mathf.Max(10f, connectionTimeoutSeconds))
+            {
+                Fail("Подключение заняло слишком много времени. Попробуйте ещё раз. Подробности — в консоли (~).",
+                    "Connection deadline exceeded before local player became ready.");
+            }
+        }
+
+        public void PlayerReady()
+        {
+            if (_leaving || _returnToMenu || IsReady) return;
+            IsReady = true;
+            SetStage("ready", "Подключено.");
+            Log($"Local player ready: clientId={_manager.ClientManager.Connection.ClientId}, " +
+                $"host={IsHost}, totalSeconds={Time.realtimeSinceStartupAsDouble - _startedAt:F2}.");
+        }
+
+        public void Cancel()
+        {
+            if (_returnToMenu || _leaving) return;
+            Log("Player cancelled connection.");
+            _lifetime?.Cancel();
+            _returnToMenu = true;
+        }
+
+        private void StartHost()
+        {
+            SetStage("server-start", "Запуск комнаты…");
+            _awaitingHostStart = true;
+            bool accepted = _manager.ServerManager.StartConnection();
+            Log($"Server start request accepted={accepted}.");
+            if (!accepted && !_joiningLocalFallback)
+                Fail("Не удалось запустить комнату. Подробности — в консоли (~).", "Server start rejected.");
+        }
+
+        private void Join()
+        {
+            _awaitingHostStart = false;
+            SetStage("client-connect", "Соединение с комнатой…");
+            bool accepted = _manager.ClientManager.StartConnection();
+            Log($"Client start request accepted={accepted}.");
+            if (!accepted)
+                Fail("Не удалось подключиться к комнате. Подробности — в консоли (~).", "Client start rejected.");
+        }
+
+        private bool IsSessionPortTaken()
+        {
+            try
+            {
+                foreach (var endpoint in IPGlobalProperties.GetIPGlobalProperties().GetActiveUdpListeners())
+                    if (endpoint.Port == localPort) return true;
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"{Prefix} Cannot inspect local UDP listeners: {exception.Message}");
+            }
             return false;
+        }
+
+        private void OnServerConnectionState(ServerConnectionStateArgs args)
+        {
+            Log($"Server state={args.ConnectionState}, transport={args.TransportIndex}.");
+            if (_leaving || _returnToMenu) return;
+            if (args.ConnectionState == LocalConnectionState.Started && _awaitingHostStart)
+            {
+                Join();
+            }
+            else if (args.ConnectionState == LocalConnectionState.Stopped)
+            {
+                if (!IsRelay && _awaitingHostStart)
+                {
+                    // Covers two local instances racing for the port; Relay failures never join a local game.
+                    _awaitingHostStart = false;
+                    _joiningLocalFallback = true;
+                }
+                else
+                {
+                    Fail("Комната закрыта из-за потери соединения. Подробности — в консоли (~).",
+                        "Server transport stopped unexpectedly.");
+                }
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_joiningLocalFallback && !_leaving && !_returnToMenu)
+            {
+                _joiningLocalFallback = false;
+                Log("Local port race lost; joining the existing local host.");
+                Join();
+            }
+        }
+
+        private void OnClientConnectionState(ClientConnectionStateArgs args)
+        {
+            Log($"Client state={args.ConnectionState}, transport={args.TransportIndex}.");
+            if (_leaving || _returnToMenu) return;
+            if (args.ConnectionState == LocalConnectionState.Started)
+                SetStage("fishnet-authentication", "Проверка подключения…");
+            else if (args.ConnectionState == LocalConnectionState.Stopped)
+                Fail("Соединение с комнатой прервано. Хост мог выйти или связь недоступна. Подробности — в консоли (~).",
+                    "Client transport stopped unexpectedly.");
+        }
+
+        private void OnServerRemoteConnectionState(NetworkConnection connection, RemoteConnectionStateArgs args)
+        {
+            Log($"Server peer state={args.ConnectionState}, connection={args.ConnectionId}, transport={args.TransportIndex}.");
+        }
+
+        private void OnClientRemoteConnectionState(RemoteConnectionStateArgs args)
+        {
+            Log($"Client peer state={args.ConnectionState}, connection={args.ConnectionId}, transport={args.TransportIndex}.");
+        }
+
+        private void OnServerAuthenticationResult(NetworkConnection connection, bool authenticated)
+        {
+            Log($"Server authentication: connection={connection.ClientId}, accepted={authenticated}.");
+        }
+
+        private void OnClientAuthenticated()
+        {
+            if (!_leaving && !_returnToMenu) SetStage("scene-sync", "Загрузка игроков и склада…");
+        }
+
+        private void OnClientLoadedStartScenes(NetworkConnection connection, bool asServer)
+        {
+            Log($"Start scenes loaded: connection={connection.ClientId}, asServer={asServer}.");
+        }
+
+        public void Leave()
+        {
+            if (_leaving) return;
+            _leaving = true;
+            _awaitingHostStart = false;
+            _lifetime?.Cancel();
+            RoomCode = "";
+            Log("Leaving; stopping active or pending transport connections.");
+            if (_manager != null && _transport != null)
+            {
+                _manager.ClientManager.StopConnection();
+                _manager.ServerManager.StopConnection(true);
+            }
         }
 
         private void OnDestroy()
         {
-            // Guarded per step rather than with one early return: an earlier version bailed out here when the
-            // network manager had already been destroyed, which is exactly when the socket most needed
-            // closing. In the editor the reliable hook is EditorSessionShutdown; this covers builds.
-            if (InstanceFinder.NetworkManager == null)
-            {
-                return;
-            }
-
-            InstanceFinder.ServerManager.OnServerConnectionState -= OnServerConnectionState;
-            InstanceFinder.ServerManager.OnRemoteConnectionState -= OnServerRemoteConnectionState;
-            InstanceFinder.ServerManager.OnAuthenticationResult -= OnServerAuthenticationResult;
-            InstanceFinder.ClientManager.OnClientConnectionState -= OnClientConnectionState;
-            InstanceFinder.ClientManager.OnRemoteConnectionState -= OnClientRemoteConnectionState;
-            InstanceFinder.ClientManager.OnAuthenticated -= OnClientAuthenticated;
-            InstanceFinder.SceneManager.OnClientLoadedStartScenes -= OnClientLoadedStartScenes;
             Leave();
+            if (_manager != null)
+            {
+                _manager.ServerManager.OnServerConnectionState -= OnServerConnectionState;
+                _manager.ServerManager.OnRemoteConnectionState -= OnServerRemoteConnectionState;
+                _manager.ServerManager.OnAuthenticationResult -= OnServerAuthenticationResult;
+                _manager.ClientManager.OnClientConnectionState -= OnClientConnectionState;
+                _manager.ClientManager.OnRemoteConnectionState -= OnClientRemoteConnectionState;
+                _manager.ClientManager.OnAuthenticated -= OnClientAuthenticated;
+                _manager.SceneManager.OnClientLoadedStartScenes -= OnClientLoadedStartScenes;
+            }
+            _lifetime?.Dispose();
+            if (Local == this) Local = null;
         }
 
         private void OnApplicationQuit()
@@ -191,145 +368,53 @@ namespace BoxCo.Net
             Leave();
         }
 
-        public void StartHost()
+        private static void ClearAnonymousSession()
         {
-            if (InstanceFinder.IsServerStarted)
-            {
-                Debug.Log("[BOXCO/NET] Host request ignored: server already started.");
-                return;
-            }
-
-            // The local client is not started here. StartConnection reports success even when the socket
-            // failed to bind - the real outcome only arrives as a connection state - so connecting a client
-            // now would point it at a server that may never come up.
-            _awaitingHostStart = true;
-            Debug.Log($"[BOXCO/NET] Starting server transport: advertisedAddress={RoomAddress}.");
-            bool accepted = InstanceFinder.ServerManager.StartConnection();
-            Debug.Log($"[BOXCO/NET] Server start request accepted={accepted}.");
-            if (!accepted)
-            {
-                _awaitingHostStart = false;
-                Debug.LogError("[BOXCO/NET] Server start request was rejected before a connection state event.");
-            }
+            if (UnityServices.State == ServicesInitializationState.Initialized)
+                AuthenticationService.Instance.SignOut(true);
         }
 
-        public void Join()
+        private void Fail(string message, string detail)
         {
-            if (InstanceFinder.IsClientStarted)
+            if (_leaving || _returnToMenu) return;
+            Debug.LogError($"{Prefix} Failed after {Time.realtimeSinceStartupAsDouble - _stageStartedAt:F2}s: {detail}");
+            _failure = message;
+            _returnToMenu = true;
+            _lifetime?.Cancel();
+        }
+
+        private void SetStage(string stage, string status)
+        {
+            double now = Time.realtimeSinceStartupAsDouble;
+            Log($"Stage complete after {now - _stageStartedAt:F2}s; next={stage}.");
+            _stage = stage;
+            _stageStartedAt = now;
+            Status = status;
+            Log("Stage started.");
+        }
+
+        private string Prefix => $"[BOXCO/NET] attempt={_attempt} mode={_mode} stage={_stage}";
+        private void Log(string message) => Debug.Log($"{Prefix} {message}");
+
+        private static string ErrorMessage(Exception exception)
+        {
+            if (exception is RelayServiceException relay)
             {
-                Debug.Log("[BOXCO/NET] Join request ignored: client already started.");
-                return;
+                switch (relay.Reason)
+                {
+                    case RelayExceptionReason.JoinCodeNotFound:
+                    case RelayExceptionReason.AllocationNotFound:
+                    case RelayExceptionReason.EntityNotFound:
+                        return "Комната не найдена. Проверьте код и убедитесь, что хост ещё в игре.";
+                    case RelayExceptionReason.InactiveProject:
+                    case RelayExceptionReason.Forbidden:
+                    case RelayExceptionReason.PaymentRequired:
+                        return "Онлайн-сервис проекта недоступен. Разработчику нужно проверить Unity Cloud. Подробности — в консоли (~).";
+                    case RelayExceptionReason.RateLimited:
+                        return "Слишком много попыток. Подождите немного и попробуйте снова.";
+                }
             }
-
-            _awaitingHostStart = false;
-            Debug.Log($"[BOXCO/NET] Joining address={joinAddress}.");
-            bool accepted = InstanceFinder.ClientManager.StartConnection(joinAddress);
-            Debug.Log($"[BOXCO/NET] Client start request accepted={accepted}.");
-            if (!accepted)
-            {
-                Debug.LogError("[BOXCO/NET] Client start request was rejected before a connection state event.");
-            }
-        }
-
-        public void Leave()
-        {
-            _awaitingHostStart = false;
-
-            if (InstanceFinder.IsClientStarted)
-            {
-                Debug.Log("[BOXCO/NET] Stopping local client.");
-                InstanceFinder.ClientManager.StopConnection();
-            }
-
-            if (InstanceFinder.IsServerStarted)
-            {
-                Debug.Log("[BOXCO/NET] Stopping local server and remote connections.");
-                InstanceFinder.ServerManager.StopConnection(true);
-            }
-
-        }
-
-        private void OnServerConnectionState(ServerConnectionStateArgs args)
-        {
-            Debug.Log($"[BOXCO/NET] Server transport state={args.ConnectionState}, " +
-                $"transport={args.TransportIndex}, awaitingHost={_awaitingHostStart}.");
-            if (!_awaitingHostStart)
-            {
-                return;
-            }
-
-            switch (args.ConnectionState)
-            {
-                case LocalConnectionState.Started:
-                    _awaitingHostStart = false;
-                    Debug.Log("[BOXCO] Hosting a session.");
-                    bool accepted = InstanceFinder.ClientManager.StartConnection();
-                    Debug.Log($"[BOXCO/NET] Host local client start request accepted={accepted}.");
-                    if (!accepted)
-                    {
-                        Debug.LogError("[BOXCO/NET] Host local client start request was rejected.");
-                    }
-                    break;
-
-                case LocalConnectionState.Stopped:
-                    // Almost always another instance already holding the port. That instance is the session
-                    // this one wanted to be in anyway.
-                    _awaitingHostStart = false;
-                    Debug.Log("[BOXCO] Could not host, so joining the session that already exists.");
-                    Join();
-                    break;
-            }
-        }
-
-        /// <summary>
-        /// Says out loud what happened to the client. A silent failure here reads as a black screen, and a
-        /// black screen is the one symptom that could mean anything.
-        /// </summary>
-        private void OnClientConnectionState(ClientConnectionStateArgs args)
-        {
-            Debug.Log($"[BOXCO/NET] Client transport state={args.ConnectionState}, " +
-                $"transport={args.TransportIndex}, address={joinAddress}.");
-            switch (args.ConnectionState)
-            {
-                case LocalConnectionState.Started:
-                    Debug.Log("[BOXCO] Connected to the session.");
-                    break;
-
-                case LocalConnectionState.Stopped:
-                    Debug.LogWarning(
-                        $"[BOXCO] Client connection to {joinAddress} stopped. If nothing is hosting, the port " +
-                        "may still be held by an editor that left play mode without closing its socket.");
-                    break;
-            }
-        }
-
-        private void OnServerRemoteConnectionState(NetworkConnection connection, RemoteConnectionStateArgs args)
-        {
-            Debug.Log($"[BOXCO/NET] Server peer state={args.ConnectionState}, " +
-                $"connection={args.ConnectionId}, transport={args.TransportIndex}.");
-        }
-
-        private void OnClientRemoteConnectionState(RemoteConnectionStateArgs args)
-        {
-            Debug.Log($"[BOXCO/NET] Client peer state={args.ConnectionState}, " +
-                $"connection={args.ConnectionId}, transport={args.TransportIndex}.");
-        }
-
-        private void OnServerAuthenticationResult(NetworkConnection connection, bool authenticated)
-        {
-            Debug.Log($"[BOXCO/NET] Server authentication: connection={connection.ClientId}, " +
-                $"accepted={authenticated}.");
-        }
-
-        private void OnClientAuthenticated()
-        {
-            Debug.Log("[BOXCO/NET] Local client authenticated.");
-        }
-
-        private void OnClientLoadedStartScenes(NetworkConnection connection, bool asServer)
-        {
-            Debug.Log($"[BOXCO/NET] Start scenes loaded: connection={connection.ClientId}, " +
-                $"asServer={asServer}.");
+            return "Не удалось подключиться к онлайн-сервисам. Проверьте интернет и повторите попытку. Подробности — в консоли (~).";
         }
     }
 }

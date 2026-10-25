@@ -1,4 +1,4 @@
-using BoxCo.Core;
+﻿using BoxCo.Core;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -9,7 +9,7 @@ namespace BoxCo.UI
     /// <summary>
     /// The offline main menu, and the last screen before a session exists.
     ///
-    /// It decides one thing and writes it down: host, or join this address. The depot scene reads that note
+    /// It decides one thing and writes it down: host, or join this code. The depot scene reads that note
     /// when it loads (SessionIntent) - which is what keeps the launcher free of any knowledge about menus,
     /// and keeps pressing Play directly in the depot working exactly as it did.
     ///
@@ -29,7 +29,8 @@ namespace BoxCo.UI
         private VisualElement _rootScreen;
         private VisualElement _multiplayerScreen;
         private VisualElement _settingsScreen;
-        private TextField _addressField;
+        private TextField _codeField;
+        private Label _connectionStatus;
         private SettingsPanel _settings;
 
         private Screen _screen = Screen.Root;
@@ -108,15 +109,19 @@ namespace BoxCo.UI
             _rootScreen.Q<Button>("showcase").clicked += () =>
                 SceneManager.LoadScene(SceneNames.Showcase, LoadSceneMode.Single);
 
-            _addressField = _multiplayerScreen.Q<TextField>("address");
-            _addressField.SetValueWithoutNotify(SessionIntent.Address);
+            _codeField = _multiplayerScreen.Q<TextField>("join-code");
+            _codeField.SetValueWithoutNotify(SessionIntent.JoinCode);
+            _connectionStatus = _multiplayerScreen.Q<Label>("connection-status");
+            _connectionStatus.text = SessionIntent.Error;
+            MenuScreens.SetVisible(_connectionStatus, !string.IsNullOrEmpty(SessionIntent.Error));
+            MenuScreens.SetVisible(_multiplayerScreen.Q<Button>("connection-cancel"), false);
             _multiplayerScreen.Q<Button>("create").clicked += CreateRoom;
             _multiplayerScreen.Q<Button>("join").clicked += JoinRoom;
             _multiplayerScreen.Q<Button>("multiplayer-back").clicked += () => Show(Screen.Root);
 
             _settings = new SettingsPanel(_settingsScreen, () => Show(Screen.Root));
 
-            Show(Screen.Root);
+            Show(string.IsNullOrEmpty(SessionIntent.Error) ? Screen.Root : Screen.Multiplayer);
         }
 
         private void Show(Screen screen)
@@ -140,7 +145,16 @@ namespace BoxCo.UI
 
         private void JoinRoom()
         {
-            SessionIntent.Join(_addressField.value);
+            if (!SessionIntent.IsValidCode(_codeField.value))
+            {
+                _connectionStatus.text = "Введите код комнаты: от 6 до 12 латинских букв или цифр.";
+                MenuScreens.SetVisible(_connectionStatus, true);
+                _codeField.Focus();
+                Debug.LogWarning("[BOXCO/NET] Join rejected in menu: invalid room code format.");
+                return;
+            }
+
+            SessionIntent.Join(_codeField.value);
             SceneManager.LoadScene(SceneNames.Depot, LoadSceneMode.Single);
         }
     }

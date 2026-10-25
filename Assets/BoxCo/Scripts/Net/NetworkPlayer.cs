@@ -209,6 +209,12 @@ namespace BoxCo.Net
             {
                 renderer.enabled = !IsOwner;
             }
+
+            if (IsOwner)
+            {
+                GameConsole.Local?.OnPlayerReady();
+                SessionLauncher.Local?.PlayerReady();
+            }
         }
 
         private void LateUpdate()
