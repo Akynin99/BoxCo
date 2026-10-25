@@ -11,5 +11,12 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: b0c00200000000000000000000000000, type: 3}
   m_Name: ModelLibrary
-  m_EditorClassIdentifier:
-  entries: []
+  m_EditorClassIdentifier: 
+  entries:
+  - id: WaterCooler
+    prefab: {fileID: 8343006471872565797, guid: 44f1afed8dd00f04da4d3ef1b62f75d5, type: 3}
+    yawOffset: 0
+    fit: 0
+    scale: 1
+    offset: {x: 0, y: 0, z: 0}
+    enabled: 1

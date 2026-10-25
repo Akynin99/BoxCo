@@ -55,12 +55,16 @@ namespace BoxCo.Visual
                 return root;
             }
 
-            GameObject model = Object.Instantiate(entry.prefab, root, false);
-            model.name = "Model";
-            Transform placed = model.transform;
-            placed.localPosition = Vector3.zero;
-            placed.localRotation = Quaternion.Euler(0f, entry.yawOffset, 0f);
-            placed.localScale = Vector3.one;
+            // The model goes into a holder and keeps its own root transform: generators convert axes and units
+            // there (a Meshy FBX roots at -90 degrees about X and a scale of 100), and overwriting it lays the model on
+            // its face at the wrong size. Only the holder is turned, scaled and moved.
+            var holder = new GameObject("Model").transform;
+            holder.SetParent(root, false);
+            holder.localRotation = Quaternion.Euler(0f, entry.yawOffset, 0f);
+            Transform placed = holder;
+
+            GameObject model = Object.Instantiate(entry.prefab, holder, false);
+            model.name = entry.prefab.name;
 
             // Pure look, like everything in this namespace: what is solid is the builder's business.
             foreach (Collider collider in model.GetComponentsInChildren<Collider>(true))
