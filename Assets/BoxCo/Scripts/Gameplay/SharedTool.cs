@@ -39,6 +39,7 @@ namespace BoxCo.Gameplay
         private Collider _collider;
         private Transform _drum;
         private int _drumFaces;
+        private int _drumVersion = -1;
         private int _shownHolder = -2;
         private bool _hidden;
 
@@ -89,12 +90,18 @@ namespace BoxCo.Gameplay
         {
             if (_drum != null)
             {
-                _drum.localRotation = Quaternion.Euler(-360f / _drumFaces * slot, 0f, 0f);
+                _drum.localRotation = Quaternion.Euler(ToolKit.StampDrumRestAngle - 360f / _drumFaces * slot, 0f, 0f);
             }
         }
 
         private void Update()
         {
+            if (_drum != null && _drumVersion != Visual.StampSlots.DrawingVersion)
+            {
+                Visual.StampSlots.RefreshDrum(_drum);
+                _drumVersion = Visual.StampSlots.DrawingVersion;
+            }
+
             int holder = Holder;
             if (holder != _shownHolder)
             {
@@ -336,9 +343,9 @@ namespace BoxCo.Gameplay
 
             var seat = new GameObject("Seat").transform;
             seat.SetParent(holder, false);
-            seat.localPosition = new Vector3(0f, 0.085f, -0.01f);
-            seat.localRotation = Quaternion.Euler(-60f, 0f, 0f);
-            PartKit.Box(seat, "Rest", new Vector3(0f, 0.09f, -0.075f), new Vector3(0.11f, 0.2f, 0.012f), steel, 0.004f);
+            seat.localPosition = new Vector3(0f, 0.105f, -0.01f);
+            seat.localRotation = Quaternion.Euler(10f, 0f, 0f);
+            PartKit.Box(seat, "Rest", new Vector3(0f, 0.08f, -0.13f), new Vector3(0.11f, 0.16f, 0.012f), steel, 0.004f);
 
             // A copy of the stamp for the cradle to show; the real one is never moved off its owner's hand.
             Transform dummy = ToolKit.Stamp(seat, theme, config.stampInkColor, balance.stampSlots, out Transform drum);
@@ -466,6 +473,7 @@ namespace BoxCo.Gameplay
             {
                 case ToolKind.Stamp:
                     tool = ToolKit.Stamp(home, theme, config.stampInkColor, balance.stampSlots, out drum);
+                    home.localRotation = Quaternion.Euler(-25f, 0f, 0f);
                     break;
 
                 case ToolKind.Knife:

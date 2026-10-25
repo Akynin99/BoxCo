@@ -31,6 +31,12 @@ namespace BoxCo.Data
         public Color tape = new Color(0.87f, 0.82f, 0.70f);
         public Color tapeWet = new Color(0.62f, 0.58f, 0.48f);
         public Color printInk = new Color(0.10f, 0.09f, 0.08f);
+        [Tooltip("Colour of a wiped print on the three dry cardboard tints.")]
+        public Color smudgeColor = new Color(0.3f, 0.25f, 0.2f);
+        [Tooltip("Colour of a wiped print on wet cardboard, lighter so it remains visible.")]
+        public Color smudgeWetColor = new Color(0.58f, 0.49f, 0.39f);
+        [Tooltip("Peak opacity of the ragged stain left by a wiped print.")]
+        [Range(0f, 1f)] public float smudgeOpacity = 0.65f;
         public Color label = new Color(0.93f, 0.91f, 0.85f);
 
         [Header("Structures and machines")]

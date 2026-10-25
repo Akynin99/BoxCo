@@ -22,6 +22,9 @@ MonoBehaviour:
   tape: {r: 0.87, g: 0.82, b: 0.7, a: 1}
   tapeWet: {r: 0.62, g: 0.58, b: 0.48, a: 1}
   printInk: {r: 0.1, g: 0.09, b: 0.08, a: 1}
+  smudgeColor: {r: 0.3, g: 0.25, b: 0.2, a: 1}
+  smudgeWetColor: {r: 0.58, g: 0.49, b: 0.39, a: 1}
+  smudgeOpacity: 0.65
   label: {r: 0.93, g: 0.91, b: 0.85, a: 1}
   metal: {r: 0.63, g: 0.66, b: 0.7, a: 1}
   metalDark: {r: 0.36, g: 0.39, b: 0.44, a: 1}

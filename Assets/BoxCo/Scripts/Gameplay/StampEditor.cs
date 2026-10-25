@@ -133,6 +133,7 @@ namespace BoxCo.Gameplay
         private Transform _dummy;
         private Transform _drum;
         private int _faces = 1;
+        private int _drumVersion = -1;
         private SharedTool _stamp;
 
         /// <summary>The stamp is seated here, by the person at this machine.</summary>
@@ -186,7 +187,12 @@ namespace BoxCo.Gameplay
             // The drum is locked on the drawing that was chosen: the copy shows the same one the real stamp has.
             if (_drum != null)
             {
-                _drum.localRotation = Quaternion.Euler(-360f / _faces * session.StampSlot, 0f, 0f);
+                _drum.localRotation = Quaternion.Euler(ToolKit.StampDrumRestAngle - 360f / _faces * session.StampSlot, 0f, 0f);
+                if (_drumVersion != StampSlots.DrawingVersion)
+                {
+                    StampSlots.RefreshDrum(_drum);
+                    _drumVersion = StampSlots.DrawingVersion;
+                }
             }
         }
 

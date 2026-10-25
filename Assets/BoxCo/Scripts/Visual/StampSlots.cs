@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using BoxCo.Data;
 using UnityEngine;
 
 namespace BoxCo.Visual
@@ -24,10 +25,13 @@ namespace BoxCo.Visual
         private static readonly List<List<Material>> WetRevisions = new List<List<Material>>();
         private static readonly List<List<Texture2D>> Drawings = new List<List<Texture2D>>();
         private static Material _smudge;
+        private static Material _wetSmudge;
         private static Color _ink = Color.black;
 
         /// <summary>How many drawings the drum carries.</summary>
         public static int Count => Revisions.Count;
+
+        public static int DrawingVersion { get; private set; }
 
         /// <summary>The ink prints are made in, so the editor can draw in exactly what will be printed.</summary>
         public static Color Ink => _ink;
@@ -50,6 +54,8 @@ namespace BoxCo.Visual
             WetRevisions.Clear();
             Drawings.Clear();
             _smudge = null;
+            _wetSmudge = null;
+            DrawingVersion++;
 
             for (int i = 0; i < slots; i++)
             {
@@ -83,6 +89,30 @@ namespace BoxCo.Visual
 
             List<Material> list = Revisions[slot];
             return list[Mathf.Clamp(revision, 0, list.Count - 1)];
+        }
+
+        /// <summary>Redrawing a slot replaces the image on both physical drums without changing old prints.</summary>
+        public static void RefreshDrum(Transform drum)
+        {
+            if (drum == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < Count; i++)
+            {
+                Transform plate = drum.Find($"Slot_{i}");
+                if (plate == null || !plate.TryGetComponent(out Renderer renderer))
+                {
+                    continue;
+                }
+
+                Material material = MaterialOf(i, LatestRevision(i));
+                if (renderer.sharedMaterial != material)
+                {
+                    renderer.sharedMaterial = material;
+                }
+            }
         }
 
         public static Material WetMaterialOf(int slot, int revision)
@@ -171,6 +201,7 @@ namespace BoxCo.Visual
             Drawings[slot].Add(texture);
             Revisions[slot].Add(MaterialKit.Decal(texture));
             WetRevisions[slot].Add(MaterialKit.Decal(Blur(texture)));
+            DrawingVersion++;
             return (byte)(Revisions[slot].Count - 1);
         }
 
@@ -203,12 +234,13 @@ namespace BoxCo.Visual
             return blurred;
         }
 
-        /// <summary>What a rubbed-off print leaves: a faint, shapeless stain (§02.1).</summary>
-        public static Material Smudge()
+        /// <summary>What a rubbed-off print leaves; the wet tint needs a lighter stain to remain legible.</summary>
+        public static Material Smudge(VisualTheme theme, bool wet)
         {
-            if (_smudge != null)
+            Material cached = wet ? _wetSmudge : _smudge;
+            if (cached != null)
             {
-                return _smudge;
+                return cached;
             }
 
             var pixels = new Color32[Resolution * Resolution];
@@ -218,17 +250,25 @@ namespace BoxCo.Visual
             {
                 for (int x = 0; x < Resolution; x++)
                 {
-                    // A soft blot: strongest in the middle, ragged at the edge, and never solid.
                     float dx = (x - Resolution * 0.5f) / (Resolution * 0.5f);
                     float dy = (y - Resolution * 0.5f) / (Resolution * 0.5f);
                     float r = Mathf.Sqrt(dx * dx + dy * dy) + (float)rng.NextDouble() * 0.25f;
-                    float a = Mathf.Clamp01(1f - r) * 0.12f;
-                    pixels[y * Resolution + x] = Premultiplied(_ink, a);
+                    float a = Mathf.Clamp01(1f - r) * theme.smudgeOpacity;
+                    pixels[y * Resolution + x] = Premultiplied(wet ? theme.smudgeWetColor : theme.smudgeColor, a);
                 }
             }
 
-            _smudge = MaterialKit.Decal(FromPixels(pixels));
-            return _smudge;
+            Material material = MaterialKit.Decal(FromPixels(pixels));
+            if (wet)
+            {
+                _wetSmudge = material;
+            }
+            else
+            {
+                _smudge = material;
+            }
+
+            return material;
         }
 
         /// <summary>

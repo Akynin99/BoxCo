@@ -12,7 +12,7 @@ namespace BoxCo.Visual
     public static class ToolKit
     {
         /// <summary>
-        /// The stamp: an applicator body with a vertical drum of the player's own drawings in it.
+        /// The stamp: a triggerless applicator with the drawings exposed at the rear.
         ///
         /// The drum is a real wheel with the drawings on its faces, not a menu - §02.1 wants the
         /// current symbol readable on the device itself, with no screen anywhere. Returned separately
@@ -27,47 +27,52 @@ namespace BoxCo.Visual
             Material grip = MaterialKit.Matte(theme.rubber);
             Material pad = MaterialKit.Matte(ink);
 
-            // A body the size of a price gun, held with the pad pointing away from the wrist.
-            PartKit.Box(root, "Body", new Vector3(0f, 0.09f, 0f), new Vector3(0.09f, 0.14f, 0.13f), shell, 0.012f);
-            PartKit.Box(root, "Grip", new Vector3(0f, 0.02f, -0.02f), new Vector3(0.05f, 0.06f, 0.07f), grip, 0.01f);
-            PartKit.Box(root, "Pad", new Vector3(0f, 0.17f, 0f), new Vector3(0.07f, 0.02f, 0.07f), pad);
+            PartKit.Box(root, "Slide", new Vector3(0f, 0.14f, 0.035f), new Vector3(0.085f, 0.06f, 0.23f), shell, 0.012f);
+            PartKit.Box(root, "Grip", new Vector3(0f, 0.035f, -0.035f), new Vector3(0.06f, 0.15f, 0.065f), grip, 0.01f)
+                .transform.localRotation = Quaternion.Euler(-17f, 0f, 0f);
+            PartKit.Box(root, "Muzzle", new Vector3(0f, 0.14f, 0.16f), new Vector3(0.07f, 0.055f, 0.04f), shell);
+            PartKit.Box(root, "PrintPad", new Vector3(0f, 0.14f, 0.183f), new Vector3(0.062f, 0.048f, 0.008f), pad);
 
             // The drum: one flat face per slot around an axle running across the tool, so a roll of the
             // mouse brings the next drawing round to the top.
             drum = new GameObject("Drum").transform;
             drum.SetParent(root, false);
-            // C204: far enough forward that the body's front face does not cut into the top slot's plate.
-            drum.localPosition = new Vector3(0f, 0.095f, 0.095f);
+            drum.localPosition = new Vector3(0f, 0.195f, -0.105f);
+            drum.localRotation = Quaternion.Euler(StampDrumRestAngle, 0f, 0f);
 
             slots = Mathf.Max(1, slots);
-            float radius = 0.055f;
+            float radius = 0.05f;
             PartKit.Cylinder(drum, "Core", Vector3.zero, radius * 0.55f, 0.07f, shell, 8)
                 .transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
 
             for (int i = 0; i < slots; i++)
             {
                 float angle = 360f / slots * i;
-                Vector3 outward = Quaternion.Euler(angle, 0f, 0f) * Vector3.up;
+                Quaternion facing = Quaternion.Euler(angle, 0f, 0f);
+                Vector3 outward = facing * Vector3.up;
+                Vector3 imageUp = facing * Vector3.forward;
 
                 Material face = StampSlots.MaterialOf(i, StampSlots.LatestRevision(i));
                 GameObject plate = PartKit.Place(drum, $"Slot_{i}", outward * (radius + 0.002f),
                     MeshKit.Decal(), face != null ? face : pad);
 
-                plate.transform.localRotation = Quaternion.LookRotation(outward, Vector3.right);
-                plate.transform.localScale = new Vector3(0.06f, 0.06f, 1f);
+                plate.transform.localRotation = Quaternion.LookRotation(outward, imageUp);
+                plate.transform.localScale = new Vector3(0.075f, 0.075f, 1f);
 
                 // A backing plate behind each drawing, or the drum would be a ring of floating symbols.
                 PartKit.Box(drum, $"Face_{i}", outward * radius * 0.86f,
-                    new Vector3(0.062f, 0.022f, 0.062f), shell)
-                    .transform.localRotation = Quaternion.LookRotation(outward, Vector3.right);
+                    new Vector3(0.078f, 0.078f, 0.005f), shell)
+                    .transform.localRotation = Quaternion.LookRotation(outward, imageUp);
             }
 
             var probe = root.gameObject.AddComponent<BoxCollider>();
-            probe.center = new Vector3(0f, 0.1f, 0.02f);
-            probe.size = new Vector3(0.16f, 0.22f, 0.24f);
+            probe.center = new Vector3(0f, 0.105f, 0.035f);
+            probe.size = new Vector3(0.12f, 0.28f, 0.32f);
 
             return root;
         }
+
+        public const float StampDrumRestAngle = -45f;
 
         /// <summary>Tip to rubber, in metres. The editor stands the pencil half of this above the paper.</summary>
         public const float PencilLength = 0.14f;

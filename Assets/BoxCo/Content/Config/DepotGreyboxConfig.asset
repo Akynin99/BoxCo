@@ -142,9 +142,9 @@ MonoBehaviour:
     carryScreen: {x: 0.8, y: 0.15}
     carryDepth: 0.45
     carryMaxFraction: 0
-    carryAngles: {x: -40, y: -20, z: 5}
+    carryAngles: {x: 15, y: -15, z: 0}
     inspectFraction: 0.6
-    inspectAngles: {x: -140, y: 0, z: 0}
+    inspectAngles: {x: -45, y: 0, z: 0}
   - kind: 2
     carryScreen: {x: 0.8, y: 0.15}
     carryDepth: 0.45

@@ -391,7 +391,7 @@ namespace BoxCo.Data
         public HeldPose[] heldPoses =
         {
             new HeldPose { kind = HeldItemKind.Box, carryScreen = new Vector2(0.8f, 0.15f), carryDepth = 0.6f, carryMaxFraction = 0.5f, carryAngles = Vector3.zero, inspectFraction = 0.6f, inspectAngles = Vector3.zero },
-            new HeldPose { kind = HeldItemKind.Stamp, carryScreen = new Vector2(0.8f, 0.15f), carryDepth = 0.45f, carryMaxFraction = 0f, carryAngles = new Vector3(-40f, -20f, 5f), inspectFraction = 0.6f, inspectAngles = new Vector3(-140f, 0f, 0f) },
+            new HeldPose { kind = HeldItemKind.Stamp, carryScreen = new Vector2(0.8f, 0.15f), carryDepth = 0.45f, carryMaxFraction = 0f, carryAngles = new Vector3(15f, -15f, 0f), inspectFraction = 0.6f, inspectAngles = new Vector3(-45f, 0f, 0f) },
             new HeldPose { kind = HeldItemKind.Rag, carryScreen = new Vector2(0.8f, 0.15f), carryDepth = 0.45f, carryMaxFraction = 0f, carryAngles = new Vector3(-45f, -15f, 0f), inspectFraction = 0.6f, inspectAngles = new Vector3(-75f, 0f, 0f) },
             new HeldPose { kind = HeldItemKind.Knife, carryScreen = new Vector2(0.8f, 0.15f), carryDepth = 0.45f, carryMaxFraction = 0f, carryAngles = new Vector3(-30f, -35f, 0f), inspectFraction = 0.6f, inspectAngles = new Vector3(-30f, -60f, 0f) },
             new HeldPose { kind = HeldItemKind.Mop, carryScreen = new Vector2(0.78f, 0.45f), carryDepth = 1.1f, carryMaxFraction = 0f, carryAngles = new Vector3(0f, 0f, -20f), inspectFraction = 0.6f, inspectAngles = Vector3.zero },

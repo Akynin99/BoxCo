@@ -378,7 +378,7 @@ namespace BoxCo.Gameplay
             foreach (StampPrint mark in marks)
             {
                 Material material = mark.IsSmudge
-                    ? StampSlots.Smudge()
+                    ? StampSlots.Smudge(_theme, _wet)
                     : _wet ? StampSlots.WetMaterialOf(mark.Slot, mark.Revision)
                         : StampSlots.MaterialOf(mark.Slot, mark.Revision);
                 if (material == null)
