@@ -216,6 +216,18 @@ namespace BoxCo.Data
         [Tooltip("Camera height from the floor. Lower than the top of the head, as eyes are.")]
         public float playerEyeHeight = 1.70f;
 
+        [Tooltip("Capsule height while crouching, in metres.")]
+        public float crouchHeight = 1.15f;
+
+        [Tooltip("Eye height while crouching, in metres.")]
+        public float crouchEyeHeight = 1.02f;
+
+        [Tooltip("Walking speed while crouching, in m/s.")]
+        public float crouchSpeed = 1.4f;
+
+        [Tooltip("Seconds for the camera and visible body to settle into or out of a crouch.")]
+        public float crouchBlendSeconds = 0.15f;
+
         [Tooltip("Walking speed, m/s.")]
         public float walkSpeed = 2.5f;
 

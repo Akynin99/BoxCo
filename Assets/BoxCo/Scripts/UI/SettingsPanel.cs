@@ -29,7 +29,7 @@ namespace BoxCo.UI
         // Only what the game actually reads. The input asset still carries template actions nothing listens
         // to, and offering those for rebinding would be offering nothing.
         private static readonly string[] RebindableActions =
-            { "Move", "Sprint", "Jump", "Interact", "Inspect", "Drop", "Refuse" };
+            { "Move", "Sprint", "Crouch", "Jump", "Interact", "Inspect", "Drop", "Refuse" };
 
         private readonly VisualElement _root;
         private readonly VisualElement _pageAudio;
@@ -87,6 +87,10 @@ namespace BoxCo.UI
             sprint.SetValueWithoutNotify(GameSettings.SprintIsToggle);
             sprint.RegisterValueChangedCallback(evt => GameSettings.SprintIsToggle = evt.newValue);
 
+            var crouch = root.Q<Toggle>("crouch-toggle");
+            crouch.SetValueWithoutNotify(GameSettings.CrouchIsToggle);
+            crouch.RegisterValueChangedCallback(evt => GameSettings.CrouchIsToggle = evt.newValue);
+
             root.Q<Button>("reset-bindings").clicked += () =>
             {
                 GameSettings.ResetBindings(InputSystem.actions);
@@ -100,6 +104,7 @@ namespace BoxCo.UI
         /// <summary>Called when the screen becomes visible, so it never shows a value somebody else changed.</summary>
         public void Refresh()
         {
+            _root.Q<Toggle>("crouch-toggle").SetValueWithoutNotify(GameSettings.CrouchIsToggle);
             SelectTab(_tab);
         }
 
