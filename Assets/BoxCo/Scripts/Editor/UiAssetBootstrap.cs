@@ -29,6 +29,7 @@ namespace BoxCo.EditorTools
         private const string HudScreenPath = "Assets/BoxCo/UI/HudScreen.uxml";
         private const string ShowcaseScreenPath = "Assets/BoxCo/UI/ShowcaseScreen.uxml";
         private const string ShopScreenPath = "Assets/BoxCo/UI/ShopScreen.uxml";
+        private const string ConsoleScreenPath = "Assets/BoxCo/UI/ConsoleScreen.uxml";
 
         static UiAssetBootstrap()
         {
@@ -61,10 +62,11 @@ namespace BoxCo.EditorTools
             var hud = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(HudScreenPath);
             var showcase = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(ShowcaseScreenPath);
             var shop = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(ShopScreenPath);
+            var console = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(ConsoleScreenPath);
 
             if (theme == null || mainMenu == null || multiplayer == null
                 || pause == null || settings == null || help == null || invite == null || hud == null
-                || showcase == null || shop == null)
+                || showcase == null || shop == null || console == null)
             {
                 Debug.LogError(
                     "[BOXCO] UI sources are missing or not imported yet, so the UI catalog was not built. "
@@ -96,7 +98,8 @@ namespace BoxCo.EditorTools
                 AssetDatabase.CreateAsset(catalog, CatalogPath);
             }
 
-            catalog.EditorWire(panel, mainMenu, multiplayer, pause, settings, help, invite, hud, showcase, shop);
+            catalog.EditorWire(panel, mainMenu, multiplayer, pause, settings, help, invite, hud, showcase, shop,
+                console);
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
 

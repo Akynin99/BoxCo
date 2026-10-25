@@ -108,6 +108,10 @@ MonoBehaviour:
   stampWipeRadius: 0.9
   playerHeight: 1.8
   playerEyeHeight: 1.7
+  crouchHeight: 1.15
+  crouchEyeHeight: 1.02
+  crouchSpeed: 1.4
+  crouchBlendSeconds: 0.15
   walkSpeed: 2.5
   walkSpeedCarryingLarge: 2
   sprintSpeed: 4.2

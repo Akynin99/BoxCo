@@ -35,6 +35,7 @@ namespace BoxCo.Gameplay
         private InputAction _lookAction;
         private InputAction _sprintAction;
         private InputAction _jumpAction;
+        private InputAction _crouchAction;
         private float _yaw;
         private float _pitch;
         private float _targetYaw;
@@ -43,6 +44,10 @@ namespace BoxCo.Gameplay
         private float _pitchVelocity;
         private float _verticalSpeed;
         private bool _sprintLatched;
+        private bool _crouchLatched;
+        private bool _crouched;
+        private float _crouchBlend;
+        private readonly Collider[] _standingHits = new Collider[32];
 
         // The normal eye, and how far the camera has gone over to the jack's working position (0 to 1).
         private Vector3 _eye;
@@ -51,6 +56,7 @@ namespace BoxCo.Gameplay
 
         public float HeadYaw => _yaw;
         public float HeadPitch => _pitch;
+        public bool IsCrouched => _crouched;
 
         private void Awake()
         {
@@ -106,6 +112,7 @@ namespace BoxCo.Gameplay
             _lookAction = actions.FindAction("Player/Look");
             _sprintAction = actions.FindAction("Player/Sprint");
             _jumpAction = actions.FindAction("Player/Jump");
+            _crouchAction = actions.FindAction("Player/Crouch");
             actions.FindActionMap("Player")?.Enable();
 
             SetCursorLocked(true);
@@ -133,6 +140,7 @@ namespace BoxCo.Gameplay
             // At the jack's handle the body is placed by the handle, not walked: no movement, no running,
             // no jumping, and the look has limits of its own (§10.2).
             bool driving = Driver != null && Driver.IsDriving;
+            UpdateCrouch(driving);
             UpdateWorkCamera(driving);
 
             if (Cursor.lockState == CursorLockMode.Locked && !inspecting)
@@ -172,12 +180,90 @@ namespace BoxCo.Gameplay
             }
 
             float height = _balance.playerHeight;
+            Vector3 eye = _eye;
+            eye.y = Mathf.Lerp(_eye.y, _balance.crouchEyeHeight, _crouchBlend);
             var work = new Vector3(
-                _eye.x,
-                _eye.y + _balance.jackCameraRaise * height,
+                eye.x,
+                eye.y + _balance.jackCameraRaise * height,
                 _balance.jackStandDistance - _balance.jackCameraBack * height);
             float t = _work * _work * (3f - 2f * _work);
-            cameraPivot.localPosition = Vector3.Lerp(_eye, work, t);
+            cameraPivot.localPosition = Vector3.Lerp(eye, work, t);
+        }
+
+        private void UpdateCrouch(bool driving)
+        {
+            if (_crouchAction == null || _controller == null)
+            {
+                return;
+            }
+
+            bool wantsCrouch;
+            if (GameSettings.CrouchIsToggle)
+            {
+                if (_crouchAction.WasPressedThisFrame())
+                {
+                    _crouchLatched = !_crouchLatched;
+                }
+
+                wantsCrouch = _crouchLatched;
+            }
+            else
+            {
+                _crouchLatched = false;
+                wantsCrouch = _crouchAction.IsPressed();
+            }
+
+            if (driving)
+            {
+                wantsCrouch = false;
+                _crouchLatched = false;
+            }
+
+            if (!wantsCrouch && _crouched && !CanStand())
+            {
+                wantsCrouch = true;
+            }
+
+            _crouched = wantsCrouch;
+            if (_crouched)
+            {
+                _sprintLatched = false;
+            }
+
+            float standing = _balance != null ? _balance.playerHeight : 1.8f;
+            float crouching = _balance != null ? _balance.crouchHeight : 1.15f;
+            float capsuleHeight = _crouched ? crouching : standing;
+            _controller.height = capsuleHeight;
+            _controller.center = Vector3.up * capsuleHeight * 0.5f;
+
+            float seconds = _balance != null ? _balance.crouchBlendSeconds : 0.15f;
+            _crouchBlend = Mathf.MoveTowards(_crouchBlend, _crouched ? 1f : 0f,
+                Time.deltaTime / Mathf.Max(0.01f, seconds));
+        }
+
+        private bool CanStand()
+        {
+            float height = _balance != null ? _balance.playerHeight : 1.8f;
+            float radius = Mathf.Max(0.01f, _controller.radius - 0.02f);
+            Vector3 feet = transform.position;
+            int count = Physics.OverlapCapsuleNonAlloc(feet + Vector3.up * (radius + 0.03f),
+                feet + Vector3.up * (height - radius), radius, _standingHits, ~0,
+                QueryTriggerInteraction.Ignore);
+            if (count == _standingHits.Length)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                Collider hit = _standingHits[i];
+                if (hit != null && !hit.transform.IsChildOf(transform))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private void ApplyLook(bool driving)
@@ -243,7 +329,9 @@ namespace BoxCo.Gameplay
                 walk = _balance != null ? _balance.walkSpeedCarryingLarge : 2f;
             }
 
-            float speed = IsSprinting() && _balance != null ? _balance.sprintSpeed : walk;
+            float speed = _crouched
+                ? (_balance != null ? _balance.crouchSpeed : 1.4f)
+                : (IsSprinting() && _balance != null ? _balance.sprintSpeed : walk);
 
             // Movement takes the view's horizontal bearing. The body follows that bearing rather than
             // the movement vector, so strafing and walking backward never pull the camera sideways.
@@ -281,7 +369,7 @@ namespace BoxCo.Gameplay
                 _verticalSpeed = -2f;
                 // Looking closely at what is held (§10): walking and running carry on, jumping does not.
                 bool inspecting = _carrier != null && _carrier.IsInspecting;
-                if (_jumpAction != null && _jumpAction.WasPressedThisFrame() && !inspecting)
+                if (_jumpAction != null && _jumpAction.WasPressedThisFrame() && !inspecting && !_crouched)
                 {
                     _verticalSpeed = jumpSpeed;
                 }
@@ -300,6 +388,11 @@ namespace BoxCo.Gameplay
         /// </summary>
         private bool IsSprinting()
         {
+            if (_crouched)
+            {
+                _sprintLatched = false;
+                return false;
+            }
             if (_sprintAction == null)
             {
                 return false;

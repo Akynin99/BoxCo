@@ -55,7 +55,7 @@ namespace BoxCo.UI
 
         private Screen _screen = Screen.Closed;
 
-        private bool IsOpen => _screen != Screen.Closed;
+        public bool IsOpen => _screen != Screen.Closed;
 
         private void Awake()
         {
@@ -100,6 +100,12 @@ namespace BoxCo.UI
         private void Update()
         {
             if (_uiHost == null || Keyboard.current == null)
+            {
+                return;
+            }
+
+            if ((GameConsole.Local != null && GameConsole.Local.IsOpen)
+                || Time.frameCount == GameConsole.ClosedFrame)
             {
                 return;
             }
@@ -352,6 +358,7 @@ namespace BoxCo.UI
             list.Clear();
             AddKeyRow(list, "Движение", InputNames.MoveKeys());
             AddKeyRow(list, "Бег", InputNames.KeyFor("Sprint"));
+            AddKeyRow(list, "Присесть / встать", InputNames.KeyFor("Crouch"));
             AddKeyRow(list, "Прыжок", InputNames.KeyFor("Jump"));
             AddKeyRow(list, "Взять; положить на полку, стол, коробку", InputNames.KeyFor("Interact"));
             AddKeyRow(list, "Повертеть коробку в руках", InputNames.KeyFor("Inspect") + " (удержать)");
@@ -378,6 +385,7 @@ namespace BoxCo.UI
             AddKeyRow(list, "Отказать клиенту", InputNames.KeyFor("Refuse"));
             AddKeyRow(list, "Эта справка", "F1");
             AddKeyRow(list, "Отладочная панель", "F2");
+            AddKeyRow(list, "Консоль", "` / ~");
             AddKeyRow(list, "Меню", "Esc");
         }
 

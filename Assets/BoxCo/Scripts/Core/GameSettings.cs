@@ -21,6 +21,7 @@ namespace BoxCo.Core
         private const string VolumeKey = "boxco.volume.";
         private const string SensitivityKey = "boxco.look.sensitivity";
         private const string SprintToggleKey = "boxco.sprint.toggle";
+        private const string CrouchToggleKey = "boxco.crouch.toggle";
         private const string FrameRateKey = "boxco.graphics.framerate";
         private const string BindingsKey = "boxco.input.bindings";
 
@@ -28,6 +29,7 @@ namespace BoxCo.Core
 
         private static float _mouseSensitivity = 1f;
         private static bool _sprintIsToggle;
+        private static bool _crouchIsToggle = true;
         private static int _frameRateCap = 60;
 
         /// <summary>Raised whenever anything changes, so open UI and live audio follow without polling.</summary>
@@ -51,6 +53,17 @@ namespace BoxCo.Core
             {
                 _sprintIsToggle = value;
                 PlayerPrefs.SetInt(SprintToggleKey, value ? 1 : 0);
+                Commit();
+            }
+        }
+
+        public static bool CrouchIsToggle
+        {
+            get => _crouchIsToggle;
+            set
+            {
+                _crouchIsToggle = value;
+                PlayerPrefs.SetInt(CrouchToggleKey, value ? 1 : 0);
                 Commit();
             }
         }
@@ -105,6 +118,7 @@ namespace BoxCo.Core
 
             _mouseSensitivity = PlayerPrefs.GetFloat(SensitivityKey, 1f);
             _sprintIsToggle = PlayerPrefs.GetInt(SprintToggleKey, 0) == 1;
+            _crouchIsToggle = PlayerPrefs.GetInt(CrouchToggleKey, 1) == 1;
 
             // Sixty by default rather than uncapped: this is a co-op game people will run alongside a voice
             // client, and an unbounded frame rate on a greybox burns a laptop for nothing.

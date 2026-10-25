@@ -76,6 +76,7 @@ namespace BoxCo.Net
         [SerializeField] private float bodyRadius = 0.35f;
 
         private readonly SyncVar<ushort> _headAim = new SyncVar<ushort>(0);
+        private readonly SyncVar<bool> _crouched = new SyncVar<bool>(false);
 
         // What other players are shown of the hands: whether this player is looking closely at what they hold,
         // and how they have turned it (§10 «Отображение для других игроков»). Zero is "not turned".
@@ -83,15 +84,19 @@ namespace BoxCo.Net
         private readonly SyncVar<uint> _heldTurn = new SyncVar<uint>(0);
 
         private PlayerController _controller;
+        private CharacterController _capsule;
         private PlayerInteractor _interactor;
         private ParcelCarrier _carrier;
         private InteractionHud _hud;
         private GameObject _viewRoot;
         private Renderer[] _bodyRenderers;
         private Transform _headPivot;
+        private Transform _bodyRoot;
         private Transform _armPivotLeft;
         private Transform _armPivotRight;
         private ushort _lastSentHeadAim = ushort.MaxValue;
+        private bool _lastSentCrouched;
+        private float _crouchVisual;
         private float _nextHeadAimSendTime;
         private bool _lastSentInspecting;
         private uint _lastSentHeldTurn;
@@ -180,10 +185,13 @@ namespace BoxCo.Net
                 // Added here rather than authored on the prefab: it is meaningless on a remote avatar, and a
                 // component that must be dragged on by hand is a component that will be missing one day.
                 gameObject.AddComponent<PauseMenu>();
+                gameObject.AddComponent<GameConsole>();
             }
 
             _bodyRenderers = PlayerBodyBuilder.Build(transform, OwnerId, bodyHeight, bodyRadius);
+            _capsule = GetComponent<CharacterController>();
             _headPivot = transform.Find("VisualRoot/HeadPivot");
+            _bodyRoot = transform.Find("VisualRoot");
             _armPivotLeft = transform.Find("VisualRoot/ArmPivot_L");
             _armPivotRight = transform.Find("VisualRoot/ArmPivot_R");
 
@@ -211,6 +219,12 @@ namespace BoxCo.Net
             {
                 if (_controller != null)
                 {
+                    if (_controller.IsCrouched != _lastSentCrouched)
+                    {
+                        _lastSentCrouched = _controller.IsCrouched;
+                        ServerSetCrouched(_lastSentCrouched);
+                    }
+
                     ushort aim = PackHeadAim(_controller.HeadYaw, _controller.HeadPitch);
                     if (aim != _lastSentHeadAim && Time.unscaledTime >= _nextHeadAimSendTime)
                     {
@@ -235,6 +249,21 @@ namespace BoxCo.Net
                 : null;
             float smooth = balance != null ? balance.remoteHeadSmoothSeconds : 0.10f;
             float blend = smooth > 0f ? 1f - Mathf.Exp(-Time.deltaTime / smooth) : 1f;
+
+            if (_bodyRoot != null && balance != null)
+            {
+                float seconds = Mathf.Max(0.01f, balance.crouchBlendSeconds);
+                _crouchVisual = Mathf.MoveTowards(_crouchVisual, _crouched.Value ? 1f : 0f,
+                    Time.deltaTime / seconds);
+                float scale = Mathf.Lerp(1f, balance.crouchHeight / balance.playerHeight, _crouchVisual);
+                _bodyRoot.localScale = new Vector3(1f, scale, 1f);
+                if (_capsule != null)
+                {
+                    float height = _crouched.Value ? balance.crouchHeight : balance.playerHeight;
+                    _capsule.height = height;
+                    _capsule.center = Vector3.up * height * 0.5f;
+                }
+            }
 
             // Looking at what they hold up: the head tips down towards it, and follows its turning a little.
             float inspect = ShowHeldItem(blend);
@@ -423,6 +452,12 @@ namespace BoxCo.Net
             float yaw = Mathf.Clamp((sbyte)(aim & 0xff), -left, right);
             float pitch = Mathf.Clamp((sbyte)(aim >> 8), -up, down);
             _headAim.Value = PackHeadAim(yaw, pitch);
+        }
+
+        [ServerRpc]
+        private void ServerSetCrouched(bool crouched)
+        {
+            _crouched.Value = crouched;
         }
 
         /// <summary>

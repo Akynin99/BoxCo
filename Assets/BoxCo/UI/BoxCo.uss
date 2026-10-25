@@ -672,3 +672,62 @@
     overflow: hidden;
     margin-bottom: 6px;
 }
+
+/* -------------------------------------------------------------------- console */
+
+.console-overlay {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 490px;
+    padding: 12px 20px;
+    background-color: var(--boxco-backdrop);
+}
+
+.console-panel {
+    flex-grow: 1;
+    padding: 12px;
+    border-width: 1px;
+    border-color: var(--boxco-panel-border);
+    background-color: var(--boxco-panel);
+}
+
+.console-header {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.console-title {
+    flex-grow: 1;
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: var(--boxco-accent);
+}
+
+.console-button {
+    width: 180px;
+    height: 32px;
+    margin-top: 0;
+    margin-left: 8px;
+    font-size: 13px;
+}
+
+.console-scroll {
+    flex-grow: 1;
+    background-color: var(--boxco-control);
+}
+
+.console-log {
+    flex-grow: 1;
+    color: var(--boxco-text);
+    font-size: 13px;
+    white-space: normal;
+}
+
+.console-input {
+    margin-top: 8px;
+    color: var(--boxco-text);
+    font-size: 14px;
+}
