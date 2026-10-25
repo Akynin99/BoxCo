@@ -291,6 +291,7 @@ namespace BoxCo.UI
             _pauseScreen.Q<Button>("resume").clicked += Close;
             _pauseScreen.Q<Button>("invite").clicked += OpenInvite;
             _pauseScreen.Q<Button>("main-menu").clicked += LeaveToMainMenu;
+            _pauseScreen.Q<Button>("quit").clicked += MenuScreens.QuitGame;
             _pauseScreen.Q<Button>("settings").clicked += () =>
             {
                 _screen = Screen.Settings;

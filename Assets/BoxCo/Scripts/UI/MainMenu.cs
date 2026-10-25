@@ -93,7 +93,7 @@ namespace BoxCo.UI
 
             _rootScreen.Q<Button>("multiplayer").clicked += () => Show(Screen.Multiplayer);
             _rootScreen.Q<Button>("settings").clicked += () => Show(Screen.Settings);
-            _rootScreen.Q<Button>("quit").clicked += Quit;
+            _rootScreen.Q<Button>("quit").clicked += MenuScreens.QuitGame;
 
             // Customisation is a button with nothing behind it yet, and it says so rather than pretending.
             Button customise = _rootScreen.Q<Button>("customise");
@@ -136,15 +136,6 @@ namespace BoxCo.UI
         {
             SessionIntent.Join(_addressField.value);
             SceneManager.LoadScene(SceneNames.Depot, LoadSceneMode.Single);
-        }
-
-        private static void Quit()
-        {
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.isPlaying = false;
-#else
-            Application.Quit();
-#endif
         }
     }
 }

@@ -1,9 +1,10 @@
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace BoxCo.UI
 {
     /// <summary>
-    /// The two things every menu host does with a UXML template, in one place.
+    /// What every menu host does with a UXML template, and the one way out of the game, in one place.
     ///
     /// Mounting is not obvious and getting it wrong is silent: a cloned template arrives wrapped in a
     /// container that has no layout of its own, so an overlay styled to fill the screen collapses into a
@@ -33,6 +34,19 @@ namespace BoxCo.UI
             {
                 element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             }
+        }
+
+        /// <summary>
+        /// Both the main menu and the pause menu have a quit button; one of them once lost its handler when
+        /// the other was added, so they share this.
+        /// </summary>
+        public static void QuitGame()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
         }
     }
 }
