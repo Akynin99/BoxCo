@@ -20,3 +20,73 @@ MonoBehaviour:
     scale: 1
     offset: {x: 0, y: 0, z: 0}
     enabled: 1
+  - id: WaitingChair
+    prefab: {fileID: 7231032542605165605, guid: 13317be1d493fd74fa0b1fd7c3959e8d, type: 3}
+    yawOffset: 0
+    fit: 0
+    scale: 1
+    offset: {x: 0, y: 0, z: 0}
+    enabled: 1
+  - id: OfficeChair
+    prefab: {fileID: 2087429537201349593, guid: 71dc77df6179e2c43a00f1f6c39b056a, type: 3}
+    yawOffset: 0
+    fit: 0
+    scale: 1
+    offset: {x: 0, y: 0, z: 0}
+    enabled: 1
+  - id: Plant
+    prefab: {fileID: 8949387088856153748, guid: 01ef811c33f13674d91d00e8e678e6ec, type: 3}
+    yawOffset: 0
+    fit: 0
+    scale: 1
+    offset: {x: 0, y: 0, z: 0}
+    enabled: 1
+  - id: SmallBin
+    prefab: {fileID: 2260386053501726121, guid: f09ce15b763738747b94e1fb83264518, type: 3}
+    yawOffset: 0
+    fit: 0
+    scale: 1
+    offset: {x: 0, y: 0, z: 0}
+    enabled: 1
+  - id: CoffeeTable
+    prefab: {fileID: 2842693361845822030, guid: ea89e08846d97a64cb7c89a3a3ea2f43, type: 3}
+    yawOffset: 0
+    fit: 0
+    scale: 1
+    offset: {x: 0, y: 0, z: 0}
+    enabled: 1
+  - id: CashRegister
+    prefab: {fileID: 7038896852355058569, guid: b62268bb2645cef4f9b6a7a6c5e73d9a, type: 3}
+    yawOffset: 0
+    fit: 0
+    scale: 1
+    offset: {x: 0, y: 0, z: 0}
+    enabled: 1
+  - id: CoffeeCorner
+    prefab: {fileID: 2387803588283478374, guid: 27c9f37e8e78ec64eac69860f72d5cf4, type: 3}
+    yawOffset: 0
+    fit: 0
+    scale: 1
+    offset: {x: 0, y: 0, z: 0}
+    enabled: 1
+  - id: Skip
+    prefab: {fileID: 8453529301013872110, guid: e9dfe5e31b632374184af839b7755501, type: 3}
+    yawOffset: 0
+    fit: 0
+    scale: 1
+    offset: {x: 0, y: 0, z: 0}
+    enabled: 1
+  - id: CornerSofa
+    prefab: {fileID: 7521989372552237839, guid: b9553672dac742e4cab1e36c5ac690e1, type: 3}
+    yawOffset: 0
+    fit: 0
+    scale: 1
+    offset: {x: 0, y: 0, z: 0}
+    enabled: 1
+  - id: Laptop
+    prefab: {fileID: 5440597583312461902, guid: 5cd113603cb42fd4eb1bddb0ab6d7a99, type: 3}
+    yawOffset: 0
+    fit: 0
+    scale: 1
+    offset: {x: 0, y: 0, z: 0}
+    enabled: 1
