@@ -132,11 +132,13 @@ namespace BoxCo.Net
         {
             base.OnStartServer();
             Players[OwnerId] = this;
+            Debug.Log($"[BOXCO/NET] Player spawned on server: owner={OwnerId}.");
         }
 
         public override void OnStopServer()
         {
             base.OnStopServer();
+            Debug.Log($"[BOXCO/NET] Player removed on server: owner={OwnerId}.");
 
             // A player who drops out must not take a parcel with them. The box falls where they stood, which
             // is both the least surprising outcome and the only one that leaves the cargo recoverable.
@@ -156,6 +158,7 @@ namespace BoxCo.Net
         public override void OnStopClient()
         {
             base.OnStopClient();
+            Debug.Log($"[BOXCO/NET] Player removed on client: owner={OwnerId}, local={IsOwner}.");
 
             if (Local == this)
             {
@@ -172,6 +175,7 @@ namespace BoxCo.Net
         {
             base.OnStartClient();
             Players[OwnerId] = this;
+            Debug.Log($"[BOXCO/NET] Player spawned on client: owner={OwnerId}, local={IsOwner}.");
 
             SetLocalPartsEnabled(IsOwner);
             gameObject.name = IsOwner ? "Player (local)" : $"Player (remote {OwnerId})";
@@ -185,7 +189,6 @@ namespace BoxCo.Net
                 // Added here rather than authored on the prefab: it is meaningless on a remote avatar, and a
                 // component that must be dragged on by hand is a component that will be missing one day.
                 gameObject.AddComponent<PauseMenu>();
-                gameObject.AddComponent<GameConsole>();
             }
 
             _bodyRenderers = PlayerBodyBuilder.Build(transform, OwnerId, bodyHeight, bodyRadius);

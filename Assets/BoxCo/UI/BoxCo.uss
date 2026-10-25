@@ -45,6 +45,15 @@
     --boxco-hud-chip: rgba(9, 10, 12, 0.42);
     --boxco-hud-card: rgba(9, 10, 12, 0.72);
     --boxco-crosshair: rgba(237, 238, 240, 0.65);
+
+    --boxco-console-shell: rgba(21, 24, 22, 0.97);
+    --boxco-console-border: rgb(109, 119, 94);
+    --boxco-console-surface: rgb(15, 18, 17);
+    --boxco-console-input: rgb(32, 37, 32);
+    --boxco-console-text: rgb(221, 226, 209);
+    --boxco-console-muted: rgb(152, 164, 139);
+    --boxco-console-accent: rgb(211, 179, 104);
+    --boxco-console-hover: rgb(65, 74, 59);
 }
 
 /* --------------------------------------------------------------------- shell */
@@ -680,30 +689,34 @@
     left: 0;
     right: 0;
     top: 0;
-    height: 490px;
-    padding: 12px 20px;
-    background-color: var(--boxco-backdrop);
+    height: 55%;
+    min-height: 360px;
+    padding: 0 12px 12px;
+    background-color: var(--boxco-console-shell);
 }
 
 .console-panel {
     flex-grow: 1;
-    padding: 12px;
+    padding: 12px 14px;
     border-width: 1px;
-    border-color: var(--boxco-panel-border);
-    background-color: var(--boxco-panel);
+    border-color: var(--boxco-console-border);
+    background-color: var(--boxco-console-shell);
 }
 
 .console-header {
     flex-direction: row;
     align-items: center;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom-width: 1px;
+    border-bottom-color: var(--boxco-console-border);
 }
 
 .console-title {
     flex-grow: 1;
     font-size: 18px;
     -unity-font-style: bold;
-    color: var(--boxco-accent);
+    color: var(--boxco-console-accent);
 }
 
 .console-button {
@@ -712,22 +725,80 @@
     margin-top: 0;
     margin-left: 8px;
     font-size: 13px;
+    background-color: var(--boxco-console-input);
+    color: var(--boxco-console-text);
+    border-width: 1px;
+    border-color: var(--boxco-console-border);
+    border-radius: 0;
+}
+
+.console-button:hover:enabled,
+.console-button:hover:focus:enabled {
+    background-color: var(--boxco-console-hover);
+    color: var(--boxco-console-text);
+}
+
+.console-button:active:enabled,
+.console-button:focus:enabled {
+    background-color: var(--boxco-console-input);
+    color: var(--boxco-console-text);
 }
 
 .console-scroll {
     flex-grow: 1;
-    background-color: var(--boxco-control);
+    background-color: var(--boxco-console-surface);
+    border-width: 1px;
+    border-color: var(--boxco-console-border);
 }
 
 .console-log {
     flex-grow: 1;
-    color: var(--boxco-text);
+    background-color: var(--boxco-console-surface);
+    color: var(--boxco-console-text);
     font-size: 13px;
     white-space: normal;
+    border-width: 0;
+}
+
+.console-log .unity-base-field__input,
+.console-log .unity-base-text-field__input,
+.console-log .unity-text-field__input,
+.console-log .unity-base-text-field__input:hover,
+.console-log .unity-base-text-field__input:focus,
+.console-log .unity-text-field__input:hover,
+.console-log .unity-text-field__input:focus {
+    background-color: var(--boxco-console-surface);
+    color: var(--boxco-console-text);
+    border-width: 0;
 }
 
 .console-input {
-    margin-top: 8px;
-    color: var(--boxco-text);
+    margin-top: 10px;
+    color: var(--boxco-console-accent);
     font-size: 14px;
+}
+
+.console-input .unity-base-field__input,
+.console-input .unity-base-text-field__input,
+.console-input .unity-text-field__input,
+.console-input .unity-base-text-field__input:hover,
+.console-input .unity-text-field__input:hover {
+    background-color: var(--boxco-console-input);
+    color: var(--boxco-console-text);
+    border-width: 1px;
+    border-color: var(--boxco-console-border);
+}
+
+.console-input .unity-base-field__input:focus,
+.console-input .unity-base-text-field__input:focus,
+.console-input .unity-text-field__input:focus {
+    background-color: var(--boxco-console-input);
+    color: var(--boxco-console-text);
+    border-color: var(--boxco-console-accent);
+}
+
+.console-hint {
+    margin-top: 6px;
+    font-size: 11px;
+    color: var(--boxco-console-muted);
 }

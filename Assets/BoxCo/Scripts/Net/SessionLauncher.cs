@@ -4,6 +4,7 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using BoxCo.Core;
 using FishNet;
+using FishNet.Connection;
 using FishNet.Transporting;
 using UnityEngine;
 
@@ -51,7 +52,20 @@ namespace BoxCo.Net
             GameSettings.ApplyFrameRate();
 
             InstanceFinder.ServerManager.OnServerConnectionState += OnServerConnectionState;
+            InstanceFinder.ServerManager.OnRemoteConnectionState += OnServerRemoteConnectionState;
+            InstanceFinder.ServerManager.OnAuthenticationResult += OnServerAuthenticationResult;
             InstanceFinder.ClientManager.OnClientConnectionState += OnClientConnectionState;
+            InstanceFinder.ClientManager.OnRemoteConnectionState += OnClientRemoteConnectionState;
+            InstanceFinder.ClientManager.OnAuthenticated += OnClientAuthenticated;
+            InstanceFinder.SceneManager.OnClientLoadedStartScenes += OnClientLoadedStartScenes;
+
+            Transport transport = InstanceFinder.TransportManager != null
+                ? InstanceFinder.TransportManager.Transport
+                : null;
+            Debug.Log($"[BOXCO/NET] Session launcher ready: mode={SessionIntent.Mode}, auto={autoStartSession}, " +
+                $"transport={(transport != null ? transport.GetType().Name : "missing")}, " +
+                $"port={(transport != null ? transport.GetPort().ToString() : "unknown")}, " +
+                $"version={Application.version}, unity={Application.unityVersion}, platform={Application.platform}.");
 
             if (!autoStartSession)
             {
@@ -163,7 +177,12 @@ namespace BoxCo.Net
             }
 
             InstanceFinder.ServerManager.OnServerConnectionState -= OnServerConnectionState;
+            InstanceFinder.ServerManager.OnRemoteConnectionState -= OnServerRemoteConnectionState;
+            InstanceFinder.ServerManager.OnAuthenticationResult -= OnServerAuthenticationResult;
             InstanceFinder.ClientManager.OnClientConnectionState -= OnClientConnectionState;
+            InstanceFinder.ClientManager.OnRemoteConnectionState -= OnClientRemoteConnectionState;
+            InstanceFinder.ClientManager.OnAuthenticated -= OnClientAuthenticated;
+            InstanceFinder.SceneManager.OnClientLoadedStartScenes -= OnClientLoadedStartScenes;
             Leave();
         }
 
@@ -176,6 +195,7 @@ namespace BoxCo.Net
         {
             if (InstanceFinder.IsServerStarted)
             {
+                Debug.Log("[BOXCO/NET] Host request ignored: server already started.");
                 return;
             }
 
@@ -183,19 +203,32 @@ namespace BoxCo.Net
             // failed to bind - the real outcome only arrives as a connection state - so connecting a client
             // now would point it at a server that may never come up.
             _awaitingHostStart = true;
-            InstanceFinder.ServerManager.StartConnection();
+            Debug.Log($"[BOXCO/NET] Starting server transport: advertisedAddress={RoomAddress}.");
+            bool accepted = InstanceFinder.ServerManager.StartConnection();
+            Debug.Log($"[BOXCO/NET] Server start request accepted={accepted}.");
+            if (!accepted)
+            {
+                _awaitingHostStart = false;
+                Debug.LogError("[BOXCO/NET] Server start request was rejected before a connection state event.");
+            }
         }
 
         public void Join()
         {
             if (InstanceFinder.IsClientStarted)
             {
+                Debug.Log("[BOXCO/NET] Join request ignored: client already started.");
                 return;
             }
 
             _awaitingHostStart = false;
-            InstanceFinder.ClientManager.StartConnection(joinAddress);
-            Debug.Log($"[BOXCO] Joining {joinAddress}.");
+            Debug.Log($"[BOXCO/NET] Joining address={joinAddress}.");
+            bool accepted = InstanceFinder.ClientManager.StartConnection(joinAddress);
+            Debug.Log($"[BOXCO/NET] Client start request accepted={accepted}.");
+            if (!accepted)
+            {
+                Debug.LogError("[BOXCO/NET] Client start request was rejected before a connection state event.");
+            }
         }
 
         public void Leave()
@@ -204,11 +237,13 @@ namespace BoxCo.Net
 
             if (InstanceFinder.IsClientStarted)
             {
+                Debug.Log("[BOXCO/NET] Stopping local client.");
                 InstanceFinder.ClientManager.StopConnection();
             }
 
             if (InstanceFinder.IsServerStarted)
             {
+                Debug.Log("[BOXCO/NET] Stopping local server and remote connections.");
                 InstanceFinder.ServerManager.StopConnection(true);
             }
 
@@ -216,6 +251,8 @@ namespace BoxCo.Net
 
         private void OnServerConnectionState(ServerConnectionStateArgs args)
         {
+            Debug.Log($"[BOXCO/NET] Server transport state={args.ConnectionState}, " +
+                $"transport={args.TransportIndex}, awaitingHost={_awaitingHostStart}.");
             if (!_awaitingHostStart)
             {
                 return;
@@ -226,7 +263,12 @@ namespace BoxCo.Net
                 case LocalConnectionState.Started:
                     _awaitingHostStart = false;
                     Debug.Log("[BOXCO] Hosting a session.");
-                    InstanceFinder.ClientManager.StartConnection();
+                    bool accepted = InstanceFinder.ClientManager.StartConnection();
+                    Debug.Log($"[BOXCO/NET] Host local client start request accepted={accepted}.");
+                    if (!accepted)
+                    {
+                        Debug.LogError("[BOXCO/NET] Host local client start request was rejected.");
+                    }
                     break;
 
                 case LocalConnectionState.Stopped:
@@ -245,6 +287,8 @@ namespace BoxCo.Net
         /// </summary>
         private void OnClientConnectionState(ClientConnectionStateArgs args)
         {
+            Debug.Log($"[BOXCO/NET] Client transport state={args.ConnectionState}, " +
+                $"transport={args.TransportIndex}, address={joinAddress}.");
             switch (args.ConnectionState)
             {
                 case LocalConnectionState.Started:
@@ -257,6 +301,35 @@ namespace BoxCo.Net
                         "may still be held by an editor that left play mode without closing its socket.");
                     break;
             }
+        }
+
+        private void OnServerRemoteConnectionState(NetworkConnection connection, RemoteConnectionStateArgs args)
+        {
+            Debug.Log($"[BOXCO/NET] Server peer state={args.ConnectionState}, " +
+                $"connection={args.ConnectionId}, transport={args.TransportIndex}.");
+        }
+
+        private void OnClientRemoteConnectionState(RemoteConnectionStateArgs args)
+        {
+            Debug.Log($"[BOXCO/NET] Client peer state={args.ConnectionState}, " +
+                $"connection={args.ConnectionId}, transport={args.TransportIndex}.");
+        }
+
+        private void OnServerAuthenticationResult(NetworkConnection connection, bool authenticated)
+        {
+            Debug.Log($"[BOXCO/NET] Server authentication: connection={connection.ClientId}, " +
+                $"accepted={authenticated}.");
+        }
+
+        private void OnClientAuthenticated()
+        {
+            Debug.Log("[BOXCO/NET] Local client authenticated.");
+        }
+
+        private void OnClientLoadedStartScenes(NetworkConnection connection, bool asServer)
+        {
+            Debug.Log($"[BOXCO/NET] Start scenes loaded: connection={connection.ClientId}, " +
+                $"asServer={asServer}.");
         }
     }
 }
