@@ -20,6 +20,7 @@ namespace BoxCo.Visual
     {
         /// <summary>Side of a drawing, in pixels. Small on purpose - it is a rubber stamp.</summary>
         public const int Resolution = 32;
+        public const int MaxSlots = 12;
 
         private static readonly List<List<Material>> Revisions = new List<List<Material>>();
         private static readonly List<List<Material>> WetRevisions = new List<List<Material>>();
@@ -36,6 +37,47 @@ namespace BoxCo.Visual
         /// <summary>The ink prints are made in, so the editor can draw in exactly what will be printed.</summary>
         public static Color Ink => _ink;
 
+        /// <summary>A new connection replays the host's history, never a previous session's static cache.</summary>
+        public static void Reset(int slots)
+        {
+            var textures = new HashSet<Texture>();
+            foreach (List<Material> list in Revisions)
+            {
+                foreach (Material material in list)
+                {
+                    textures.Add(material.mainTexture);
+                    Object.Destroy(material);
+                }
+            }
+            foreach (List<Material> list in WetRevisions)
+            {
+                foreach (Material material in list)
+                {
+                    textures.Add(material.mainTexture);
+                    Object.Destroy(material);
+                }
+            }
+            foreach (Material material in new[] { _smudge, _wetSmudge })
+            {
+                if (material != null)
+                {
+                    textures.Add(material.mainTexture);
+                    Object.Destroy(material);
+                }
+            }
+            foreach (Texture texture in textures)
+            {
+                if (texture != null)
+                {
+                    Object.Destroy(texture);
+                }
+            }
+            Revisions.Clear();
+            WetRevisions.Clear();
+            Drawings.Clear();
+            Ensure(slots, Color.black);
+        }
+
         /// <summary>
         /// Builds the set once. Safe to call repeatedly; the second call is free unless the count has
         /// changed, which happens when a new depot asks for a different drum.
@@ -43,7 +85,7 @@ namespace BoxCo.Visual
         public static void Ensure(int slots, Color ink)
         {
             ink = Color.black;
-            slots = Mathf.Clamp(slots, 1, 12);
+            slots = Mathf.Clamp(slots, 1, MaxSlots);
             if (Count == slots && _ink == ink)
             {
                 return;
@@ -105,6 +147,21 @@ namespace BoxCo.Visual
 
         /// <summary>How many bytes one drawing takes on the wire: one bit per pixel.</summary>
         public const int MaskBytes = Resolution * Resolution / 8;
+
+        /// <summary>Reliable history replay is idempotent, so a repeated revision cannot shift all later IDs.</summary>
+        public static void LoadRevision(byte slot, byte revision, byte[] mask)
+        {
+            if (slot >= Count || revision == 0 || revision <= LatestRevision(slot))
+            {
+                return;
+            }
+            if (revision != Drawings[slot].Count || mask == null || mask.Length != MaskBytes)
+            {
+                Debug.LogError("[BOXCO] Stamp drawing history arrived with a missing revision or an invalid mask.");
+                return;
+            }
+            LoadMask(slot, mask);
+        }
 
         /// <summary>
         /// Adds a drawing sent as a bit mask - the form it travels in, because a stamp is one colour
@@ -169,7 +226,8 @@ namespace BoxCo.Visual
         /// <summary>Adds the player's own drawing as a new revision, leaving old prints as they were.</summary>
         public static byte Add(int slot, Color32[] pixels)
         {
-            if (slot < 0 || slot >= Count || pixels == null || pixels.Length != Resolution * Resolution)
+            if (slot < 0 || slot >= Count || pixels == null || pixels.Length != Resolution * Resolution
+                || Revisions[slot].Count > byte.MaxValue)
             {
                 return LatestRevision(slot);
             }

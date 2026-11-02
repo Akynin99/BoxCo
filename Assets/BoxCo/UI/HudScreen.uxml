@@ -44,4 +44,9 @@
             </ui:VisualElement>
         </ui:VisualElement>
     </ui:VisualElement>
+    <ui:VisualElement name="stamp-editor-controls" class="stamp-editor-controls">
+        <ui:Label text="Текущий рисунок" class="menu-note" />
+        <ui:Button name="stamp-clear" text="Удалить всё" class="menu-button" />
+        <ui:Label text="Готово или Esc — сохранить" class="menu-note" />
+    </ui:VisualElement>
 </ui:UXML>

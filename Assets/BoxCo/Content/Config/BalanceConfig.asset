@@ -104,8 +104,10 @@ MonoBehaviour:
   fittingSeconds: 6
   clientKeepChance: 0.72
   stampSlots: 4
-  stampPrintsPerParcel: 12
+  stampPrintsPerParcel: 1024
+  stampEraserWidth: 1
   stampPrintSize: 0.33
+  stampPrintScale: 1
   stampWipeRadius: 0.9
   playerHeight: 1.8
   playerEyeHeight: 1.7

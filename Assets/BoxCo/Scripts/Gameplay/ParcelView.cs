@@ -28,6 +28,9 @@ namespace BoxCo.Gameplay
         private VisualTheme _theme;
         private Parcel _parcel;
         private Transform _prints;
+        private readonly List<Mesh> _printMeshes = new List<Mesh>();
+        private int _drawingVersion = -1;
+        private bool _printsDirty;
         private Transform _flaps;
         private Transform _streaks;
         private Transform _shading;
@@ -73,8 +76,31 @@ namespace BoxCo.Gameplay
             if (_parcel != null)
             {
                 RefreshIdentity();
+                if (_printsDirty || _drawingVersion != StampSlots.DrawingVersion)
+                {
+                    ApplyPrints();
+                }
             }
         }
+
+        internal void InvalidatePrints() => _printsDirty = true;
+
+        private void ReleasePrints()
+        {
+            if (_prints != null)
+            {
+                _prints.gameObject.SetActive(false);
+                Destroy(_prints.gameObject);
+                _prints = null;
+            }
+            foreach (Mesh mesh in _printMeshes)
+            {
+                Destroy(mesh);
+            }
+            _printMeshes.Clear();
+        }
+
+        private void OnDestroy() => ReleasePrints();
 
         private void RefreshIdentity()
         {
@@ -344,9 +370,8 @@ namespace BoxCo.Gameplay
         /// <summary>
         /// Redraws every mark on this box.
         ///
-        /// Thrown away and rebuilt rather than kept in step one by one: a box carries a dozen marks at
-        /// most, they change a handful of times in its life, and a diff would be more machinery than
-        /// the thing it manages.
+        /// Rebuilds parcel-owned material batches after mark, drawing or surface changes. Flat marks use
+        /// one quad each; only crushed marks need a subdivided mesh to follow the cardboard deformation.
         ///
         /// Marks stay in the parcel frame; the same surface deformation bends their decal mesh.
         /// </summary>
@@ -357,10 +382,9 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            if (_prints != null)
-            {
-                Destroy(_prints.gameObject);
-            }
+            _printsDirty = false;
+            _drawingVersion = StampSlots.DrawingVersion;
+            ReleasePrints();
 
             IReadOnlyList<StampPrint> marks = _parcel.Prints;
             if (marks.Count == 0)
@@ -373,10 +397,13 @@ namespace BoxCo.Gameplay
 
             _prints = PartKit.VisualRoot(transform, "Prints");
             Vector3 size = _parcel.Dimensions;
-            float side = Mathf.Min(size.x, Mathf.Min(size.y, size.z)) * _balance.stampPrintSize;
+            float side = Mathf.Min(size.x, Mathf.Min(size.y, size.z))
+                * _balance.stampPrintSize * _balance.stampPrintScale;
+            var batches = new Dictionary<Material, ParcelPrintKit.StampMesh>();
 
-            foreach (StampPrint mark in marks)
+            for (int i = 0; i < marks.Count; i++)
             {
+                StampPrint mark = marks[i];
                 Material material = mark.IsSmudge
                     ? StampSlots.Smudge(_theme, _wet)
                     : _wet ? StampSlots.WetMaterialOf(mark.Slot, mark.Revision)
@@ -386,8 +413,23 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
-                PlaceInk(_prints, mark.IsSmudge ? "Smudge" : $"Print_{mark.Slot}", mark.Face,
-                    mark.LocalPosition(size, 0.003f), side, side, material);
+                if (!batches.TryGetValue(material, out ParcelPrintKit.StampMesh batch))
+                {
+                    batch = new ParcelPrintKit.StampMesh();
+                    batches.Add(material, batch);
+                }
+                StampPrint.AxesOf(mark.Face, out _, out Vector3 up);
+                Vector3 normal = StampPrint.NormalOf(mark.Face);
+                Vector3 across = Vector3.Cross(up, normal);
+                // Clear the tape's outer surface too; otherwise a mark centred on the sealing band disappears.
+                batch.Add(size, mark.LocalPosition(size, 0f), across, up, normal, side, _crushed,
+                    Mathf.Min(size.x, Mathf.Min(size.y, size.z)) * 0.012f + 0.0005f + i * 0.000001f);
+            }
+            foreach (KeyValuePair<Material, ParcelPrintKit.StampMesh> entry in batches)
+            {
+                Mesh mesh = entry.Value.Build();
+                _printMeshes.Add(mesh);
+                PartKit.Place(_prints, "StampBatch", Vector3.zero, mesh, entry.Key);
             }
         }
 

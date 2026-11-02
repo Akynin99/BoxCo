@@ -204,12 +204,19 @@ namespace BoxCo.Data
                  "current stage plus a few of the player's own (tech plan C6).")]
         public int stampSlots = 4;
 
-        [Tooltip("How many marks fit on one box before it refuses more. A limit of comfort, not of rule: " +
-                 "past this the cardboard is covered and the marks stop meaning anything.")]
-        public int stampPrintsPerParcel = 12;
+        [Tooltip("Technical ceiling for marks and smudges per parcel, clamped to 1024 for bounded " +
+                 "late-join traffic and decal geometry. Existing marks are never evicted.")]
+        public int stampPrintsPerParcel = 1024;
+
+        [Tooltip("Linear eraser width in drawing pixels. Kept at the original width pending FB-18's " +
+                 "area-versus-length decision: use 2 pixels for four times the area, or 4 for the width.")]
+        public float stampEraserWidth = 1f;
 
         [Tooltip("Size of a printed mark as a fraction of the box's smallest side.")]
         public float stampPrintSize = 0.33f;
+
+        [Tooltip("Linear multiplier for the printed mark. Kept at one pending FB-22's area-versus-length decision.")]
+        public float stampPrintScale = 1f;
 
         [Tooltip("How close the rag has to be aimed to catch a mark, as a fraction of the print's size.")]
         public float stampWipeRadius = 0.9f;

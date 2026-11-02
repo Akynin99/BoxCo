@@ -101,7 +101,8 @@ namespace BoxCo.Gameplay
         /// which a SyncList of structs cannot carry, and the traffic is a hundred and twenty-eight
         /// bytes on the rare occasion somebody finishes a drawing.
         /// </summary>
-        private readonly List<(byte slot, byte[] mask)> _drawings = new List<(byte, byte[])>();
+        private readonly List<(byte slot, byte revision, byte[] mask)> _drawings = new List<(byte, byte, byte[])>();
+        private readonly byte[] _stampRevisions = new byte[Visual.StampSlots.MaxSlots];
 
         /// <summary>The film off every pallet that was ever cut and not yet binned.</summary>
         private readonly SyncList<RubbishRecord> _rubbish = new SyncList<RubbishRecord>();
@@ -214,9 +215,9 @@ namespace BoxCo.Gameplay
         {
             base.OnSpawnServer(connection);
 
-            foreach ((byte slot, byte[] mask) in _drawings)
+            foreach ((byte slot, byte revision, byte[] mask) in _drawings)
             {
-                TargetStampDrawing(connection, slot, mask);
+                TargetStampDrawing(connection, slot, revision, mask);
             }
         }
 
@@ -227,27 +228,39 @@ namespace BoxCo.Gameplay
         private void ServerRequestStampDrawing(byte slot, byte[] mask, NetworkConnection sender = null)
         {
             if (sender == null || _registry == null || _registry.Balance == null
-                || slot >= _registry.Balance.stampSlots
+                || slot >= _registry.Balance.stampSlots || slot >= _stampRevisions.Length
                 || mask == null || mask.Length != Visual.StampSlots.MaskBytes
                 || HolderOf(ToolKind.Stamp) != sender.ClientId)
             {
                 return;
             }
 
-            _drawings.Add((slot, mask));
-            ObserversStampDrawing(slot, mask);
+            // Revision is a byte in every print record. Never wrap it and silently redraw old prints.
+            if (_stampRevisions[slot] == byte.MaxValue)
+            {
+                Notify(sender.ClientId, "Достигнут технический предел версий рисунка; используйте другой слот");
+                return;
+            }
+
+            byte revision = ++_stampRevisions[slot];
+            _drawings.Add((slot, revision, mask));
+            ObserversStampDrawing(slot, revision, mask);
         }
 
+        internal bool HasStampRevision(byte slot, byte revision) =>
+            IsServerStarted && slot < _stampRevisions.Length && _registry != null && _registry.Balance != null
+            && slot < _registry.Balance.stampSlots && revision == _stampRevisions[slot];
+
         [ObserversRpc(BufferLast = false)]
-        private void ObserversStampDrawing(byte slot, byte[] mask)
+        private void ObserversStampDrawing(byte slot, byte revision, byte[] mask)
         {
-            Visual.StampSlots.LoadMask(slot, mask);
+            Visual.StampSlots.LoadRevision(slot, revision, mask);
         }
 
         [TargetRpc]
-        private void TargetStampDrawing(NetworkConnection connection, byte slot, byte[] mask)
+        private void TargetStampDrawing(NetworkConnection connection, byte slot, byte revision, byte[] mask)
         {
-            Visual.StampSlots.LoadMask(slot, mask);
+            Visual.StampSlots.LoadRevision(slot, revision, mask);
         }
 
         /// <summary>The drum's chosen drawing.</summary>
@@ -261,7 +274,7 @@ namespace BoxCo.Gameplay
         {
             if (sender != null && _registry != null && _registry.Balance != null
                 && HolderOf(ToolKind.Stamp) == sender.ClientId
-                && slot < _registry.Balance.stampSlots)
+                && slot < _registry.Balance.stampSlots && slot < _stampRevisions.Length)
             {
                 _stampSlot.Value = slot;
             }
@@ -460,6 +473,7 @@ namespace BoxCo.Gameplay
             base.OnStartClient();
             Instance = this;
             _registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
+            Visual.StampSlots.Reset(_registry != null && _registry.Balance != null ? _registry.Balance.stampSlots : 4);
             _bed = SurfaceRegistry.Resolve(SurfaceKind.Shelf, SurfaceIds.TruckBed);
         }
 
@@ -477,6 +491,8 @@ namespace BoxCo.Gameplay
             base.OnStartServer();
             Instance = this;
             _registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
+            _drawings.Clear();
+            System.Array.Clear(_stampRevisions, 0, _stampRevisions.Length);
 
             // The bed is scenery every machine builds for itself, so the session finds it by the id it was
             // built with rather than by a reference that would have to survive a scene rebuild.

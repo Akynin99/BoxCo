@@ -56,6 +56,16 @@
     --boxco-console-hover: rgb(65, 74, 59);
 }
 
+.stamp-editor-controls {
+    display: none;
+    position: absolute;
+    right: 24px;
+    bottom: 24px;
+    width: 290px;
+    padding: 14px;
+    background-color: var(--boxco-panel);
+}
+
 /* --------------------------------------------------------------------- shell */
 
 .menu-overlay {

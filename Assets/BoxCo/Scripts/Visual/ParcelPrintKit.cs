@@ -12,6 +12,75 @@ namespace BoxCo.Visual
         private static Material _cornerShade;
         private static readonly Dictionary<Mesh, Mesh> OutwardPatches = new Dictionary<Mesh, Mesh>();
 
+        /// <summary>
+        /// Parcel-owned stamp geometry, grouped by material instead of one renderer per impression.
+        /// Unlike fixed QR/name patches, arbitrary stamp positions must never enter the global mesh cache.
+        /// </summary>
+        public sealed class StampMesh
+        {
+            private readonly List<Vector3> _vertices = new List<Vector3>();
+            private readonly List<Vector3> _normals = new List<Vector3>();
+            private readonly List<Vector2> _uv = new List<Vector2>();
+            private readonly List<int> _triangles = new List<int>();
+
+            public void Add(Vector3 size, Vector3 center, Vector3 across, Vector3 up, Vector3 normal,
+                float side, bool crushed, float skin)
+            {
+                if (side <= 0f)
+                {
+                    return;
+                }
+                float halfAcross = Mathf.Abs(Vector3.Dot(size, across)) * 0.5f;
+                float halfUp = Mathf.Abs(Vector3.Dot(size, up)) * 0.5f;
+                float x = Vector3.Dot(center, across);
+                float y = Vector3.Dot(center, up);
+                float left = Mathf.Max(-side * 0.5f, -halfAcross - x);
+                float right = Mathf.Min(side * 0.5f, halfAcross - x);
+                float bottom = Mathf.Max(-side * 0.5f, -halfUp - y);
+                float top = Mathf.Min(side * 0.5f, halfUp - y);
+
+                // Clip the footprint rather than shifting its centre inward at an edge. Texture coordinates
+                // still refer to the full stamp, so the cropped portion cannot stretch or wrap onto a neighbour.
+                int steps = crushed ? 6 : 1;
+                int first = _vertices.Count;
+                for (int row = 0; row <= steps; row++)
+                {
+                    for (int column = 0; column <= steps; column++)
+                    {
+                        float dx = Mathf.Lerp(left, right, (float)column / steps);
+                        float dy = Mathf.Lerp(bottom, top, (float)row / steps);
+                        Vector3 point = center + across * dx + up * dy;
+                        _vertices.Add((crushed ? MeshKit.CrushPoint(point, size) : point) + normal * skin);
+                        _normals.Add(normal);
+                        _uv.Add(new Vector2(0.5f - dx / side, 0.5f + dy / side));
+                    }
+                }
+                for (int row = 0; row < steps; row++)
+                {
+                    for (int column = 0; column < steps; column++)
+                    {
+                        int a = first + row * (steps + 1) + column;
+                        int b = a + 1;
+                        int c = a + steps + 1;
+                        int d = c + 1;
+                        _triangles.Add(a); _triangles.Add(b); _triangles.Add(c);
+                        _triangles.Add(b); _triangles.Add(d); _triangles.Add(c);
+                    }
+                }
+            }
+
+            public Mesh Build()
+            {
+                var mesh = new Mesh { name = "parcel stamp batch" };
+                mesh.SetVertices(_vertices);
+                mesh.SetNormals(_normals);
+                mesh.SetUVs(0, _uv);
+                mesh.SetTriangles(_triangles, 0);
+                mesh.RecalculateBounds();
+                return mesh;
+            }
+        }
+
         public static Mesh FacePatch(Vector3 size, Vector3 center, Vector3 across, Vector3 up,
             Vector3 normal, float width, float height, bool crushed)
         {
