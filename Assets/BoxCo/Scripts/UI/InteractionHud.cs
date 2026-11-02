@@ -372,7 +372,7 @@ namespace BoxCo.UI
                     state += " и вскрыта";
                 }
 
-                return state + " — на стол упаковки или в утилизатор";
+                return state + " — почините на столе упаковки или выбросьте в контейнер";
             }
 
             if (parcel.Opened)

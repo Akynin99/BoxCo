@@ -212,9 +212,6 @@ MonoBehaviour:
   scalesLightColor: {r: 0.25, g: 0.26, b: 0.28, a: 1}
   scalesHeavyColor: {r: 0.78, g: 0.22, b: 0.2, a: 1}
   scalesNeedleColor: {r: 0.15, g: 0.15, b: 0.17, a: 1}
-  utiliserSpot: {x: 6.9, y: -3.3}
-  utiliserSize: {x: 1.6, y: 1.1, z: 1.6}
-  utiliserColor: {r: 0.3, g: 0.32, b: 0.3, a: 1}
   puddleColor: {r: 0.35, g: 0.5, b: 0.62, a: 0.6}
   rackSpots:
   - position: {x: -7.4, y: -5.6}

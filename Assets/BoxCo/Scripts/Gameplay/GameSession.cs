@@ -3110,7 +3110,7 @@ namespace BoxCo.Gameplay
         {
             ServerRefreshRepairStock();
             PackingBench bench = PackingBench.Instance;
-            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
+            NetworkPlayer player = NetworkPlayer.SenderFor(this, sender);
             if (player == null || Balance == null || !HandsFree(sender.ClientId) || bench == null
                 || parcel == null || !parcel.IsSpawned || !parcel.IsSpoiled || parcel.State != ParcelState.Parked
                 || parcel.Surface != bench.Surface || bench.RepairTarget() != parcel || version != BenchVersion
@@ -3140,7 +3140,7 @@ namespace BoxCo.Gameplay
         [ServerRpc(RequireOwnership = false)]
         private void ServerRequestUtilise(Parcel parcel, bool outdoor, NetworkConnection sender = null)
         {
-            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
+            NetworkPlayer player = NetworkPlayer.SenderFor(this, sender);
             Collider target = outdoor ? SkipBin.Instance?.GetComponentInChildren<Collider>()
                 : RubbishBin.Instance?.GetComponent<Collider>();
             if (player == null || Balance == null || parcel == null || !parcel.IsSpawned

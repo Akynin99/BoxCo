@@ -115,7 +115,7 @@ namespace BoxCo.Data
                  "aggregator will not take back what we broke, so we pay for it and it becomes ours.")]
         public int penaltySpoiled = 40;
 
-        [Tooltip("Paid for putting a spoiled parcel down the utiliser. A pittance - it is a way to get " +
+        [Tooltip("Paid for discarding a spoiled parcel in a rubbish container. A pittance - it is a way to get " +
                  "the floor back, never a way to earn.")]
         public int utiliserPay = 3;
 

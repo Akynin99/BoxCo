@@ -521,14 +521,6 @@ namespace BoxCo.Data
         public Color scalesHeavyColor = new Color(0.78f, 0.22f, 0.2f);
         public Color scalesNeedleColor = new Color(0.15f, 0.15f, 0.17f);
 
-        [Header("The utiliser (hopeless cargo goes down here for a pittance)")]
-        [Tooltip("Not on the scheme (§04 «ящик утилизации» still exists): kept in the warehouse, next to the " +
-                 "repair table (tech plan C164).")]
-        public Vector2 utiliserSpot = new Vector2(6.9f, -3.3f);
-
-        public Vector3 utiliserSize = new Vector3(1.6f, 1.1f, 1.6f);
-        public Color utiliserColor = new Color(0.3f, 0.32f, 0.3f);
-
         [Header("Puddles")]
         public Color puddleColor = new Color(0.35f, 0.5f, 0.62f, 0.6f);
 
