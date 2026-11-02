@@ -214,7 +214,7 @@ namespace BoxCo.Gameplay
             door.transform.localPosition = new Vector3(wallX, openingHeight * 0.5f, z);
             door.transform.localScale = new Vector3(config.wallThickness * 0.6f, openingHeight, width);
             door.GetComponent<MeshRenderer>().sharedMaterial =
-                GreyboxMaterials.Shared(config.dispatchButtonColor * 0.7f);
+                GreyboxMaterials.Shared(config.gateDoorColor * 0.7f);
 
             // Docked with the open end of the bed at the wall, facing west; waiting out east of the yard.
             float truckLength = Mathf.Max(1, config.truckBedCells.x) * cell;
@@ -889,19 +889,6 @@ namespace BoxCo.Gameplay
         // -------------------------------------------------------------------------------------------------
         // Primitives.
         // -------------------------------------------------------------------------------------------------
-
-        private static void BuildWallButton<T>(
-            Transform root, string name, Vector3 position, float yaw, Vector3 size, Color color) where T : Component
-        {
-            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            box.name = name;
-            box.transform.SetParent(root, false);
-            box.transform.localPosition = position;
-            box.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
-            box.transform.localScale = size;
-            box.GetComponent<MeshRenderer>().sharedMaterial = GreyboxMaterials.Shared(color);
-            box.AddComponent<T>();
-        }
 
         /// <summary>A box collider on its own child, for decor a player must not walk through.</summary>
         private static void Solid(Transform piece, Vector3 centre, Vector3 size)

@@ -212,10 +212,8 @@ namespace BoxCo.Data
         [Tooltip("How far east of its docked position the vehicle waits between evenings, past the yard.")]
         public float truckStreetDistance = 14f;
 
-        [Header("Dispatch button (red, inside the warehouse, beside the gates)")]
-        public float dispatchButtonHeight = 1.3f;
-        public Vector3 dispatchButtonSize = new Vector3(0.5f, 0.5f, 0.12f);
-        public Color dispatchButtonColor = new Color(0.72f, 0.24f, 0.2f);
+        [UnityEngine.Serialization.FormerlySerializedAs("dispatchButtonColor")]
+        public Color gateDoorColor = new Color(0.72f, 0.24f, 0.2f);
 
         [Header("Client zone: the counter (13) and the queue (14)")]
         [Tooltip("How many service counters there are. The scheme has one; any more stand further south " +
@@ -268,14 +266,6 @@ namespace BoxCo.Data
         public Vector2 coolerSpot = new Vector2(-19.75f, -2.9f);
 
         public Vector2 clientBinSpot = new Vector2(-18.7f, -3f);
-
-        [Header("Open button (green, on the client zone's east wall behind the counter)")]
-        [Tooltip("Where along that wall it hangs.")]
-        public float openButtonZ = 3.8f;
-
-        public float openButtonHeight = 1.3f;
-        public Vector3 openButtonSize = new Vector3(0.5f, 0.5f, 0.12f);
-        public Color openButtonColor = new Color(0.35f, 0.6f, 0.38f);
 
         [Header("Staff room: the lobby before the first shift")]
         [Tooltip("Where the crew appears - before the first shift and whenever somebody joins later.")]
