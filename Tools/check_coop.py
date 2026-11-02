@@ -22,6 +22,13 @@ def section(source, start, end):
 
 
 class CoopChecks(unittest.TestCase):
+    def test_relay_failure_logs_only_structured_sdk_errors(self):
+        failure = section(script("SessionLauncher"), "string code = exception is RequestFailedException",
+                          "private async Task PrepareRelay")
+        self.assertIn("exception.GetType().Name", failure)
+        for raw in ("exception.Message", "exception.StackTrace", "_joinCode", "RoomCode"):
+            self.assertNotIn(raw, failure)
+
     def test_owner_and_observed_world_before_input(self):
         launcher = script("SessionLauncher")
         ready = section(launcher, "private void Update()", "public void Cancel()")

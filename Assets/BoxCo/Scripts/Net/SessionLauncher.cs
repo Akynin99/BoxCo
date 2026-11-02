@@ -133,10 +133,8 @@ namespace BoxCo.Net
                 {
                     string code = exception is RequestFailedException request ? request.ErrorCode.ToString() : "none";
                     string reason = exception is RelayServiceException relay ? relay.Reason.ToString() : "none";
-                    string message = exception.Message;
-                    if (!string.IsNullOrEmpty(_joinCode)) message = message.Replace(_joinCode, "[room code]");
-                    Fail(ErrorMessage(exception), $"{exception.GetType().Name}: code={code}, reason={reason}, " +
-                        $"message={message}\n{exception.StackTrace}");
+                    // SDK messages may include request data. Only structured error fields enter the shared log.
+                    Fail(ErrorMessage(exception), $"{exception.GetType().Name}: code={code}, reason={reason}.");
                 }
             }
         }
@@ -171,7 +169,7 @@ namespace BoxCo.Net
                 SetStage("allocation-create", "Создание комнаты…");
                 Allocation allocation = await RelayService.Instance.CreateAllocationAsync(maxPlayers - 1);
                 token.ThrowIfCancellationRequested();
-                Log($"Allocation created: id={allocation.AllocationId}, region={allocation.Region}, " +
+                Log($"Allocation created: region={allocation.Region}, " +
                     $"remoteCapacity={maxPlayers - 1}, protocol=dtls.");
                 SetStage("join-code", "Получение кода комнаты…");
                 string code = await RelayService.Instance.GetJoinCodeAsync(allocation.AllocationId);
@@ -187,7 +185,7 @@ namespace BoxCo.Net
                 token.ThrowIfCancellationRequested();
                 _transport.SetRelayServerData(AllocationUtils.ToRelayServerData(allocation, "dtls"));
                 RoomCode = _joinCode;
-                Log($"Allocation joined: id={allocation.AllocationId}, region={allocation.Region}, protocol=dtls.");
+                Log($"Allocation joined: region={allocation.Region}, protocol=dtls.");
             }
         }
 
