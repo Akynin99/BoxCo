@@ -370,9 +370,8 @@ namespace BoxCo.Gameplay
         /// <summary>
         /// Redraws every mark on this box.
         ///
-        /// Thrown away and rebuilt rather than kept in step one by one: a box carries a dozen marks at
-        /// most, they change a handful of times in its life, and a diff would be more machinery than
-        /// the thing it manages.
+        /// Rebuilds parcel-owned material batches after mark, drawing or surface changes. Flat marks use
+        /// one quad each; only crushed marks need a subdivided mesh to follow the cardboard deformation.
         ///
         /// Marks stay in the parcel frame; the same surface deformation bends their decal mesh.
         /// </summary>

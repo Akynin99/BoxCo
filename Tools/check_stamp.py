@@ -48,6 +48,58 @@ def transform(matrix, point):
     return tuple(dot(row, point) for row in matrix)
 
 
+def crush(point, size):
+    # Reference deformation from MeshKit.CrushPoint, before the decal's normal lift.
+    x, y, z = point
+    height = min(1, max(0, y/size[1] + 0.5))
+    bow = math.sin(height*math.pi)*0.085 + height*0.045
+    radial = min(1, max(abs(x)/(size[0]*0.5), abs(z)/(size[2]*0.5)))
+    uneven = math.sin(x/size[0]*7 + z/size[2]*5)*0.018
+    return (x*(1-bow), y-size[1]*height*height*(0.015+0.07*(1-radial)+uneven), z*(1-bow*0.85))
+
+
+def check_patch(size, center, across, up, normal, side, bounds, steps, crushed):
+    left, right, bottom, top = bounds
+    points, vertices, uv = [], [], []
+    for row in range(steps+1):
+        for column in range(steps+1):
+            dx = left + (right-left)*column/steps
+            dy = bottom + (top-bottom)*row/steps
+            point = add(center, add(mul(across, dx), mul(up, dy)))
+            points.append(point)
+            vertices.append(crush(point, size) if crushed else point)
+            uv.append((0.5-dx/side, 0.5+dy/side))
+            assert all(abs(p) <= s/2+1e-10 for p, s in zip(point, size))
+            assert all(-1e-10 <= value <= 1+1e-10 for value in uv[-1])
+
+    triangles = []
+    for row in range(steps):
+        for column in range(steps):
+            a = row*(steps+1)+column
+            b, c, d = a+1, a+steps+1, a+steps+2
+            triangles.extend(((a, b, c), (b, d, c)))
+    assert len(vertices) == (steps+1)**2 and len(triangles) == 2*steps*steps
+    area = 0
+    for a, b, c in triangles:
+        edge_b = add(vertices[b], mul(vertices[a], -1))
+        edge_c = add(vertices[c], mul(vertices[a], -1))
+        assert dot(cross(edge_b, edge_c), normal) > 0, "Inward or degenerate triangle"
+        flat_b = add(points[b], mul(points[a], -1))
+        flat_c = add(points[c], mul(points[a], -1))
+        area += dot(cross(flat_b, flat_c), normal)/2
+        uv_b = add(uv[b], mul(uv[a], -1))
+        uv_c = add(uv[c], mul(uv[a], -1))
+        assert uv_b[0]*uv_c[1] - uv_b[1]*uv_c[0] < 0, "Outward ink must mirror U"
+    assert math.isclose(area, (right-left)*(top-bottom), rel_tol=1e-10, abs_tol=1e-12)
+    corners = (0, steps, steps*(steps+1), (steps+1)**2-1)
+    return [points[i] for i in corners], [uv[i] for i in corners]
+
+
+mesh_source = read("Assets/BoxCo/Scripts/Visual/ParcelPrintKit.cs")
+step_choice = re.search(r"int steps = crushed \? (\d+) : (\d+);", mesh_source)
+crushed_steps, flat_steps = map(int, step_choice.groups())
+assert (crushed_steps, flat_steps) == (6, 1)
+
 stamp = read("Assets/BoxCo/Scripts/Gameplay/StampPrint.cs")
 fields = re.findall(r"public (byte|short|sbyte) (\w+);", stamp)
 assert fields == [("byte", "Slot"), ("byte", "Revision"), ("byte", "Face"), ("short", "U"), ("short", "V")]
@@ -65,6 +117,7 @@ normals = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 axes = (((0, 0, 1), (0, 1, 0)),) * 2 + (((1, 0, 0), (0, 0, 1)),) * 2 + (((1, 0, 0), (0, 1, 0)),) * 2
 rng = random.Random(1823)
 cases = 0
+patch_pairs = 0
 maximum_error = 0.0
 for size in sizes:
     for face, normal in enumerate(normals):
@@ -73,7 +126,7 @@ for size in sizes:
         # Includes corners shared by three faces: the ray-hit normal must keep the selected face.
         samples = [(u, v) for u in (-1, 0, 1) for v in (-1, 0, 1)]
         samples += [(rng.uniform(-1, 1), rng.uniform(-1, 1)) for _ in range(300)]
-        for u, v in samples:
+        for sample_index, (u, v) in enumerate(samples):
             point = add(add(mul(across, u*half_a), mul(up, v*half_b)), mul(normal, half_n))
             matrix = rotation(rng)
             transpose = tuple(zip(*matrix))
@@ -109,11 +162,18 @@ for size in sizes:
                         assert -1e-10 <= 0.5-dx/side <= 1+1e-10
                         assert -1e-10 <= 0.5+dy/side <= 1+1e-10
                 assert dot(cross(visual_across, up), normal) > 0
+                if sample_index < 12:
+                    bounds = (left, right, bottom, top)
+                    flat = check_patch(size, restored, visual_across, up, normal, side, bounds, flat_steps, False)
+                    crushed = check_patch(size, restored, visual_across, up, normal, side, bounds, crushed_steps, True)
+                    # Both paths must crop the same image region before deformation, including at edges/corners.
+                    assert all(math.dist(a, b) < 1e-12 for a, b in zip(flat[0], crushed[0]))
+                    assert all(math.dist(a, b) < 1e-12 for a, b in zip(flat[1], crushed[1]))
+                    patch_pairs += 1
             cases += 1
 
-mesh_source = read("Assets/BoxCo/Scripts/Visual/ParcelPrintKit.cs")
-steps = int(re.search(r"const int steps = (\d+);", mesh_source)[1])
-assert limit * (steps+1)**2 < 65536, "One material batch exceeds Unity's default 16-bit mesh index range"
+for steps in (flat_steps, crushed_steps):
+    assert limit * (steps+1)**2 < 65536, "One material batch exceeds Unity's default 16-bit mesh index range"
 
 
 def packed_int_size(value):
@@ -128,7 +188,9 @@ slots = int(re.search(r"^  stampSlots: (\d+)", asset, re.M)[1])
 print(f"reference geometry: {cases} cases, six faces/shapes, edges/corners, rotations/nonuniform scales")
 print(f"maximum local coordinate error: {maximum_error*1000:.6f} mm (excludes decal surface lift)")
 print(f"{limit} prints: {limit*7} record bytes; {full_list_bytes} SyncList bytes before outer headers")
-print(f"one material batch: {limit*(steps+1)**2} vertices, {limit*steps*steps*6} indices")
+print(f"flat/crushed patches: {patch_pairs} pairs checked for winding, UV, clipping and coverage")
+for label, steps in (("flat", flat_steps), ("crushed", crushed_steps)):
+    print(f"{label} material batch: {limit*(steps+1)**2} vertices, {limit*steps*steps*2} triangles")
 print(f"drawing history: at most {slots*255*128} mask bytes for {slots} slots (255 edits per slot)")
 
 # The toolbar must remain outside the gameplay HUD hidden while editing.

@@ -41,7 +41,7 @@ namespace BoxCo.Visual
 
                 // Clip the footprint rather than shifting its centre inward at an edge. Texture coordinates
                 // still refer to the full stamp, so the cropped portion cannot stretch or wrap onto a neighbour.
-                const int steps = 6;
+                int steps = crushed ? 6 : 1;
                 int first = _vertices.Count;
                 for (int row = 0; row <= steps; row++)
                 {
