@@ -641,6 +641,13 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            NetworkPlayer player = NetworkPlayer.Local;
+            if (player != null)
+            {
+                string target = _target?.GetType().Name ?? "none";
+                CoopTrace.Log(player, "interact", "click", player.OwnerId, $"target={target} at={AimPoint:F2}");
+            }
+
             if (_target != null)
             {
                 _target.Interact(this);

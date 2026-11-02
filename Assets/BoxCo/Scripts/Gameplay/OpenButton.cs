@@ -47,7 +47,7 @@ namespace BoxCo.Gameplay
             if (session != null && session.Phase == ShiftPhase.Night)
             {
                 Sfx.PlayButton(transform.position);
-                session.ServerRequestOpen();
+                session.RequestPhaseChange(ShiftPhase.Night);
             }
         }
     }

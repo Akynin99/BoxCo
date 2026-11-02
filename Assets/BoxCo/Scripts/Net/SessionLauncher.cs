@@ -3,6 +3,7 @@ using System.Net.NetworkInformation;
 using System.Threading;
 using System.Threading.Tasks;
 using BoxCo.Core;
+using BoxCo.Gameplay;
 using BoxCo.UI;
 using FishNet;
 using FishNet.Connection;
@@ -202,21 +203,28 @@ namespace BoxCo.Net
                 SceneManager.LoadScene(SceneNames.Boot, LoadSceneMode.Single);
                 return;
             }
+            if (!IsReady && !_leaving)
+            {
+                NetworkPlayer player = NetworkPlayer.Local;
+                GameSession session = GameSession.Instance;
+                if (player != null && player.IsClientInitialized && player.IsOwner
+                    && session != null && session.IsClientInitialized && session.WorldReady)
+                {
+                    player.EnableLocalGameplay();
+                    IsReady = true;
+                    SetStage("ready", "Подключено.");
+                    Log($"role={(IsHost ? "host" : "guest")} client={player.OwnerId} player={player.ObjectId} " +
+                        $"session={session.ObjectId} scene={session.gameObject.scene.name} phase={session.Phase}.");
+                }
+            }
+
             if (autoStartSession && !IsReady && !_leaving
                 && Time.realtimeSinceStartupAsDouble - _startedAt > Mathf.Max(10f, connectionTimeoutSeconds))
             {
                 Fail("Подключение заняло слишком много времени. Попробуйте ещё раз. Подробности — в консоли (~).",
-                    "Connection deadline exceeded before local player became ready.");
+                    $"Gameplay readiness timeout: player={NetworkPlayer.Local != null}, session={GameSession.Instance != null}, " +
+                    $"phase={GameSession.Instance?.Phase}, jackPlaced={GameSession.Instance?.JackState.IsPlaced}.");
             }
-        }
-
-        public void PlayerReady()
-        {
-            if (_leaving || _returnToMenu || IsReady) return;
-            IsReady = true;
-            SetStage("ready", "Подключено.");
-            Log($"Local player ready: clientId={_manager.ClientManager.Connection.ClientId}, " +
-                $"host={IsHost}, totalSeconds={Time.realtimeSinceStartupAsDouble - _startedAt:F2}.");
         }
 
         public void Cancel()
@@ -328,7 +336,13 @@ namespace BoxCo.Net
 
         private void OnClientLoadedStartScenes(NetworkConnection connection, bool asServer)
         {
-            Log($"Start scenes loaded: connection={connection.ClientId}, asServer={asServer}.");
+            if (asServer)
+            {
+                // Both entry points load Depot with Unity. FishNet's scene condition tests this
+                // exact server scene, while the player spawner registers the avatar's scene.
+                _manager.SceneManager.AddConnectionToScene(connection, gameObject.scene);
+            }
+            Log($"Start scenes loaded: connection={connection.ClientId}, asServer={asServer}, scene={gameObject.scene.name}.");
         }
 
         public void Leave()

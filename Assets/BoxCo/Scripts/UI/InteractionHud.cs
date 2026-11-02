@@ -193,7 +193,7 @@ namespace BoxCo.UI
                     GameSession session = GameSession.Instance;
                     if (session != null && session.Phase == ShiftPhase.Summary)
                     {
-                        session.ServerRequestMorning();
+                        session.RequestPhaseChange(ShiftPhase.Summary);
                     }
                 };
             }

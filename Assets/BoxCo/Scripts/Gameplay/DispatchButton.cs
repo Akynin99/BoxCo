@@ -63,7 +63,7 @@ namespace BoxCo.Gameplay
                 // Only when the press does something. A click on a button that refuses is the interface
                 // telling the player it worked, which is worse than saying nothing.
                 Sfx.PlayButton(transform.position);
-                session.ServerRequestDispatch();
+                session.RequestPhaseChange(ShiftPhase.Evening);
             }
         }
     }

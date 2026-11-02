@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using BoxCo.Core;
 using BoxCo.Data;
 using BoxCo.Gameplay;
@@ -32,6 +33,16 @@ namespace BoxCo.Net
 
         public static NetworkPlayer Find(int clientId) =>
             Players.TryGetValue(clientId, out NetworkPlayer player) ? player : null;
+
+        internal static NetworkPlayer SenderFor(NetworkBehaviour target, NetworkConnection sender)
+        {
+            if (sender == null || !sender.IsActive || !sender.IsAuthenticated || !target.Observers.Contains(sender))
+            {
+                return null;
+            }
+            NetworkPlayer player = Find(sender.ClientId);
+            return player != null && player.Owner == sender ? player : null;
+        }
 
         /// <summary>Every avatar in the session. The host reads their replicated positions off this.</summary>
         public static IEnumerable<NetworkPlayer> All => Players.Values;
@@ -128,9 +139,16 @@ namespace BoxCo.Net
 
         public ParcelCarrier Carrier => _carrier;
 
+        private int _crewSlot;
+
         public override void OnStartServer()
         {
             base.OnStartServer();
+            // Transport connection IDs keep increasing across reconnects. Reuse a slot in the room.
+            _crewSlot = 0;
+            while (Players.Values.Any(other => other != null && other != this && other._crewSlot == _crewSlot))
+                _crewSlot++;
+            Teleport(DepotGreyboxBuilder.CrewSpawn(Greybox, _crewSlot));
             Players[OwnerId] = this;
             Debug.Log($"[BOXCO/NET] Player spawned on server: owner={OwnerId}.");
         }
@@ -177,18 +195,11 @@ namespace BoxCo.Net
             Players[OwnerId] = this;
             Debug.Log($"[BOXCO/NET] Player spawned on client: owner={OwnerId}, local={IsOwner}.");
 
-            SetLocalPartsEnabled(IsOwner);
             gameObject.name = IsOwner ? "Player (local)" : $"Player (remote {OwnerId})";
 
             if (IsOwner)
             {
                 Local = this;
-                gameObject.AddComponent<ToolBelt>();
-                gameObject.AddComponent<JackDriver>();
-
-                // Added here rather than authored on the prefab: it is meaningless on a remote avatar, and a
-                // component that must be dragged on by hand is a component that will be missing one day.
-                gameObject.AddComponent<PauseMenu>();
             }
 
             _bodyRenderers = PlayerBodyBuilder.Build(transform, OwnerId, bodyHeight, bodyRadius);
@@ -198,23 +209,21 @@ namespace BoxCo.Net
             _armPivotLeft = transform.Find("VisualRoot/ArmPivot_L");
             _armPivotRight = transform.Find("VisualRoot/ArmPivot_R");
 
-            if (IsOwner)
-            {
-                PlaceOnArrival();
-            }
-
             // The owner is inside their own head, so their body is only ever in the way. Everyone else needs
             // to be visible - that is the entire point of a co-op depot.
             foreach (Renderer renderer in _bodyRenderers)
             {
                 renderer.enabled = !IsOwner;
             }
+        }
 
-            if (IsOwner)
-            {
-                GameConsole.Local?.OnPlayerReady();
-                SessionLauncher.Local?.PlayerReady();
-            }
+        internal void EnableLocalGameplay()
+        {
+            gameObject.AddComponent<ToolBelt>();
+            gameObject.AddComponent<JackDriver>();
+            gameObject.AddComponent<PauseMenu>();
+            SetLocalPartsEnabled(true);
+            GameConsole.Local?.OnPlayerReady();
         }
 
         private void LateUpdate()
@@ -480,15 +489,6 @@ namespace BoxCo.Net
         }
 
         /// <summary>
-        /// Puts a newly spawned player in the staff room. It is the lobby before the first shift and the
-        /// door into the depot after it, so a late joiner needs no special case.
-        /// </summary>
-        private void PlaceOnArrival()
-        {
-            Teleport(DepotGreyboxBuilder.CrewSpawn(Greybox, OwnerId));
-        }
-
-        /// <summary>
         /// A character controller writes the transform every frame it is enabled, so setting a position
         /// underneath one is undone before it is ever drawn. Switching it off around the move is the
         /// documented way, and the only one that survives a teleport of any distance.
@@ -538,6 +538,15 @@ namespace BoxCo.Net
             {
                 _hud.enabled = enabled;
             }
+        }
+    }
+
+    internal static class CoopTrace
+    {
+        internal static void Log(NetworkBehaviour target, string action, string stage, int actor, string detail = "")
+        {
+            string role = target.IsServerStarted ? "host" : "guest";
+            Debug.Log($"[BOXCO/NET] role={role} action={action} object={target.ObjectId} actor={actor} stage={stage} {detail}");
         }
     }
 }

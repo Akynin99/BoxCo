@@ -551,6 +551,7 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            CoopTrace.Log(parcel, "pickup", "request", LocalClientId);
             parcel.PredictPlacement(ParcelPlacement.HeldBy(LocalClientId));
             parcel.ServerRequestPickUp();
         }

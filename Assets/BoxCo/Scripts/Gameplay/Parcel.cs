@@ -335,11 +335,13 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            if (next.State == ParcelState.Held)
+                CoopTrace.Log(this, "pickup", "received", next.CarrierId);
             ApplyPlacement(next);
         }
 
         /// <summary>Rebuilds the local world from what the host says, without judging any of it.</summary>
-        private void ApplyPlacement(ParcelPlacement placement)
+        private void ApplyPlacement(ParcelPlacement placement, bool predicted = false)
         {
             // Whoever was holding this has to be told they no longer are. Only the machine that made the
             // decision cleared its own copy; every other machine kept a player standing there with a parcel
@@ -364,13 +366,15 @@ namespace BoxCo.Gameplay
             {
                 case ParcelState.Held:
                     NetworkPlayer carrier = NetworkPlayer.Find(placement.CarrierId);
-                    if (carrier == null || carrier.Carrier == null)
+                    if (carrier == null || carrier.Carrier == null || carrier.Carrier.Hand == null)
                     {
+                        _placementPending = true;
                         return;
                     }
 
                     carrier.Carrier.SetCarried(this);
                     SetHeld(carrier.Carrier.Hand);
+                    CoopTrace.Log(this, "pickup", predicted ? "predicted" : "attached", placement.CarrierId);
                     break;
 
                 case ParcelState.Parked:
@@ -773,13 +777,14 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            ApplyPlacement(placement);
+            ApplyPlacement(placement, predicted: true);
         }
 
         /// <summary>Puts this client back on the authoritative state after a refused request.</summary>
         [TargetRpc]
         private void TargetRefuse(NetworkConnection connection, string reason)
         {
+            CoopTrace.Log(this, "parcel", "refusal-received", ClientManager.Connection.ClientId, reason);
             ApplyPlacement(_placement.Value);
             NetworkPlayer.LocalNotice(reason);
         }
@@ -815,20 +820,24 @@ namespace BoxCo.Gameplay
         [ServerRpc(RequireOwnership = false)]
         public void ServerRequestPickUp(NetworkConnection sender = null)
         {
-            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
-            if (player == null || player.Carrier == null || !player.Carrier.CanPickUp(this))
+            NetworkPlayer player = NetworkPlayer.SenderFor(this, sender);
+            if (player == null || player.Carrier == null || player.Carrier.IsCarrying
+                || GameSession.Instance == null || !GameSession.Instance.HandsFree(sender.ClientId))
             {
+                CoopTrace.Log(this, "pickup", "rejected", sender?.ClientId ?? -1,
+                    player == null ? "sender-not-ready" : "hands-unavailable");
                 Refuse(sender, "Кто-то успел раньше");
                 return;
             }
 
             if (!CanBeTaken(out string reason))
             {
+                CoopTrace.Log(this, "pickup", "rejected", sender.ClientId, reason);
                 Refuse(sender, reason);
                 return;
             }
 
-            player.Carrier.SetCarried(this);
+            CoopTrace.Log(this, "pickup", "accepted", sender.ClientId);
             LastHandledBy = sender.ClientId;
             ServerApply(ParcelPlacement.HeldBy(sender.ClientId));
         }
@@ -1185,8 +1194,7 @@ namespace BoxCo.Gameplay
 
         private void Update()
         {
-            // A parked placement that named a surface this machine had not built yet. Cheap to retry: the
-            // flag is only ever set on clients, and only while a pallet is racing its own cargo.
+            // A spawn snapshot may name a hand or surface this client has not built yet.
             if (_placementPending && !IsServerStarted)
             {
                 ApplyPlacement(_placement.Value);

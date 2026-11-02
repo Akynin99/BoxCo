@@ -55,7 +55,7 @@ namespace BoxCo.Gameplay
             if (session != null && session.Phase == ShiftPhase.Waiting)
             {
                 Sfx.PlayButton(transform.position);
-                session.ServerRequestStartShift();
+                session.RequestPhaseChange(ShiftPhase.Waiting);
             }
         }
     }

@@ -100,7 +100,7 @@ namespace BoxCo.Gameplay
             }
 
             GameObject instance = Instantiate(registry.SessionPrefab);
-            InstanceFinder.ServerManager.Spawn(instance);
+            InstanceFinder.ServerManager.Spawn(instance, scene: gameObject.scene);
             return true;
         }
 

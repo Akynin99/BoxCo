@@ -61,6 +61,8 @@ namespace BoxCo.Gameplay
         private int _endedFrame = -1;
         private float _beganAt;
         private float _nextSendTime;
+        private bool _sentMotion;
+        private uint _poseRevision;
         private Vector3 _sentOrigin;
         private float _sentYaw;
         private float _sentSteer;
@@ -194,6 +196,8 @@ namespace BoxCo.Gameplay
             _sentOrigin = _origin;
             _sentYaw = _yaw;
             _sentSteer = _steer;
+            _sentMotion = false;
+            _poseRevision = 0;
             _bodyClear = false;
             _refusingMotion = false;
 
@@ -568,6 +572,17 @@ namespace BoxCo.Gameplay
                 Quaternion.Euler(0f, FrameYaw + _steer * t, 0f));
         }
 
+        internal void CorrectPose(JackRecord record, uint revision)
+        {
+            if (!IsDriving || record.Driver != _player.OwnerId) return;
+            _poseRevision = revision;
+            _sentOrigin = _origin = record.Origin;
+            _sentYaw = _yaw = record.Yaw;
+            _sentSteer = _steer = record.Steer;
+            _speed = 0f;
+            Jack.Instance?.SetLocalPose(_origin, _yaw, _steer);
+        }
+
         /// <summary>The pose to the host, once a tick and only when it has changed.</summary>
         private void SendPose(GameSession session)
         {
@@ -583,11 +598,16 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            if (!_sentMotion && (_origin - _sentOrigin).sqrMagnitude >= 0.000001f)
+            {
+                _sentMotion = true;
+                CoopTrace.Log(session, "jack", "send-motion", _player.OwnerId, $"at=({_origin.x:F2},{_origin.z:F2})");
+            }
             _nextSendTime = Time.unscaledTime + (float)session.TimeManager.TickDelta;
             _sentOrigin = _origin;
             _sentYaw = _yaw;
             _sentSteer = _steer;
-            session.RequestJackPose(_origin, _yaw, _steer);
+            session.RequestJackPose(_origin, _yaw, _steer, _poseRevision);
         }
 
         private string PromptFor(JackRecord record, Jack jack)

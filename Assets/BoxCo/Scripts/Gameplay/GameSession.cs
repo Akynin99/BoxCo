@@ -73,6 +73,7 @@ namespace BoxCo.Gameplay
 
         // Host only: when the driver's last pose was taken, which is what its speed is measured against.
         private float _jackPoseTime;
+        private uint _jackPoseRevision;
 
         /// <summary>
         /// Who is holding each hand tool, by kind, or -1 for "in its bracket".
@@ -215,6 +216,7 @@ namespace BoxCo.Gameplay
         {
             base.OnSpawnServer(connection);
 
+            CoopTrace.Log(this, "session", "observer-spawn", connection.ClientId, $"scene={gameObject.scene.name}");
             foreach ((byte slot, byte revision, byte[] mask) in _drawings)
             {
                 TargetStampDrawing(connection, slot, revision, mask);
@@ -348,6 +350,7 @@ namespace BoxCo.Gameplay
             _toolHolders[kind] = clientId;
         }
 
+        internal bool WorldReady => _bed != null && Balance != null && Phase != ShiftPhase.Idle && JackState.IsPlaced;
         public ShiftPhase Phase => _phase.Value;
         public int DayNumber => _dayNumber.Value;
         public int Money => _money.Value;
@@ -475,11 +478,39 @@ namespace BoxCo.Gameplay
             _registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
             Visual.StampSlots.Reset(_registry != null && _registry.Balance != null ? _registry.Balance.stampSlots : 4);
             _bed = SurfaceRegistry.Resolve(SurfaceKind.Shelf, SurfaceIds.TruckBed);
+            _phase.OnChange += TracePhase;
+            _jack.OnChange += TraceJack;
+            CoopTrace.Log(this, "session", "snapshot", ClientManager.Connection.ClientId,
+                $"phase={Phase} jackDriver={JackState.Driver} jackAt=({JackState.X:F2},{JackState.Z:F2})");
+        }
+
+        private bool _tracedJackMotion;
+        private void TraceJack(JackRecord previous, JackRecord next, bool asServer)
+        {
+            if (asServer != IsServerStarted) return;
+            if (previous.Driver != next.Driver)
+            {
+                _tracedJackMotion = false;
+                CoopTrace.Log(this, "jack", "driver", next.Driver, $"previous={previous.Driver}");
+            }
+            if (!_tracedJackMotion && next.IsDriven && (previous.X != next.X || previous.Z != next.Z))
+            {
+                _tracedJackMotion = true;
+                CoopTrace.Log(this, "jack", "moving", next.Driver, $"at=({next.X:F2},{next.Z:F2})");
+            }
+        }
+
+        private void TracePhase(ShiftPhase previous, ShiftPhase next, bool asServer)
+        {
+            if (asServer == IsServerStarted && previous != next)
+                CoopTrace.Log(this, "phase", "applied", -1, $"from={previous} to={next}");
         }
 
         public override void OnStopClient()
         {
             base.OnStopClient();
+            _phase.OnChange -= TracePhase;
+            _jack.OnChange -= TraceJack;
             if (Instance == this)
             {
                 Instance = null;
@@ -558,7 +589,8 @@ namespace BoxCo.Gameplay
         {
             if (_bed == null)
             {
-                return;
+                _bed = SurfaceRegistry.Resolve(SurfaceKind.Shelf, SurfaceIds.TruckBed);
+                if (_bed == null) return;
             }
 
             // Every machine, host included: a vehicle that is not docked must not accept cargo, and the
@@ -749,53 +781,63 @@ namespace BoxCo.Gameplay
         // impatient press.
         // -------------------------------------------------------------------------------------------------
 
-        /// <summary>Starts the session's first day. The crew is already in the depot, so the morning begins at once.</summary>
-        [ServerRpc(RequireOwnership = false)]
-        public void ServerRequestStartShift(NetworkConnection sender = null)
+        private void RejectAction(NetworkConnection sender, string action, string reason)
         {
-            if (_phase.Value != ShiftPhase.Waiting)
-            {
-                return;
-            }
-
-            PrepareDayOne();
-            SetPhase(ShiftPhase.Morning);
+            CoopTrace.Log(this, action, "rejected", sender?.ClientId ?? -1, reason);
+            if (sender != null && sender.IsActive && Observers.Contains(sender))
+                TargetActionRefused(sender, action, reason);
         }
 
-        /// <summary>The red button in the bay: sends the loaded vehicle away.</summary>
-        [ServerRpc(RequireOwnership = false)]
-        public void ServerRequestDispatch(NetworkConnection sender = null)
+        [TargetRpc]
+        private void TargetActionRefused(NetworkConnection connection, string action, string reason)
         {
-            if (_phase.Value != ShiftPhase.Evening || PalletInVehicle)
-            {
-                return;
-            }
-
-            Dispatch();
+            CoopTrace.Log(this, action, "refusal-received", ClientManager.Connection.ClientId, reason);
         }
 
-        /// <summary>The green button by the window: ends the night and puts the svodka on every screen.</summary>
-        [ServerRpc(RequireOwnership = false)]
-        public void ServerRequestOpen(NetworkConnection sender = null)
+        // The button sends the phase the player saw. A delayed or duplicate press cannot
+        // become the next button action, even when one physical button serves several phases.
+        public void RequestPhaseChange(ShiftPhase expected)
         {
-            if (_phase.Value != ShiftPhase.Night)
-            {
-                return;
-            }
-
-            CloseDay();
+            uint started = _phaseStartTick.Value;
+            CoopTrace.Log(this, "phase", "request", ClientManager.Connection.ClientId, $"phase={expected} start={started}");
+            ServerRequestPhaseChange(expected, started);
         }
 
-        /// <summary>The svodka's continue button: starts the next morning for everyone (placeholder B10).</summary>
         [ServerRpc(RequireOwnership = false)]
-        public void ServerRequestMorning(NetworkConnection sender = null)
+        private void ServerRequestPhaseChange(ShiftPhase expected, uint started, NetworkConnection sender = null)
         {
-            if (_phase.Value != ShiftPhase.Summary)
+            string request = $"phase={expected} start={started}";
+            if (NetworkPlayer.SenderFor(this, sender) == null)
             {
+                RejectAction(sender, "phase", request + " sender-not-ready");
+                return;
+            }
+            if (Phase != expected || _phaseStartTick.Value != started)
+            {
+                RejectAction(sender, "phase", request + $" stale current={Phase}");
                 return;
             }
 
-            BeginNextDay();
+            switch (expected)
+            {
+                case ShiftPhase.Waiting:
+                    PrepareDayOne();
+                    SetPhase(ShiftPhase.Morning);
+                    break;
+                case ShiftPhase.Evening when !PalletInVehicle:
+                    Dispatch();
+                    break;
+                case ShiftPhase.Night:
+                    CloseDay();
+                    break;
+                case ShiftPhase.Summary:
+                    BeginNextDay();
+                    break;
+                default:
+                    RejectAction(sender, "phase", request + " action-unavailable");
+                    return;
+            }
+            CoopTrace.Log(this, "phase", "accepted", sender.ClientId, request + $" to={Phase}");
         }
 
         // -------------------------------------------------------------------------------------------------
@@ -1246,7 +1288,7 @@ namespace BoxCo.Gameplay
         /// Whether this player's hands are empty: no box, no tool, no rubbish. The one rule of §10,
         /// asked here by the host for everything a client can only predict.
         /// </summary>
-        private bool HandsFree(int clientId)
+        internal bool HandsFree(int clientId)
         {
             NetworkPlayer player = NetworkPlayer.Find(clientId);
             if (player == null || (player.Carrier != null && player.Carrier.Carried != null))
@@ -1308,14 +1350,18 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>Takes the handle. Refused if somebody already has it, or if these hands are full.</summary>
-        public void RequestDriveJack() => ServerRequestDriveJack();
+        public void RequestDriveJack()
+        {
+            CoopTrace.Log(this, "jack", "request", ClientManager.Connection.ClientId);
+            ServerRequestDriveJack();
+        }
 
         /// <summary>Lets go of the handle. The jack stays where it is, forks and load as they are (§10.2).</summary>
         public void RequestLeaveJack() => ServerRequestLeaveJack();
 
         /// <summary>The driver's machine, every tick it moved: where the jack is now.</summary>
-        public void RequestJackPose(Vector3 origin, float yaw, float steer) =>
-            ServerRequestJackPose(origin.x, origin.z, yaw, steer);
+        public void RequestJackPose(Vector3 origin, float yaw, float steer, uint revision) =>
+            ServerRequestJackPose(origin.x, origin.z, yaw, steer, revision);
 
         /// <summary>One notch of the wheel up: one pump.</summary>
         public void RequestJackPump() => ServerRequestJackPump();
@@ -1330,17 +1376,21 @@ namespace BoxCo.Gameplay
         private void ServerRequestDriveJack(NetworkConnection sender = null)
         {
             JackRecord jack = _jack.Value;
-            if (sender == null || _registry == null || !jack.IsPlaced || jack.IsDriven || !HandsFree(sender.ClientId))
+            NetworkPlayer player = NetworkPlayer.SenderFor(this, sender);
+            if (player == null || !WorldReady || jack.IsDriven || !HandsFree(sender.ClientId))
             {
+                string reason = player == null ? "sender-not-ready" : !WorldReady ? "world-not-ready"
+                    : jack.IsDriven ? "already-driven" : "hands-full";
+                RejectAction(sender, "jack", reason);
                 return;
             }
 
             // Within ordinary reach of any part of it - the whole collider answers (§10.2) - on the host's
             // own copy of the jack.
-            NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
             Jack body = Jack.Instance;
-            if (player == null || body == null)
+            if (body == null)
             {
+                RejectAction(sender, "jack", "jack-not-built");
                 return;
             }
 
@@ -1358,10 +1408,13 @@ namespace BoxCo.Gameplay
 
             if (nearest > _registry.Balance.interactReach + 0.3f)
             {
+                RejectAction(sender, "jack", $"out-of-reach distance={nearest:F2}");
                 player.Notice("Слишком далеко");
                 return;
             }
 
+            CoopTrace.Log(this, "jack", "accepted", sender.ClientId);
+            _jackPoseRevision = 0;
             jack.Driver = sender.ClientId;
             _jack.Value = jack;
             _jackPoseTime = Time.time;
@@ -1393,10 +1446,10 @@ namespace BoxCo.Gameplay
         }
 
         [ServerRpc(RequireOwnership = false)]
-        private void ServerRequestJackPose(float x, float z, float yaw, float steer, NetworkConnection sender = null)
+        private void ServerRequestJackPose(float x, float z, float yaw, float steer, uint revision, NetworkConnection sender = null)
         {
             JackRecord jack = _jack.Value;
-            if (sender == null || _registry == null || jack.Driver != sender.ClientId
+            if (sender == null || _registry == null || jack.Driver != sender.ClientId || revision != _jackPoseRevision
                 || float.IsNaN(x) || float.IsNaN(z) || float.IsNaN(yaw) || float.IsNaN(steer))
             {
                 return;
@@ -1416,6 +1469,14 @@ namespace BoxCo.Gameplay
                 || (moved == 0f && turned)
                 || (jack.HoldsChassis(balance) && moved > 0f))
             {
+                // Poses already in flight use the old revision. One reliable correction covers them all.
+                if (_jackPoseRevision == 0)
+                {
+                    string reason = moved > allowed ? "speed" : Mathf.Abs(steer) > balance.jackSteerMax + 1f
+                        ? "steer-limit" : jack.HoldsChassis(balance) ? "chassis-held" : "invalid-yaw";
+                    CoopTrace.Log(this, "jack", "pose-rejected", sender.ClientId, reason);
+                }
+                TargetCorrectJackPose(sender, jack, ++_jackPoseRevision);
                 return;
             }
 
@@ -1425,6 +1486,14 @@ namespace BoxCo.Gameplay
             jack.Steer = steer;
             _jack.Value = jack;
             _jackPoseTime = Time.time;
+        }
+
+        [TargetRpc]
+        private void TargetCorrectJackPose(NetworkConnection connection, JackRecord record, uint revision)
+        {
+            if (revision == 1)
+                CoopTrace.Log(this, "jack", "pose-correction", record.Driver);
+            NetworkPlayer.Local?.GetComponent<JackDriver>()?.CorrectPose(record, revision);
         }
 
         [ServerRpc(RequireOwnership = false)]
