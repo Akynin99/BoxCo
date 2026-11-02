@@ -370,6 +370,14 @@ namespace BoxCo.UI
             string response = string.Equals(command, "help", StringComparison.OrdinalIgnoreCase)
                 ? "Команды: help — справка, clear — очистить журнал."
                 : "Неизвестная команда. Введите help.";
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (string.Equals(command, "help", StringComparison.OrdinalIgnoreCase))
+                response += " fit-return — проверить один возврат после примерки (хост, днём).";
+            if (string.Equals(command, "fit-return", StringComparison.OrdinalIgnoreCase))
+                response = GameSession.Instance != null && GameSession.Instance.QueueFittingReturn()
+                    ? "Следующая примерка закончится возвратом. Выдайте заказ клиенту."
+                    : "Команду вводит хост во время дневного обслуживания.";
+#endif
             AddEntry($"> {command}{Environment.NewLine}{response}{Environment.NewLine}", null);
         }
     }

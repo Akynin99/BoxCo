@@ -2844,11 +2844,29 @@ namespace BoxCo.Gameplay
             // about what is coming. It is a roll nobody can be punished by, which is the only kind
             // §04 allows.
             float chance = _registry.Balance.clientKeepChance;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (_nextFittingReturns)
+            {
+                _nextFittingReturns = false;
+                chance = 0f;
+            }
+#endif
             customer.ServerBeginFitting(cabin, chance >= 1f || (chance > 0f && Random.value < chance), parcel.OfferAuthor);
             customer.ServerSay(parcel.IsSpoiled ? CustomerMoment.HandedOverSpoiled : CustomerMoment.HandedOver);
 
             parcel.ServerCarryWith(customer);
         }
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private bool _nextFittingReturns;
+
+        internal bool QueueFittingReturn()
+        {
+            if (!IsServerInitialized || Phase != ShiftPhase.Day) return false;
+            _nextFittingReturns = true;
+            return true;
+        }
+#endif
 
         /// <summary>
         /// Moves every fitting along: in, behind the door for a while, then out and away.
