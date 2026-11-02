@@ -336,7 +336,8 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>Host side: which parcel this client is owed, or null once it has gone.</summary>
-        public Parcel Wanted => SurfaceRegistry.FindParcel(_parcelObjectId.Value);
+        private Parcel _serverOrder;
+        public Parcel Wanted => IsServerStarted ? _serverOrder : SurfaceRegistry.FindParcel(_parcelObjectId.Value);
 
         /// <summary>
         /// Standing in their place rather than still walking to it.
@@ -385,6 +386,7 @@ namespace BoxCo.Gameplay
             _queueSlot.Value = queueSlot;
             _chairIndex.Value = chairIndex;
             _parcelObjectId.Value = parcelObjectId;
+            _serverOrder = SurfaceRegistry.FindParcel(parcelObjectId);
             _recipient.Value = recipient;
             _bringCount.Value = (byte)Mathf.Clamp(bringCount, 0, 255);
             ServerSay(CustomerMoment.Arrived);

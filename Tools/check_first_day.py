@@ -89,9 +89,9 @@ assert len(pack([large]+[small]*5)) < count
 assert len(pack([small]*count)) == count
 assert len(pack([large]*count)) < count  # Unsatisfiable content must fail before spawning.
 
-properties = re.findall(r"- id: (\w+)\s+fragile: ([01])\s+heavy: ([01])\s+storage: (\d+)",
-                       asset.split("  firstDayProperties:")[1].split("  parcelsDayOneFourPlayers:")[0])
-assert {p[0] for p in properties} == {"fragile", "heavy", "cold"}
+properties = re.findall(r"- id: (\w+)\s+chance: [\d.]+\s+fragile: ([01])\s+heavy: ([01])\s+storage: (\d+)",
+                       asset.split("  parcelProperties:")[1].split("  parcelsDayOneFourPlayers:")[0])
+assert {"fragile", "heavy", "cold"} <= {p[0] for p in properties}
 # An added property combination enters the same coverage pass, including more rows than boxes.
 properties += [("combined"+str(i),"1","1","1") for i in range(8)]
 masks = [[False,False,0] for _ in range(count)]
@@ -111,9 +111,15 @@ for crew in range(1, 17):
         # These later-day inputs must be unreachable on the introductory return path.
         assert (count,visits)==(6,4)
 spawn = session.split("private bool SpawnPalletForDay(")[1].split("Where the first day")[0]
-assert "i < properties.Length" in spawn and "i % specs.Count" in spawn
+assert "i < properties.Length" in spawn and "(i + offset) % specs.Count" in spawn
+assert "properties = balance.parcelProperties" in spawn and "spec.TryAdd(properties[i]" in spawn
+factory = read("Assets/BoxCo/Scripts/Gameplay/ParcelFactory.cs")
+assert "foreach (ParcelPropertyEntry entry in balance.parcelProperties)" in factory
+assert session.count("spec.RollProperties(balance,") == 2
 assert "bool cold = HasFridge" in spawn and "bool heavy = HasScales" in spawn
 assert "if (day == 2)" in spawn and "_deferredDayTwo.Clear()" in spawn
+assert "_tomorrowPlan.AddRange(_deferredDayTwo)" in spawn
+assert "skipping them" not in session and "plan.OrderedParcel.IsSpawned" in session
 assert spawn.index("FitsIntro(specs, balance)") < spawn.index("_pallets.Add(record)")
 packing = session.split("private int PackTowers(")[1].split("private static int Area")[0]
 assert packing.index("parcel.Surface != onto") < packing.index("packed++") < packing.index("_tomorrowPlan.Add")

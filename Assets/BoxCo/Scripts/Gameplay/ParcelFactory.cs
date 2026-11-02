@@ -17,6 +17,24 @@ namespace BoxCo.Gameplay
 
         /// <summary>Born flagged for the evening vehicle - a return a client brought in.</summary>
         public bool Outbound;
+
+        public bool TryAdd(ParcelPropertyEntry entry, bool cold, bool heavy)
+        {
+            if ((entry.heavy && !heavy) || (entry.storage == StorageKind.Cold && !cold)
+                || (entry.storage != StorageKind.Normal && Storage != StorageKind.Normal && Storage != entry.storage))
+                return false;
+            Fragile |= entry.fragile;
+            Heavy |= entry.heavy;
+            if (entry.storage != StorageKind.Normal) Storage = entry.storage;
+            return true;
+        }
+
+        public void RollProperties(BalanceConfig balance, bool cold, bool heavy)
+        {
+            foreach (ParcelPropertyEntry entry in balance.parcelProperties)
+                if (entry.chance >= 1f || UnityEngine.Random.value < entry.chance)
+                    TryAdd(entry, cold, heavy);
+        }
     }
 
     /// <summary>

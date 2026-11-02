@@ -44,17 +44,17 @@ namespace BoxCo.Data
         public int binCapacity = 5;
 
         [Header("Volume (crew-scaled: two players land between the solo and four-player numbers)")]
-        [Tooltip("Parcels in day one's pallet with a single player.")]
+        [Tooltip("Solo base used for manifest growth from day two.")]
         public int parcelsDayOneSolo = 10;
 
         [Tooltip("Introductory manifest and visits, independent of crew size and news.")]
         public int firstDayParcels = 6;
         public int firstDayClients = 4;
-        public FirstDayProperty[] firstDayProperties =
+        public ParcelPropertyEntry[] parcelProperties =
         {
-            new FirstDayProperty { id = "fragile", fragile = true },
-            new FirstDayProperty { id = "heavy", heavy = true },
-            new FirstDayProperty { id = "cold", storage = StorageKind.Cold }
+            new ParcelPropertyEntry { id = "fragile", fragile = true, chance = 0.15f },
+            new ParcelPropertyEntry { id = "heavy", heavy = true, chance = 0.22f },
+            new ParcelPropertyEntry { id = "cold", storage = StorageKind.Cold, chance = 0.18f }
         };
 
         public int parcelsDayOneFourPlayers = 26;
@@ -98,20 +98,6 @@ namespace BoxCo.Data
             new ParcelShapeEntry { id = "wide", shape = ParcelShape.Wide, widthCells = 8, depthCells = 6, heightCells = 4, sizeClass = ParcelSize.Large, weight = 1f },
             new ParcelShapeEntry { id = "tall", shape = ParcelShape.Tall, widthCells = 6, depthCells = 4, heightCells = 7, sizeClass = ParcelSize.Large, weight = 1f },
         };
-
-        [Tooltip("Chance a generated parcel is fragile. No consequence until M6 - the flag exists and " +
-                 "shows on the card so the language is learnable before the rule arrives.")]
-        [Range(0f, 1f)]
-        public float fragileChance = 0.15f;
-
-        [Tooltip("Chance a generated parcel needs cold. There is a fridge now, and the stripe on the " +
-                 "lid says which boxes belong in it, so this is a rule the player can always keep.")]
-        [Range(0f, 1f)]
-        public float coldChance = 0.18f;
-
-        [Tooltip("Share of the manifest that is heavy. Invisible until the scales are used, so this is " +
-                 "how often the crew pay for not weighing things.")]
-        public float heavyChance = 0.22f;
 
         [Tooltip("How many layers below it a heavy box crushes before it stops, one per night (§03).")]
         public int heavyCrushLayers = 2;

@@ -163,7 +163,7 @@ namespace BoxCo.Gameplay
         private struct PlannedClient
         {
             public CustomerErrand Errand;
-            public int ParcelObjectId;
+            public Parcel OrderedParcel;
             public short Recipient;
             public int BringCount;
         }
@@ -951,6 +951,7 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
+            if (!SpawnPalletForDay(1)) return false;
             _dayNumber.Value = 1;
             _refusalsToday = 0;
             _events.Clear();
@@ -959,7 +960,6 @@ namespace BoxCo.Gameplay
             _newsTomorrow = PickNews(1);
             _newsToday.Value = _newsTomorrow;
 
-            if (!SpawnPalletForDay(1)) return false;
             PromoteTomorrowPlan();
             _kitsLeft.Value = Mathf.Max(0, _registry.Balance.startingKits);
             Debug.Log($"[BOXCO] Day 1 prepared: {_todayPlan.Count} clients coming.");
@@ -1120,33 +1120,37 @@ namespace BoxCo.Gameplay
 
             for (int i = 0; i < target; i++)
             {
-                specs.Add(new ParcelSpec
-                {
-                    Shape = shapes[i],
-                    Storage = cold && Random.value < balance.coldChance ? StorageKind.Cold : StorageKind.Normal,
-                    Fragile = Random.value < balance.fragileChance,
-                    Heavy = heavy && Random.value < balance.heavyChance,
-                    Outbound = false
-                });
+                specs.Add(new ParcelSpec { Shape = shapes[i] });
             }
 
             if (day == 1)
             {
-                if (!cold || !heavy)
+                ParcelPropertyEntry[] properties = balance.parcelProperties;
+                for (int i = 0; i < properties.Length; i++)
                 {
-                    Debug.LogError("[BOXCO] Day one requires the starting fridge and scales.", this);
-                    return false;
+                    bool assigned = false;
+                    for (int offset = 0; offset < specs.Count; offset++)
+                    {
+                        int slot = (i + offset) % specs.Count;
+                        ParcelSpec spec = specs[slot];
+                        if (!spec.TryAdd(properties[i], cold, heavy)) continue;
+                        specs[slot] = spec;
+                        assigned = true;
+                        break;
+                    }
+                    if (!assigned)
+                    {
+                        Debug.LogError($"[BOXCO] No eligible introductory parcel for property {properties[i].id}.", this);
+                        return false;
+                    }
                 }
-                FirstDayProperty[] properties = balance.firstDayProperties;
-                for (int i = 0; properties != null && i < properties.Length; i++)
-                {
-                    int slot = i % specs.Count;
-                    ParcelSpec spec = specs[slot];
-                    spec.Fragile |= properties[i].fragile;
-                    spec.Heavy |= properties[i].heavy;
-                    if (properties[i].storage != StorageKind.Normal) spec.Storage = properties[i].storage;
-                    specs[slot] = spec;
-                }
+            }
+
+            for (int i = 0; i < specs.Count; i++)
+            {
+                ParcelSpec spec = specs[i];
+                spec.RollProperties(balance, cold, heavy);
+                specs[i] = spec;
             }
 
             // Big boxes low, small boxes high: sorted by ground plan and stood in towers, a box only ever
@@ -1210,7 +1214,7 @@ namespace BoxCo.Gameplay
             {
                 if (packed != balance.firstDayParcels)
                 {
-                    foreach (PlannedClient plan in _tomorrowPlan) Remove(SurfaceRegistry.FindParcel(plan.ParcelObjectId));
+                    foreach (PlannedClient plan in _tomorrowPlan) Remove(plan.OrderedParcel);
                     _tomorrowPlan.Clear();
                     for (int i = _pallets.Count - 1; i >= 0; i--)
                         if (_pallets[i].Number == record.Number) _pallets.RemoveAt(i);
@@ -1226,8 +1230,7 @@ namespace BoxCo.Gameplay
             {
                 if (day == 2)
                 {
-                    foreach (PlannedClient deferred in _deferredDayTwo)
-                        if (SurfaceRegistry.FindParcel(deferred.ParcelObjectId) != null) _tomorrowPlan.Add(deferred);
+                    _tomorrowPlan.AddRange(_deferredDayTwo);
                     _deferredDayTwo.Clear();
                 }
                 PlanBringers(balance, day);
@@ -2303,7 +2306,7 @@ namespace BoxCo.Gameplay
                 _tomorrowPlan.Add(new PlannedClient
                 {
                     Errand = CustomerErrand.Collect,
-                    ParcelObjectId = parcel.ObjectId,
+                    OrderedParcel = parcel,
                     Recipient = (short)parcel.Recipient
                 });
             }
@@ -2361,7 +2364,6 @@ namespace BoxCo.Gameplay
                 _tomorrowPlan.Add(new PlannedClient
                 {
                     Errand = CustomerErrand.Bring,
-                    ParcelObjectId = -1,
                     BringCount = Random.Range(1, Mathf.Max(1, balance.bringerParcelsMax) + 1)
                 });
             }
@@ -2378,7 +2380,6 @@ namespace BoxCo.Gameplay
                 _tomorrowPlan.Add(new PlannedClient
                 {
                     Errand = CustomerErrand.Ship,
-                    ParcelObjectId = -1,
                     BringCount = Random.Range(1, Mathf.Max(1, balance.shipperParcelsMax) + 1)
                 });
             }
@@ -2719,13 +2720,6 @@ namespace BoxCo.Gameplay
             PlannedClient plan = _todayPlan[0];
             _todayPlan.RemoveAt(0);
 
-            // A collector whose parcel is somehow gone is a plan entry, not a person - skip it.
-            if (plan.Errand == CustomerErrand.Collect && SurfaceRegistry.FindParcel(plan.ParcelObjectId) == null)
-            {
-                Debug.LogError("[BOXCO] A planned client's parcel does not exist; skipping them.", this);
-                return;
-            }
-
             GameObject instance = Instantiate(_registry.CustomerPrefab);
             var customer = instance.GetComponent<Customer>();
             if (customer == null)
@@ -2740,7 +2734,7 @@ namespace BoxCo.Gameplay
                 windowIndex: 0,
                 queueSlot: joinsQueue ? _queue.Count : -1,
                 chairIndex: chairIndex,
-                parcelObjectId: plan.ParcelObjectId,
+                parcelObjectId: plan.OrderedParcel != null && plan.OrderedParcel.IsSpawned ? plan.OrderedParcel.ObjectId : -1,
                 recipient: plan.Errand == CustomerErrand.Collect ? plan.Recipient : (short)-1,
                 bringCount: plan.BringCount);
 
@@ -2754,16 +2748,9 @@ namespace BoxCo.Gameplay
 
                 for (int i = 0; i < plan.BringCount; i++)
                 {
-                    customer.Undropped.Add(new ParcelSpec
-                    {
-                        Shape = RollShape(balance),
-                        Storage = own && HasFridge && Random.value < balance.coldChance
-                            ? StorageKind.Cold
-                            : StorageKind.Normal,
-                        Fragile = Random.value < balance.fragileChance,
-                        Heavy = own && HasScales && Random.value < balance.heavyChance,
-                        Outbound = true
-                    });
+                    var spec = new ParcelSpec { Shape = RollShape(balance), Outbound = true };
+                    spec.RollProperties(balance, own && HasFridge, own && HasScales);
+                    customer.Undropped.Add(spec);
                 }
             }
 

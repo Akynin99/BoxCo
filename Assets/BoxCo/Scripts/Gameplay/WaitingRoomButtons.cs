@@ -43,6 +43,10 @@ namespace BoxCo.Gameplay
             ShiftPhase.Evening => "Отправить машину",
             ShiftPhase.Night => "Открыться",
             ShiftPhase.Summary => "Сводка на экране",
+            ShiftPhase.TruckArriving => "Машина подъезжает",
+            ShiftPhase.TruckLeaving => "Машина уезжает",
+            ShiftPhase.Morning => "Подготовка к открытию",
+            ShiftPhase.Idle => "Подключение",
             _ => "Идёт обслуживание"
         };
 
@@ -69,20 +73,25 @@ namespace BoxCo.Gameplay
         {
             GameSession session = GameSession.Instance;
             if (session == null) { prompt = null; return false; }
-            bool available = session.Phase == ShiftPhase.Waiting || session.Phase == ShiftPhase.Night
-                || (session.Phase == ShiftPhase.Evening && !session.PalletOnBed);
-            prompt = (available ? "[ЛКМ] " : "") + LabelFor(session.Phase);
-            if (session.Phase == ShiftPhase.Evening && session.PalletOnBed) prompt = "Сначала выгрузить паллет";
+            prompt = (CanPress(session) ? "[ЛКМ] " : "") + LabelFor(session.Phase);
+            if (session.Phase == ShiftPhase.Evening)
+            {
+                if (session.PalletInVehicle) prompt = "Сначала выгрузить паллет из кузова";
+                else if (session.OutboundWaiting > 0) prompt += $" · ещё не погружено: {session.OutboundWaiting}";
+            }
             return true;
         }
+
+        private static bool CanPress(GameSession session) =>
+            session.Phase == ShiftPhase.Waiting || session.Phase == ShiftPhase.Night
+            || (session.Phase == ShiftPhase.Evening && !session.PalletInVehicle);
 
         public void Interact(PlayerInteractor interactor)
         {
             GameSession session = GameSession.Instance;
             if (session == null) return;
             ShiftPhase expected = session.Phase;
-            if (expected == ShiftPhase.Waiting || expected == ShiftPhase.Night
-                || (expected == ShiftPhase.Evening && !session.PalletOnBed))
+            if (CanPress(session))
             {
                 Sfx.PlayButton(transform.position);
                 session.RequestPhaseChange(expected);

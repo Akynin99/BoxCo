@@ -22,16 +22,19 @@ MonoBehaviour:
   parcelsDayOneSolo: 10
   firstDayParcels: 6
   firstDayClients: 4
-  firstDayProperties:
+  parcelProperties:
   - id: fragile
+    chance: 0.15
     fragile: 1
     heavy: 0
     storage: 0
   - id: heavy
+    chance: 0.22
     fragile: 0
     heavy: 1
     storage: 0
   - id: cold
+    chance: 0.18
     fragile: 0
     heavy: 0
     storage: 1
@@ -87,9 +90,6 @@ MonoBehaviour:
     heightCells: 7
     sizeClass: 2
     weight: 1
-  fragileChance: 0.15
-  coldChance: 0.18
-  heavyChance: 0.22
   heavyCrushLayers: 2
   startingKits: 3
   penaltySpoiled: 40
