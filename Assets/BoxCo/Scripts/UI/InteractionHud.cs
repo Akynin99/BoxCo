@@ -41,6 +41,9 @@ namespace BoxCo.UI
         private GameObject _uiHost;
 
         private VisualElement _root;
+        private VisualElement _gameplayHud;
+        private VisualElement _stampEditorControls;
+        private StampEditor _stampEditor;
         private VisualElement _crosshair;
         private Label _banner;
         private Label _fps;
@@ -75,6 +78,24 @@ namespace BoxCo.UI
         {
             _noticeText = message;
             _noticeUntil = Time.unscaledTime + NoticeSeconds;
+        }
+
+        public void SetStampEditor(StampEditor editor)
+        {
+            _stampEditor = editor;
+            MenuScreens.SetVisible(_gameplayHud, editor == null);
+            MenuScreens.SetVisible(_stampEditorControls, editor != null);
+        }
+
+        public bool StampEditorContainsPointer(Vector2 screenPoint)
+        {
+            if (_stampEditor == null || _stampEditorControls?.panel == null)
+            {
+                return false;
+            }
+            Vector2 point = RuntimePanelUtils.ScreenToPanel(_stampEditorControls.panel,
+                new Vector2(screenPoint.x, Screen.height - screenPoint.y));
+            return _stampEditorControls.worldBound.Contains(point);
         }
 
         private void Awake()
@@ -138,6 +159,11 @@ namespace BoxCo.UI
             _root = MenuScreens.Mount(root, catalog.HudScreen);
             _root.pickingMode = PickingMode.Ignore;
 
+            _gameplayHud = _root.Q<VisualElement>("hud-root");
+            _stampEditorControls = _root.Q<VisualElement>("stamp-editor-controls");
+            _root.Q<Button>("stamp-clear").clicked += () => _stampEditor?.ClearSelectedDrawing();
+            SetStampEditor(_stampEditor);
+
             _speech = new SpeechBubbles(_root.Q<VisualElement>("speech-layer"));
             _crosshair = _root.Q<VisualElement>("crosshair");
             _banner = _root.Q<Label>("shift-banner");
@@ -178,6 +204,11 @@ namespace BoxCo.UI
             SampleFrameRate();
 
             if (_root == null)
+            {
+                return;
+            }
+
+            if (_stampEditor != null)
             {
                 return;
             }

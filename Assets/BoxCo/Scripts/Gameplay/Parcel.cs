@@ -506,29 +506,28 @@ namespace BoxCo.Gameplay
         /// </summary>
         [ServerRpc(RequireOwnership = false)]
         public void ServerRequestStamp(
-            byte slot, byte revision, byte face, sbyte u, sbyte v, NetworkConnection sender = null)
+            byte slot, byte revision, Vector3 rayOrigin, Vector3 rayDirection, NetworkConnection sender = null)
         {
             BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
                 ? GameContext.Instance.Registry.Balance
                 : null;
-            if (balance == null || face > 5 || slot >= balance.stampSlots)
+            GameSession session = GameSession.Instance;
+            if (balance == null || session == null || slot != session.StampSlot
+                || !session.HasStampRevision(slot, revision)
+                || !TryServerMark(sender, balance, ToolKind.Stamp, rayOrigin, rayDirection, out StampPrint mark))
             {
                 return;
             }
 
-            if (!WithinReach(sender, balance))
+            if (_prints.Count >= Mathf.Clamp(balance.stampPrintsPerParcel, 1, StampPrint.TechnicalLimit))
             {
-                Refuse(sender, "Слишком далеко");
+                Refuse(sender, "Достигнут технический предел оттисков на коробке");
                 return;
             }
 
-            if (_prints.Count >= Mathf.Max(1, balance.stampPrintsPerParcel))
-            {
-                Refuse(sender, "На коробке уже некуда");
-                return;
-            }
-
-            _prints.Add(new StampPrint { Slot = slot, Revision = revision, Face = face, U = u, V = v });
+            mark.Slot = slot;
+            mark.Revision = revision;
+            _prints.Add(mark);
         }
 
         /// <summary>
@@ -536,18 +535,19 @@ namespace BoxCo.Gameplay
         /// rubbed at too, and simply does not go: only a full repack takes the cardboard back.
         /// </summary>
         [ServerRpc(RequireOwnership = false)]
-        public void ServerRequestWipe(byte face, sbyte u, sbyte v, NetworkConnection sender = null)
+        public void ServerRequestWipe(Vector3 rayOrigin, Vector3 rayDirection, NetworkConnection sender = null)
         {
             BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
                 ? GameContext.Instance.Registry.Balance
                 : null;
-            if (balance == null || face > 5 || !WithinReach(sender, balance))
+            if (balance == null
+                || !TryServerMark(sender, balance, ToolKind.Rag, rayOrigin, rayDirection, out StampPrint aimed))
             {
                 return;
             }
 
-            var aimed = new StampPrint { Face = face, U = u, V = v };
-            float reach = Mathf.Min(Dimensions.x, Dimensions.y) * balance.stampPrintSize
+            float reach = Mathf.Min(Dimensions.x, Mathf.Min(Dimensions.y, Dimensions.z))
+                          * balance.stampPrintSize * balance.stampPrintScale
                           * Mathf.Max(0.1f, balance.stampWipeRadius);
 
             int best = -1;
@@ -578,27 +578,61 @@ namespace BoxCo.Gameplay
             _prints[best] = wiped;
         }
 
-        /// <summary>Whether the person asking is standing close enough to have reached this box.</summary>
-        private bool WithinReach(NetworkConnection sender, BalanceConfig balance)
+        /// <summary>
+        /// The client supplies an eye ray, never a trusted surface point. The host checks its origin
+        /// against the player's standing/crouching eye range, then resolves the first solid itself.
+        /// </summary>
+        private bool TryServerMark(NetworkConnection sender, BalanceConfig balance, ToolKind tool,
+            Vector3 origin, Vector3 direction, out StampPrint mark)
         {
+            mark = default;
             NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
-            if (player == null)
+            GameSession session = GameSession.Instance;
+            if (player == null || session == null || session.HolderOf(tool) != sender.ClientId
+                || State == ParcelState.Held || !StampPrint.IsFinite(origin) || !StampPrint.IsFinite(direction)
+                || direction.sqrMagnitude < 0.99f || direction.sqrMagnitude > 1.01f)
             {
                 return false;
             }
 
-            Vector3 gap = transform.position - player.transform.position;
-            gap.y = 0f;
-            return gap.magnitude <= balance.interactReach + Dimensions.magnitude;
+            // Movement snapshots and requests can arrive on adjacent ticks. This tolerance covers that
+            // gap without allowing the eye to be moved to the far side of a parcel or a wall.
+            const float eyeTolerance = 0.35f;
+            Vector3 eye = player.transform.InverseTransformPoint(origin);
+            if (new Vector2(eye.x, eye.z).sqrMagnitude > eyeTolerance * eyeTolerance
+                || eye.y < Mathf.Min(balance.crouchEyeHeight, balance.playerEyeHeight) - eyeTolerance
+                || eye.y > Mathf.Max(balance.crouchEyeHeight, balance.playerEyeHeight) + eyeTolerance)
+            {
+                return false;
+            }
+
+            Vector3 head = player.transform.TransformPoint(new Vector3(0f, eye.y, 0f));
+            Vector3 eyeGap = origin - head;
+            if (eyeGap.sqrMagnitude > 0.000001f && Physics.Raycast(head, eyeGap.normalized, eyeGap.magnitude,
+                    ~HeldItemView.Mask, QueryTriggerInteraction.Ignore))
+            {
+                return false;
+            }
+
+            if (!Physics.Raycast(origin, direction, out RaycastHit hit, balance.interactReach,
+                    ~HeldItemView.Mask, QueryTriggerInteraction.Ignore)
+                || hit.collider.GetComponentInParent<Parcel>() != this)
+            {
+                return false;
+            }
+
+            Vector3 point = transform.InverseTransformPoint(hit.point);
+            Vector3 normal = transform.localToWorldMatrix.transpose.MultiplyVector(hit.normal);
+            return StampPrint.FromLocalHit(point, normal, Dimensions, out mark);
         }
 
         private void OnPrintsChanged(
             SyncListOperation operation, int index, StampPrint previous, StampPrint next, bool asServer)
         {
-            // Once per batch rather than once per mark: a wipe is a remove and an add in the same frame.
+            // Rebuild at most once per frame, even when the host receives several marking requests together.
             if (operation == SyncListOperation.Complete || asServer)
             {
-                GetComponent<ParcelView>()?.ApplyPrints();
+                GetComponent<ParcelView>()?.InvalidatePrints();
             }
         }
 
@@ -1284,7 +1318,7 @@ namespace BoxCo.Gameplay
             switch (interactor.HeldTool)
             {
                 case ToolKind.Stamp:
-                    prompt = "[ЛКМ] Печать";
+                    prompt = "[ЛКМ] Печать     Колёсико — выбрать рисунок";
                     return true;
 
                 case ToolKind.Rag:
@@ -1350,22 +1384,15 @@ namespace BoxCo.Gameplay
         /// </summary>
         private void MarkAt(PlayerInteractor interactor, bool wipe)
         {
-            Vector3 localPoint = transform.InverseTransformPoint(interactor.AimPoint);
-            Vector3 localNormal = transform.InverseTransformDirection(interactor.AimNormal);
-            if (!StampPrint.FromLocalHit(localPoint, localNormal, Dimensions, out StampPrint where))
-            {
-                return;
-            }
-
+            Ray ray = interactor.MarkRay;
             if (wipe)
             {
-                ServerRequestWipe(where.Face, where.U, where.V);
+                ServerRequestWipe(ray.origin, ray.direction);
                 return;
             }
 
-            GameSession session = GameSession.Instance;
-            byte slot = session != null ? session.StampSlot : (byte)0;
-            ServerRequestStamp(slot, Visual.StampSlots.LatestRevision(slot), where.Face, where.U, where.V);
+            byte slot = interactor.SelectedStampSlot;
+            ServerRequestStamp(slot, Visual.StampSlots.LatestRevision(slot), ray.origin, ray.direction);
         }
     }
 }

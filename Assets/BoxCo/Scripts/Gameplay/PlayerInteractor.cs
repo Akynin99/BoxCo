@@ -27,9 +27,6 @@ namespace BoxCo.Gameplay
 
         [SerializeField] private LayerMask hitMask = ~0;
 
-        [Tooltip("Slots of the stamp's drum per pixel of mouse movement while it is being rolled.")]
-        [SerializeField] private float drumSensitivity = 0.02f;
-
         // How far in front of the player a dropped heap of film lands. Inside the host's reach check.
         private const float RubbishDropDistance = 0.7f;
 
@@ -41,7 +38,10 @@ namespace BoxCo.Gameplay
         private JackDriver _driver;
         private SharedTool _stamp;
         private bool _rollingDrum;
-        private float _drumAt;
+        private int _drumAt;
+        private float _drumScroll;
+        private bool _stampSelectionPending;
+        private Camera _aimCamera;
 
         private InputAction _interactAction;
         private InputAction _releaseAction;
@@ -76,6 +76,12 @@ namespace BoxCo.Gameplay
 
         /// <summary>Which way the surface under the crosshair faces. A stamp needs it to find the face.</summary>
         public Vector3 AimNormal { get; private set; }
+
+        /// <summary>The camera-centred ray, before the general interaction probe adds its skin.</summary>
+        public Ray MarkRay => new Ray(_aimCamera != null ? _aimCamera.transform.position : aimSource.position,
+            _aimCamera != null ? _aimCamera.transform.forward : aimSource.forward);
+
+        public byte SelectedStampSlot => _rollingDrum ? (byte)_drumAt : (GameSession.Instance?.StampSlot ?? (byte)0);
 
         /// <summary>
         /// A mop or another tool is in these hands, so nothing else can be.
@@ -149,6 +155,7 @@ namespace BoxCo.Gameplay
         private void Awake()
         {
             Carrier = GetComponent<ParcelCarrier>();
+            _aimCamera = GetComponentInChildren<Camera>(true);
             _balance = GameContext.Instance != null && GameContext.Instance.Registry != null
                 ? GameContext.Instance.Registry.Balance
                 : null;
@@ -193,6 +200,8 @@ namespace BoxCo.Gameplay
             // Opening the pause menu switches this component off, and if that happened mid-look the flag
             // would still be set when it came back - leaving the camera locked with nothing holding it.
             Carrier.SetInspectWanted(false);
+            _rollingDrum = false;
+            _drumScroll = 0f;
 
             if (_mopping != null)
             {
@@ -297,9 +306,12 @@ namespace BoxCo.Gameplay
 
             if (HeldTool == ToolKind.Stamp)
             {
-                UpdateDrum(inspecting, delta);
+                UpdateDrum();
                 return;
             }
+
+            _rollingDrum = false;
+            _drumScroll = 0f;
 
             if (inspecting)
             {
@@ -308,14 +320,10 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// Rolling the stamp's drum: in the close look, move the mouse up and down, and whichever drawing
-        /// ends up facing you is the one it will print (§02.1). The stamp itself does not turn.
-        ///
-        /// The roll is local and continuous; only the slot it lands on is told to the host, once, when
-        /// the look ends. A drum that replicated while it spun would be a dozen messages to say
-        /// one number.
+        /// The wheel selects drawings in either direction, in the carry pose and the close look.
+        /// Preview stays local until the host accepts the selection; only the host writes the shared slot.
         /// </summary>
-        private void UpdateDrum(bool inspecting, Vector2 delta)
+        private void UpdateDrum()
         {
             SharedTool stamp = Stamp;
             if (stamp == null)
@@ -324,31 +332,37 @@ namespace BoxCo.Gameplay
             }
 
             GameSession session = GameSession.Instance;
-            int slots = _balance != null ? Mathf.Max(1, _balance.stampSlots) : 1;
+            int slots = _balance != null ? Mathf.Clamp(_balance.stampSlots, 1, Visual.StampSlots.MaxSlots) : 1;
 
-            if (inspecting && !_rollingDrum)
+            if (!_rollingDrum)
             {
                 _rollingDrum = true;
                 _drumAt = session != null ? session.StampSlot : 0;
+                _stampSelectionPending = false;
             }
 
-            if (inspecting)
+            if (_stampSelectionPending && session != null && session.StampSlot == _drumAt)
             {
-                _drumAt = Mathf.Repeat(_drumAt - delta.y * drumSensitivity, slots);
-                stamp.ShowSlot(Mathf.RoundToInt(_drumAt) % slots);
-                return;
+                _stampSelectionPending = false;
             }
 
-            if (_rollingDrum)
+            if (!_stampSelectionPending && session != null)
             {
-                _rollingDrum = false;
-                session?.RequestStampSlot((byte)(Mathf.RoundToInt(_drumAt) % slots));
+                _drumAt = session.StampSlot;
             }
 
-            if (session != null)
+            float scroll = Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f;
+            _drumScroll += scroll / (Mathf.Abs(scroll) >= 20f ? 120f : 1f);
+            int steps = (int)_drumScroll;
+            if (steps != 0)
             {
-                stamp.ShowSlot(session.StampSlot);
+                _drumScroll -= steps;
+                _drumAt = ((_drumAt + steps) % slots + slots) % slots;
+                _stampSelectionPending = true;
+                session?.RequestStampSlot((byte)_drumAt);
             }
+
+            stamp.ShowSlot(_drumAt);
         }
 
         /// <summary>The depot's one stamp, found once and remembered.</summary>
@@ -447,7 +461,7 @@ namespace BoxCo.Gameplay
             if (Carrier.IsInspecting)
             {
                 Prompt = HeldTool == ToolKind.Stamp
-                    ? "Мышь вверх и вниз — выбрать печать"
+                    ? "Колёсико — выбрать печать"
                     : "Мышь — повернуть предмет";
                 SetFocus(null);
                 _ghost.Hide();
@@ -461,12 +475,25 @@ namespace BoxCo.Gameplay
             AimPoint = origin + direction * distance;
             AimNormal = -direction;
 
-            // A thick probe rather than a hairline ray, and every hit considered rather than only the
-            // closest: sweeping a sphere at a box on the floor often clips the floor first, and the floor
-            // is not something the player can do anything with.
-            int count = Physics.SphereCastNonAlloc(
-                origin, aimRadius, direction, _hits, distance, hitMask & ~HeldItemView.Mask,
-                QueryTriggerInteraction.Ignore);
+            // Ordinary picking keeps its forgiving thick probe. Ink and the rag need an exact, occluded ray.
+            int count;
+            if (HeldTool == ToolKind.Stamp || HeldTool == ToolKind.Rag)
+            {
+                // Marking uses the first solid under the camera centre, including occluders. A sphere's
+                // contact point can be off the crosshair, on an adjacent face, or beyond a foreground wall.
+                count = Physics.Raycast(MarkRay, out RaycastHit markHit, reach,
+                    hitMask & ~HeldItemView.Mask, QueryTriggerInteraction.Ignore) ? 1 : 0;
+                if (count != 0)
+                {
+                    _hits[0] = markHit;
+                }
+            }
+            else
+            {
+                count = Physics.SphereCastNonAlloc(
+                    origin, aimRadius, direction, _hits, distance, hitMask & ~HeldItemView.Mask,
+                    QueryTriggerInteraction.Ignore);
+            }
 
             float bestDistance = float.MaxValue;
             for (int i = 0; i < count; i++)

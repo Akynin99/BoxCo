@@ -459,6 +459,13 @@ namespace BoxCo.Gameplay
             // The pencil is the pointer over the paper; off the paper there is nothing to draw with, so the
             // ordinary cursor is back.
             bool overRig = AimAtRig(out RaycastHit hit);
+            if (_hud != null && _hud.StampEditorContainsPointer(Mouse.current.position.ReadValue()))
+            {
+                Cursor.visible = true;
+                HoverTab(false);
+                _lastCell = new Vector2Int(-1, -1);
+                return;
+            }
             Cursor.visible = !overRig;
 
             bool overTab = overRig && (hit.transform == _desk.DoneTab || hit.transform.IsChildOf(_desk.DoneTab));
@@ -562,16 +569,50 @@ namespace BoxCo.Gameplay
                 for (int i = 1; i <= steps; i++)
                 {
                     float t = (float)i / steps;
-                    Set(draft, Mathf.RoundToInt(Mathf.Lerp(_lastCell.x, cell.x, t)),
+                    Brush(draft, Mathf.RoundToInt(Mathf.Lerp(_lastCell.x, cell.x, t)),
                         Mathf.RoundToInt(Mathf.Lerp(_lastCell.y, cell.y, t)), write);
                 }
             }
-            else
-            {
-                Set(draft, cell.x, cell.y, write);
-            }
+            Brush(draft, cell.x, cell.y, write);
 
             _lastCell = cell;
+            draft.Texture.Apply(false);
+        }
+
+        private void Brush(Draft draft, int x, int y, bool ink)
+        {
+            float width = ink ? 1f : Mathf.Clamp(_balance.stampEraserWidth, 1f, StampSlots.Resolution);
+            int first = Mathf.CeilToInt(-width * 0.5f);
+            int last = Mathf.CeilToInt(width * 0.5f) - 1;
+            for (int dy = first; dy <= last; dy++)
+            {
+                for (int dx = first; dx <= last; dx++)
+                {
+                    Set(draft, x + dx, y + dy, ink);
+                }
+            }
+        }
+
+        /// <summary>Only this working copy changes; Done/Escape publishes it as an ordinary new revision.</summary>
+        public void ClearSelectedDrawing()
+        {
+            if (!IsOpen || _slot < 0 || _drafts == null)
+            {
+                return;
+            }
+            Draft draft = _drafts[_slot];
+            if (draft == null)
+            {
+                return;
+            }
+            for (int y = 0; y < StampSlots.Resolution; y++)
+            {
+                for (int x = 0; x < StampSlots.Resolution; x++)
+                {
+                    Set(draft, x, y, false);
+                }
+            }
+            _lastCell = new Vector2Int(-1, -1);
             draft.Texture.Apply(false);
         }
 
@@ -724,7 +765,7 @@ namespace BoxCo.Gameplay
 
             if (_hud != null)
             {
-                _hud.enabled = value;
+                _hud.SetStampEditor(value ? null : this);
             }
 
             if (_pause == null)

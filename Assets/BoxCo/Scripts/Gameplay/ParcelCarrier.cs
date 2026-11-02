@@ -202,8 +202,8 @@ namespace BoxCo.Gameplay
 
         /// <summary>
         /// Turns what is held by a mouse movement, about the middle of it: the way the near face moves is the
-        /// way the mouse moves. The stamp is the one thing that does not turn - its mouse movement rolls the
-        /// drum instead, which is the interactor's business.
+        /// way the mouse moves. The stamp stays aimed at the eye; its drawing is selected with the wheel
+        /// by the interactor.
         ///
         /// The turn is worked out on the screen and then expressed back in the item's own frame, so dragging
         /// right always turns the box to the right whatever it has already been turned to.

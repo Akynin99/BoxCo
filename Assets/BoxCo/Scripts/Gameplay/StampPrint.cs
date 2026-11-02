@@ -6,8 +6,8 @@ namespace BoxCo.Gameplay
     /// One mark a player has stamped on a box: which drawing, which face, and where on it.
     ///
     /// Flat and small on purpose. It is a SyncList element, several can sit on one box and a busy depot
-    /// has a hundred boxes, so the whole thing is four bytes: the position is a pair of signed bytes
-    /// across the face rather than a Vector2, which is more precision than a hand-held stamp has.
+    /// has a hundred boxes, so the wire record is seven bytes. Signed 16-bit face coordinates keep
+    /// an edge hit under the crosshair without sending world coordinates that go stale when a box moves.
     ///
     /// It says nothing about what the mark *means*. §02.1 is explicit: the player invents the symbols,
     /// the game never checks them, and there is no penalty for a wrong one or for none at all.
@@ -26,10 +26,13 @@ namespace BoxCo.Gameplay
         /// <summary>Which face of the box, in its own frame: 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z.</summary>
         public byte Face;
 
-        /// <summary>Where on the face, -100 to 100 across each axis of it.</summary>
-        public sbyte U;
+        /// <summary>Where on the face, -CoordinateScale to CoordinateScale across each axis.</summary>
+        public short U;
 
-        public sbyte V;
+        public short V;
+
+        public const int CoordinateScale = short.MaxValue;
+        public const int TechnicalLimit = 1024;
 
         /// <summary>The slot number that means "this was rubbed off and left a mark".</summary>
         public const byte Smudge = 255;
@@ -81,6 +84,12 @@ namespace BoxCo.Gameplay
         {
             print = default;
 
+            if (!IsFinite(localPoint) || !IsFinite(localNormal) || !IsFinite(size)
+                || localNormal.sqrMagnitude < 0.0001f || size.x <= 0f || size.y <= 0f || size.z <= 0f)
+            {
+                return false;
+            }
+
             Vector3 n = localNormal.normalized;
             float ax = Mathf.Abs(n.x);
             float ay = Mathf.Abs(n.y);
@@ -114,8 +123,8 @@ namespace BoxCo.Gameplay
             print = new StampPrint
             {
                 Face = face,
-                U = (sbyte)Mathf.RoundToInt(u * 100f),
-                V = (sbyte)Mathf.RoundToInt(v * 100f)
+                U = (short)Mathf.RoundToInt(u * CoordinateScale),
+                V = (short)Mathf.RoundToInt(v * CoordinateScale)
             };
 
             return true;
@@ -131,10 +140,15 @@ namespace BoxCo.Gameplay
             float halfUp = Mathf.Abs(Vector3.Dot(size, up)) * 0.5f;
             float halfOut = Mathf.Abs(Vector3.Dot(size, normal)) * 0.5f;
 
-            return across * (U / 100f * halfAcross)
-                   + up * (V / 100f * halfUp)
+            return across * (U / (float)CoordinateScale * halfAcross)
+                   + up * (V / (float)CoordinateScale * halfUp)
                    + normal * (halfOut + skin);
         }
+
+        public static bool IsFinite(Vector3 value) =>
+            !float.IsNaN(value.x) && !float.IsInfinity(value.x)
+            && !float.IsNaN(value.y) && !float.IsInfinity(value.y)
+            && !float.IsNaN(value.z) && !float.IsInfinity(value.z);
 
         /// <summary>How far apart two prints on the same box are, for the rag to pick the nearest.</summary>
         public float DistanceTo(StampPrint other, Vector3 size)
