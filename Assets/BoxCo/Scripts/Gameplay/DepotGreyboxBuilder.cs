@@ -167,7 +167,6 @@ namespace BoxCo.Gameplay
             BuildGates(root, config, balance, hx);
 
             BuildPackingBench(root, config, balance);
-            BuildUtiliser(root, config, Flat(config.utiliserSpot));
             BuildDispatchButton(root, config, hx);
 
             VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
@@ -285,7 +284,6 @@ namespace BoxCo.Gameplay
                 float x = -width * 0.5f + (i + 0.5f) * (width / capacity);
                 GameObject kit = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 kit.name = $"Kit_{i}";
-                Object.Destroy(kit.GetComponent<Collider>());
                 kit.transform.SetParent(bench, false);
                 kit.transform.localPosition = new Vector3(x, 0.35f, -depth * 0.5f - 0.16f);
                 kit.transform.localScale = new Vector3(0.2f, 0.14f, 0.22f);
@@ -295,24 +293,6 @@ namespace BoxCo.Gameplay
 
             // Added last: it reads the surface beneath it when it wakes, and the kits it is handed.
             bench.gameObject.AddComponent<PackingBench>().Configure(surface, kits);
-        }
-
-        /// <summary>The chute by the repair table, where hopeless cargo goes to stop taking up floor.</summary>
-        private static void BuildUtiliser(Transform root, DepotGreyboxConfig config, Vector3 at)
-        {
-            Vector3 size = config.utiliserSize;
-
-            GameObject bin = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            bin.name = "Utiliser";
-            bin.transform.SetParent(root, false);
-            bin.transform.localPosition = at + Vector3.up * (size.y * 0.5f);
-            bin.transform.localScale = size;
-            bin.GetComponent<MeshRenderer>().sharedMaterial = GreyboxMaterials.Shared(config.utiliserColor);
-            bin.AddComponent<Utiliser>();
-
-            CreateBox(root, "Utiliser_Rim",
-                at + Vector3.up * (size.y + 0.04f),
-                new Vector3(size.x * 1.05f, 0.08f, size.z * 1.05f), config.utiliserColor * 1.5f);
         }
 
         /// <summary>The red button, on the inside of the east wall just north of the gates.</summary>
@@ -622,8 +602,7 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// Paint: hazard stripes inside the gates - the one place a vehicle drives at people - and in front
-        /// of the utiliser; in the yard, an arrow pointing the truck in and a stripe along the open edge.
+        /// Paint: hazard stripes inside the gates, with a truck arrow and an edge stripe in the yard.
         /// </summary>
         private static void BuildFloorMarkings(Transform root, DepotGreyboxConfig config, VisualTheme theme)
         {
@@ -640,11 +619,6 @@ namespace BoxCo.Gameplay
 
             BuildHazardStrip(paint, theme, new Vector3(hx - 0.6f, 0.006f, config.gateCentreZ),
                 config.gateWidth + 0.6f, true);
-
-            Vector3 utiliser = Flat(config.utiliserSpot);
-            BuildHazardStrip(paint, theme,
-                new Vector3(utiliser.x - config.utiliserSize.x * 0.5f - 0.45f, 0.006f, utiliser.z),
-                config.utiliserSize.z + 0.6f, true);
 
             float yardEast = hx + config.yardSize.x;
             BuildHazardStrip(paint, theme,

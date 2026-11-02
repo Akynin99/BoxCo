@@ -1,130 +1,99 @@
 ﻿using System.Collections.Generic;
-using FishNet;
+using BoxCo.Net;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
 {
-    /// <summary>
-    /// The bench spoiled cargo is put back together on, and the pile of packing kits that pays for it.
-    ///
-    /// A kit is a thing on a table rather than a number in a corner of the screen, so "three repairs
-    /// left" is something the crew can see across the room and argue about. Putting a broken box down
-    /// here spends one; putting a whole box down here does nothing but take up the bench.
-    ///
-    /// The repair itself is host business - it changes a parcel's state - but the bench is scenery every
-    /// machine builds, and the kits it shows are read straight off the session's replicated count.
-    /// </summary>
+    /// <summary>Local bench presentation. Only an explicit kit request can repair shared parcel state.</summary>
     [DisallowMultipleComponent]
     public sealed class PackingBench : MonoBehaviour
     {
         public static PackingBench Instance { get; private set; }
-
-        private readonly List<Parcel> _scratch = new List<Parcel>();
         private readonly List<Transform> _kits = new List<Transform>();
-        private StorageSurface _surface;
+        public StorageSurface Surface { get; private set; }
+        public int KitCapacity => _kits.Count;
 
         public void Configure(StorageSurface surface, List<Transform> kits)
         {
-            _surface = surface;
-            _kits.Clear();
+            Surface = surface;
             _kits.AddRange(kits);
-        }
-
-        private void OnEnable() => Instance = this;
-
-        private void OnDisable()
-        {
-            if (Instance == this)
+            for (int i = 0; i < _kits.Count; i++)
             {
-                Instance = null;
+                _kits[i].gameObject.AddComponent<PackingKit>().Configure(this, i);
             }
         }
 
-        /// <summary>How many kits the bench can show. The session decides how many are actually left.</summary>
-        public int KitCapacity => _kits.Count;
+        private void OnEnable() => Instance = this;
+        private void OnDisable() { if (Instance == this) Instance = null; }
+
+        public void ContentsChanged() => GameSession.Instance?.ServerInvalidateBench();
+
+        // Multiple damaged boxes require the player to isolate the intended one instead of repairing
+        // an arbitrary grid occupant. Healthy boxes can remain on the table.
+        public Parcel RepairTarget()
+        {
+            Parcel target = null;
+            if (Surface == null) return null;
+            foreach (Parcel parcel in Surface.Grid.Occupants)
+            {
+                if (parcel == null || !parcel.IsSpoiled) continue;
+                if (target != null && target != parcel) return null;
+                target = parcel;
+            }
+            return target;
+        }
+
+        public Collider KitCollider(int index) => index >= 0 && index < _kits.Count
+            ? _kits[index].GetComponent<Collider>() : null;
 
         private void Update()
         {
             GameSession session = GameSession.Instance;
-            if (session == null || _surface == null)
-            {
-                return;
-            }
-
-            // The pile shrinks as the day's kits are spent. Read rather than counted down locally, so
-            // every machine shows the same table.
+            if (session == null) return;
+            session.ServerRefreshRepairStock();
             for (int i = 0; i < _kits.Count; i++)
-            {
-                if (_kits[i] != null)
-                {
-                    _kits[i].gameObject.SetActive(i < session.KitsLeft);
-                }
-            }
+                _kits[i].gameObject.SetActive(session.RepairCharge(i) != 0);
+        }
 
-            if (!InstanceFinder.IsServerStarted)
+        /// <summary>Use the same physical targets as ordinary aiming, never a station-centre distance.</summary>
+        internal static bool CanReach(NetworkPlayer player, Collider target, float reach)
+        {
+            if (player == null || target == null || !target.enabled || !target.gameObject.activeInHierarchy) return false;
+            var balance = GameSession.Instance.Balance;
+            foreach (float height in new[] { balance.playerEyeHeight, balance.crouchEyeHeight })
             {
-                return;
+                Vector3 eye = player.transform.position + Vector3.up * height;
+                Vector3 gap = target.bounds.center - eye;
+                if (gap.sqrMagnitude < 0.000001f) continue;
+                if (Physics.Raycast(eye, gap.normalized, out RaycastHit hit, reach,
+                    ~HeldItemView.Mask, QueryTriggerInteraction.Ignore) && hit.collider == target) return true;
             }
-
-            // Anything broken standing on the bench gets mended, one kit each, oldest first by the order
-            // the grid hands them back. Nothing is pressed: putting it down is the whole instruction.
-            _scratch.Clear();
-            _scratch.AddRange(_surface.Grid.Occupants);
-            foreach (Parcel parcel in _scratch)
-            {
-                if (parcel != null && parcel.IsSpoiled)
-                {
-                    session.ServerRestoreOnBench(parcel);
-                }
-            }
-
-            _scratch.Clear();
+            return false;
         }
     }
 
-    /// <summary>
-    /// The chute hopeless cargo goes down.
-    ///
-    /// It takes only what is already broken - there is no way to throw away good stock by accident - and
-    /// pays a pittance for it. That is the honest trade the GDD asks for: floor space against money,
-    /// where the money is never worth having and the space always is.
-    /// </summary>
-    [DisallowMultipleComponent]
-    public sealed class Utiliser : MonoBehaviour, IInteractable
+    /// <summary>A specific visible consumable; token and bench version make old clicks expire.</summary>
+    public sealed class PackingKit : MonoBehaviour, IInteractable
     {
+        private PackingBench _bench;
+        private int _index;
+        public void Configure(PackingBench bench, int index) { _bench = bench; _index = index; }
+
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {
-            prompt = null;
-            Parcel carried = interactor.Carrier.Carried;
-            if (carried == null)
-            {
-                prompt = "Утилизатор — для испорченного";
-                return true;
-            }
-
-            if (!carried.IsSpoiled)
-            {
-                prompt = "Целое выбрасывать незачем";
-                return true;
-            }
-
-            if (carried.StackedCount > 0)
-            {
-                prompt = "Сначала снять то, что сверху";
-                return true;
-            }
-
-            prompt = "[ЛКМ] Выбросить";
+            Parcel target = _bench.RepairTarget();
+            prompt = interactor.Carrier.IsCarrying || interactor.HandsBusy ? "Для ремонта освободите руки"
+                : target == null ? "Оставьте на столе одну испорченную коробку"
+                : "[ЛКМ] Использовать заряд для ремонта";
             return true;
         }
 
         public void Interact(PlayerInteractor interactor)
         {
-            Parcel carried = interactor.Carrier.Carried;
-            if (carried != null && carried.IsSpoiled && carried.StackedCount == 0)
-            {
-                GameSession.Instance?.RequestUtilise(carried);
-            }
+            GameSession session = GameSession.Instance;
+            Parcel target = _bench.RepairTarget();
+            if (session != null && target != null && !interactor.HandsBusy && !interactor.Carrier.IsCarrying)
+                session.RequestRepair(target, _index, session.RepairCharge(_index), session.BenchVersion);
         }
     }
 }

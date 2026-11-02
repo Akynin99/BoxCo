@@ -370,11 +370,13 @@ namespace BoxCo.Gameplay
         {
             parcel.SetParked(this, origin, orientation);
             Grid.Occupy(origin, parcel.FootprintXZ, parcel);
+            GetComponentInParent<PackingBench>()?.ContentsChanged();
         }
 
         public void Remove(Parcel parcel)
         {
             Grid.Release(parcel);
+            GetComponentInParent<PackingBench>()?.ContentsChanged();
         }
 
         /// <summary>

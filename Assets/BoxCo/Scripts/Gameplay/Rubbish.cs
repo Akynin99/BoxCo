@@ -103,7 +103,7 @@ namespace BoxCo.Gameplay
     }
 
     /// <summary>
-    /// The mobile bin holds a limited amount of film until it is emptied at the outdoor skip.
+    /// The mobile bin holds waste, including spoiled parcels, until emptied at the outdoor skip.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class RubbishBin : MonoBehaviour, IInteractable
@@ -169,11 +169,28 @@ namespace BoxCo.Gameplay
             }
         }
 
+        internal static bool DisposalPrompt(PlayerInteractor interactor, out string prompt)
+        {
+            Parcel parcel = interactor.Carrier.Carried;
+            prompt = null;
+            if (parcel == null) return false;
+            prompt = !parcel.IsSpoiled ? "Целое выбрасывать незачем"
+                : parcel.StackedCount > 0 ? "Сначала снять то, что сверху"
+                : "[ЛКМ] Выбросить испорченную коробку";
+            return true;
+        }
+
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {
             GameSession session = GameSession.Instance;
             bool full = session != null && session.Balance != null
                 && session.BinState.Fill >= session.Balance.binCapacity;
+            if (DisposalPrompt(interactor, out prompt))
+            {
+                if (full && interactor.Carrier.Carried.IsSpoiled && interactor.Carrier.Carried.StackedCount == 0)
+                    prompt = "Бак полон — к уличному контейнеру";
+                return true;
+            }
             prompt = interactor.CarriedRubbish == null ? "Контейнер для мусора"
                 : full ? "Бак полон — к уличному контейнеру"
                 : "[ЛКМ] Бросить плёнку в бак";
@@ -182,6 +199,12 @@ namespace BoxCo.Gameplay
 
         public void Interact(PlayerInteractor interactor)
         {
+            Parcel parcel = interactor.Carrier.Carried;
+            if (parcel != null)
+            {
+                GameSession.Instance?.RequestUtilise(parcel, false);
+                return;
+            }
             Rubbish carried = interactor.CarriedRubbish;
             if (carried != null)
             {
@@ -192,14 +215,18 @@ namespace BoxCo.Gameplay
 
     /// <summary>
     /// The large skip outdoors by the unloading yard (prototype scene §6.1): the final point for rubbish.
-    /// A heap of film carried to it is gone, and so is an empty pallet set down beside it - the two
-    /// things the depot has to get rid of that no bin inside will take.
+    /// It accepts carried film and spoiled parcels, empties the mobile bin, and takes grounded empty pallets.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SkipBin : MonoBehaviour, IInteractable
     {
+        public static SkipBin Instance { get; private set; }
+        private void OnEnable() => Instance = this;
+        private void OnDisable() { if (Instance == this) Instance = null; }
+
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {
+            if (RubbishBin.DisposalPrompt(interactor, out prompt)) return true;
             if (interactor.CarriedRubbish != null)
             {
                 prompt = "[ЛКМ] Выбросить плёнку";
@@ -232,6 +259,12 @@ namespace BoxCo.Gameplay
 
         public void Interact(PlayerInteractor interactor)
         {
+            Parcel parcel = interactor.Carrier.Carried;
+            if (parcel != null)
+            {
+                GameSession.Instance?.RequestUtilise(parcel, true);
+                return;
+            }
             Rubbish heap = interactor.CarriedRubbish;
             if (heap != null)
             {

@@ -2444,7 +2444,7 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
-                // Their parcel is gone - written off down the utiliser, most likely, which is a thing a
+                // Their parcel is gone - written off in the rubbish container, most likely, which is a thing a
                 // player is allowed to decide. They are not dismissed for free: somebody has to walk over
                 // and turn them away, and pay the reputation for it. That is the whole point of having a
                 // refusal key, and quietly clearing the queue instead would hand back the cost.
@@ -3048,7 +3048,7 @@ namespace BoxCo.Gameplay
         /// <summary>
         /// Host side: charge the buyout for a parcel we have broken, and put it in the day's log.
         ///
-        /// It is a buyout and not a fine, and that difference is the whole reason the utiliser exists: the
+        /// It is a buyout and not a fine, and that difference is the reason disposal returns a small payment: the
         /// aggregator will not take back what we damaged, so we pay for the item and it becomes ours - to
         /// throw away, or one day to sell.
         /// </summary>
@@ -3071,43 +3071,94 @@ namespace BoxCo.Gameplay
             Debug.Log($"[BOXCO] Parcel {parcel.ObjectId} spoiled: {cause}.");
         }
 
-        /// <summary>Host side: one kit off the bench, and a box that is whole again.</summary>
-        internal void ServerRestoreOnBench(Parcel parcel)
+        private readonly SyncList<uint> _repairCharges = new SyncList<uint>();
+        private readonly SyncVar<uint> _benchVersion = new SyncVar<uint>(0);
+        private uint _nextRepairCharge;
+        public uint BenchVersion => _benchVersion.Value;
+        public uint RepairCharge(int index) => index >= 0 && index < _repairCharges.Count ? _repairCharges[index] : 0;
+
+        internal void ServerInvalidateBench()
         {
-            if (!IsServerStarted || parcel == null || !parcel.IsSpoiled || _kitsLeft.Value <= 0)
-            {
-                return;
-            }
+            if (IsServerStarted) _benchVersion.Value++;
+        }
 
-            _kitsLeft.Value -= 1;
+        internal void ServerRefreshRepairStock()
+        {
+            PackingBench bench = PackingBench.Instance;
+            if (!IsServerStarted || bench == null) return;
+            while (_repairCharges.Count < bench.KitCapacity) _repairCharges.Add(0);
+            int active = 0;
+            foreach (uint token in _repairCharges) if (token != 0) active++;
+            int wanted = Mathf.Clamp(KitsLeft, 0, bench.KitCapacity);
+            for (int i = _repairCharges.Count - 1; i >= 0 && active > wanted; i--)
+                if (_repairCharges[i] != 0) { _repairCharges[i] = 0; active--; }
+            for (int i = 0; i < _repairCharges.Count && active < wanted; i++)
+                if (_repairCharges[i] == 0)
+                {
+                    // Zero means absent. Never recycle a token when a consumed slot is refilled.
+                    if (++_nextRepairCharge == 0) ++_nextRepairCharge;
+                    _repairCharges[i] = _nextRepairCharge;
+                    active++;
+                }
+        }
+
+        public void RequestRepair(Parcel parcel, int kit, uint charge, uint version) =>
+            ServerRequestRepair(parcel, kit, charge, version);
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestRepair(Parcel parcel, int kit, uint charge, uint version, NetworkConnection sender = null)
+        {
+            ServerRefreshRepairStock();
+            PackingBench bench = PackingBench.Instance;
+            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
+            if (player == null || Balance == null || !HandsFree(sender.ClientId) || bench == null
+                || parcel == null || !parcel.IsSpawned || !parcel.IsSpoiled || parcel.State != ParcelState.Parked
+                || parcel.Surface != bench.Surface || bench.RepairTarget() != parcel || version != BenchVersion
+                || charge == 0 || RepairCharge(kit) != charge || KitsLeft <= 0
+                || !PackingBench.CanReach(player, bench.KitCollider(kit), Balance.interactReach)) return;
+
+            // Consume the exact token before mutating the box; a second RPC cannot spend it again.
+            _repairCharges[kit] = 0;
+            _kitsLeft.Value--;
+            _benchVersion.Value++;
             parcel.ServerRestore();
-
             ShiftReport report = _report.Value;
             report.RestoredCount++;
             _report.Value = report;
-
-            Log(ShiftEventKind.Restored, parcel.LastHandledBy, 0, 0);
+            Log(ShiftEventKind.Restored, sender.ClientId, 0, 0);
         }
 
         /// <summary>Asks the host to write a broken parcel off. Anyone may - it is in their own hands.</summary>
-        public void RequestUtilise(Parcel parcel)
+        public void RequestUtilise(Parcel parcel, bool outdoor = true)
         {
             if (parcel != null)
             {
-                ServerRequestUtilise(parcel);
+                ServerRequestUtilise(parcel, outdoor);
             }
         }
 
         [ServerRpc(RequireOwnership = false)]
-        private void ServerRequestUtilise(Parcel parcel, NetworkConnection sender = null)
+        private void ServerRequestUtilise(Parcel parcel, bool outdoor, NetworkConnection sender = null)
         {
-            // Only what is already broken, and only what nothing is standing on: the chute must never be
-            // a way to lose good stock, by accident or otherwise.
-            if (parcel == null || !parcel.IsSpoiled || parcel.StackedCount > 0)
+            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
+            Collider target = outdoor ? SkipBin.Instance?.GetComponentInChildren<Collider>()
+                : RubbishBin.Instance?.GetComponent<Collider>();
+            if (player == null || Balance == null || parcel == null || !parcel.IsSpawned
+                || !parcel.IsSpoiled || parcel.StackedCount > 0 || parcel.State != ParcelState.Held
+                || player.Carrier == null || player.Carrier.Carried != parcel
+                || !PackingBench.CanReach(player, target, Balance.interactReach)) return;
+            if (!outdoor && _bin.Value.Fill >= Balance.binCapacity)
             {
+                player.Notice("Бак полон — к уличному контейнеру");
                 return;
             }
 
+            if (!outdoor)
+            {
+                RubbishBinRecord bin = _bin.Value;
+                bin.Fill++;
+                _bin.Value = bin;
+            }
             int pay = _registry.Balance.utiliserPay;
             _money.Value += pay;
 
@@ -3118,11 +3169,7 @@ namespace BoxCo.Gameplay
 
             Log(ShiftEventKind.Utilised, sender != null ? sender.ClientId : -1, pay, 0);
 
-            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
-            if (player != null && player.Carrier != null && player.Carrier.Carried == parcel)
-            {
-                player.Carrier.SetCarried(null);
-            }
+            player.Carrier.SetCarried(null);
 
             Remove(parcel);
         }
