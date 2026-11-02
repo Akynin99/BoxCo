@@ -25,7 +25,7 @@ namespace BoxCo.Gameplay
     ///
     /// The pose is the caster's contact point under the handle base, the frame's heading and the handle's
     /// angle to the frame. The driver's machine moves it and the host writes down what it was told, so on
-    /// the wire it is a handful of floats a tick and only while somebody is pushing.
+    /// the wire the pose only changes while somebody moves the frame or steers the handle.
     /// </summary>
     public struct JackRecord
     {
@@ -59,14 +59,21 @@ namespace BoxCo.Gameplay
 
         public ushort Load;
 
-        /// <summary>Quarter turns of the frame relative to the load: the jack can go under any side of it.</summary>
-        public byte LoadTurn;
+        /// <summary>Load centre and heading in the fork frame at pickup, including an angled approach.</summary>
+        public Vector2 LoadOffset;
+        public float LoadYaw;
+
+        public Vector3 LocalSeat => new Vector3(LoadOffset.x, 0f, LoadOffset.y);
+        public Vector3 WorldSeat => Origin + Quaternion.Euler(0f, Yaw, 0f) * LocalSeat;
+        public float WorldLoadYaw => Mathf.Repeat(Yaw + LoadYaw, 360f);
 
         public bool IsPlaced => Placed != 0;
         public bool IsLowering => Lowering != 0;
         public bool IsDriven => Driver >= 0;
         public bool HasLoad => LoadKind != JackLoadKind.None;
         public Vector3 Origin => new Vector3(X, 0f, Z);
+        public bool CanLower => HasLoad && Forks > 0 && !IsLowering;
+        public bool HoldsChassis(BalanceConfig balance) => HasLoad && (Forks < balance.jackPumpsToLift || IsLowering);
 
         public bool Carries(JackLoadKind kind, ushort number) => kind != JackLoadKind.None && LoadKind == kind && Load == number;
 
@@ -161,9 +168,9 @@ namespace BoxCo.Gameplay
 
         /// <summary>
         /// The load the forks are properly under at this pose - deep enough, straight enough, centred enough
-        /// (§10.2) - or null. What lights the up arrow, and what the host asks on the last pump.
+        /// (§10.2) - or null. What lights the up arrow, and what the host checks before the first pump.
         /// </summary>
-        public static JackLoad FindSeated(Vector3 origin, float yaw, float ground, BalanceConfig balance, out int turn)
+        public static JackLoad FindSeated(Vector3 origin, float yaw, float ground, BalanceConfig balance)
         {
             foreach (JackLoad load in JackLoad.All)
             {
@@ -172,7 +179,7 @@ namespace BoxCo.Gameplay
                     continue;
                 }
 
-                if (Measure(load, origin, yaw, ground, balance, out float angle, out float lateral, out float depth, out turn)
+                if (Measure(load, origin, yaw, ground, balance, out float angle, out float lateral, out float depth, out _)
                     && Mathf.Abs(angle) <= balance.jackAttachAngle
                     && Mathf.Abs(lateral) <= balance.jackAttachLateral
                     && Mathf.Abs(depth) <= balance.jackAttachDepth)
@@ -181,7 +188,6 @@ namespace BoxCo.Gameplay
                 }
             }
 
-            turn = 0;
             return null;
         }
 
@@ -354,7 +360,6 @@ namespace BoxCo.Gameplay
         private bool _lastLowering;
         private float _kick;
         private float _upFlash;
-        private float _refused;
         private bool _seated;
         private float _pulse;
 
@@ -393,16 +398,8 @@ namespace BoxCo.Gameplay
             _hasLocalPose = false;
         }
 
-        /// <summary>The forks would not go down: the lever does not move, the down arrow flickers, one dull sound.</summary>
-        public void ShowRefused()
-        {
-            _refused = 1f;
-            if (_audio != null)
-            {
-                Sfx.PlayAt(_audio.placeRefused, transform.position, _audio.placeRefusedVolume,
-                    _audio.placeRefusedMinDistance, _audio.placeRefusedMaxDistance);
-            }
-        }
+        public bool CanPump(JackRecord record) =>
+            _balance != null && !record.IsLowering && record.Forks < _balance.jackPumpsToLift && (record.HasLoad || _seated);
 
         private void OnEnable()
         {
@@ -508,7 +505,8 @@ namespace BoxCo.Gameplay
                 PlayAtJack(_audio != null ? _audio.jackPump : null, _audio != null ? _audio.jackPumpVolume : 0f);
             }
 
-            if (record.IsLowering && !_lastLowering)
+            bool firstPose = _lastForks < 0;
+            if (!firstPose && record.IsLowering && !_lastLowering)
             {
                 PlayAtJack(_audio != null ? _audio.jackLower : null, _audio != null ? _audio.jackLowerVolume : 0f);
             }
@@ -522,13 +520,13 @@ namespace BoxCo.Gameplay
                 float seconds = Mathf.Max(0.01f, JackGeometry.LowerSeconds(record, _balance));
                 float t = Mathf.Clamp01(session.SecondsSinceTick(record.LowerTick) / seconds);
                 target = JackGeometry.LiftFor(record.Forks, _balance) * (1f - t);
-                _lift = Mathf.Min(_lift, target);
+                _lift = firstPose ? target : Mathf.Min(_lift, target);
             }
             else
             {
                 // A pump is quick and the rise immediate (§10.2); a little easing keeps it from being a jump.
                 target = JackGeometry.LiftFor(record.Forks, _balance);
-                _lift = Mathf.MoveTowards(_lift, target, _balance.jackForkStep / 0.12f * dt);
+                _lift = firstPose ? target : Mathf.MoveTowards(_lift, target, _balance.jackForkStep / 0.12f * dt);
             }
 
             if (_parts.Lift != null)
@@ -553,7 +551,7 @@ namespace BoxCo.Gameplay
         {
             bool seated = !record.HasLoad
                           && record.Forks < _balance.jackPumpsToLift
-                          && JackGeometry.FindSeated(_origin, _yaw, _ground, _balance, out int _) != null;
+                          && JackGeometry.FindSeated(_origin, _yaw, _ground, _balance) != null;
 
             if (seated && !_seated && record.Forks == 0 && !record.IsLowering)
             {
@@ -567,22 +565,15 @@ namespace BoxCo.Gameplay
         private void UpdateArrows(JackRecord record, float dt)
         {
             _upFlash = Mathf.MoveTowards(_upFlash, 0f, dt / KickSeconds);
-            _refused = Mathf.MoveTowards(_refused, 0f, dt / (KickSeconds * 2f));
             _pulse = Mathf.MoveTowards(_pulse, 0f, dt / PulseSeconds);
 
-            // Below transport height the up arrow is the one lit; at the top it goes dark and the down arrow
-            // lights - the confirmation that the load can be moved. The unavailable arrow keeps a dimmed
-            // outline, so both are always there to read.
-            bool top = record.Forks >= _balance.jackPumpsToLift && !record.IsLowering;
+            bool up = CanPump(record);
+            bool down = record.CanLower;
             float glow = _seated ? 1.8f + Mathf.Sin(_pulse * Mathf.PI) * 1.5f : 0.9f;
-            float up = top ? 0f : glow + _upFlash * 2.5f;
-            float flicker = _refused > 0f ? Mathf.Abs(Mathf.Sin(_refused * Mathf.PI * 3f)) : 1f;
-            float down = top ? 1.2f * flicker : 0f;
-
-            Paint(_parts.UpFill, top ? _dark : _upLit, up);
-            Paint(_parts.UpOutline, top ? _outlineOff : _outlineOn, top ? 0f : 0.4f);
-            Paint(_parts.DownFill, top ? _downLit : _dark, down);
-            Paint(_parts.DownOutline, top ? _outlineOn : _outlineOff, top ? 0.4f : 0f);
+            Paint(_parts.UpFill, up ? _upLit : _dark, up ? glow + _upFlash * 2.5f : 0f);
+            Paint(_parts.UpOutline, up ? _outlineOn : _outlineOff, up ? 0.4f : 0f);
+            Paint(_parts.DownFill, down ? _downLit : _dark, down ? 1.2f : 0f);
+            Paint(_parts.DownOutline, down ? _outlineOn : _outlineOff, down ? 0.4f : 0f);
         }
 
         private void Paint(Renderer[] renderers, Color color, float glow)

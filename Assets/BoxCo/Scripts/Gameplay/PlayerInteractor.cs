@@ -110,11 +110,9 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// The pallet on the jack's forks, when the jack stands within reach of this player: what the skip
-        /// takes (§10.1). The jack is let go of first - nothing is aimed at while driving - and the empty
-        /// pallet is thrown in on foot.
+        /// A nearby pallet that still needs to be lowered before using the skip.
         /// </summary>
-        public Pallet CarriedPallet
+        public Pallet NearbyLiftedPallet
         {
             get
             {

@@ -81,7 +81,7 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>Anything at all still standing on the base. Towers count through their root.</summary>
-        public bool IsEmpty => Base == null || Base.Grid.IsEmpty;
+        public bool IsEmpty => Base != null && Base.Grid.IsEmpty;
 
         /// <summary>This pallet's record on the session, or default if it has already gone.</summary>
         public PalletRecord Record
@@ -264,8 +264,6 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            // Wherever it is: a pallet with boxes cannot be set down (Q2), so one on the jack has to be opened
-            // there or it could never be emptied.
             if (interactor.HeldTool == ToolKind.Knife)
             {
                 GameSession.Instance?.RequestCutPallet(_pallet.Number);

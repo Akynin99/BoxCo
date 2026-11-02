@@ -383,9 +383,9 @@ namespace BoxCo.UI
             AddKeyRow(list, "Выбрать печать на барабане", InputNames.KeyFor("Inspect") + " (удержать)");
             AddKeyRow(list, "Рохля: взяться за рукоять / отпустить", InputNames.KeyFor("Interact"));
             AddKeyRow(list, "Рохля: толкать / тянуть", "W / S");
-            AddKeyRow(list, "Рохля: поворот (только в движении)", "W или S + A / D");
-            AddKeyRow(list, "Рохля: качнуть вилы (три раза — паллет поднят)", "колесо вверх");
-            AddKeyRow(list, "Рохля: опустить вилы", "колесо вниз");
+            AddKeyRow(list, "Рохля: поворот рукояти", "A / D");
+            AddKeyRow(list, "Рохля: подъём груза (три качка)", "колесо вверх");
+            AddKeyRow(list, "Рохля: опустить груз", "колесо вниз");
             AddKeyRow(list, "Разрезать плёнку", InputNames.KeyFor("Interact") + " (с ножом)");
             AddKeyRow(list, "Поднять плёнку, выбросить в контейнер", InputNames.KeyFor("Interact"));
             AddKeyRow(list, "Бросить плёнку на пол", InputNames.KeyFor("Drop"));

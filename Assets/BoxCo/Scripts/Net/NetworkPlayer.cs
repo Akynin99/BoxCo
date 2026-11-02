@@ -458,6 +458,16 @@ namespace BoxCo.Net
             float right = balance != null ? balance.headYawRight : 80f;
             float up = balance != null ? balance.headPitchUp : 60f;
             float down = balance != null ? balance.headPitchDown : 70f;
+            if (balance != null && GameSession.Instance != null && GameSession.Instance.JackState.Driver == OwnerId)
+            {
+                // The transmitted head is body-relative; the driver looks relative to the chassis.
+                float steer = GameSession.Instance.JackState.Steer;
+                left = balance.jackLookYaw + steer;
+                right = balance.jackLookYaw - steer;
+                up = balance.jackLookUp - balance.jackCameraPitch;
+                down = balance.jackCameraPitch + balance.jackLookDown;
+            }
+
             float yaw = Mathf.Clamp((sbyte)(aim & 0xff), -left, right);
             float pitch = Mathf.Clamp((sbyte)(aim >> 8), -up, down);
             _headAim.Value = PackHeadAim(yaw, pitch);

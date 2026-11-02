@@ -285,7 +285,7 @@ namespace BoxCo.Data
         [Tooltip("The working camera's starting pitch, degrees down (§10.2: about 10°).")]
         public float jackCameraPitch = 10f;
 
-        [Tooltip("How far the look turns either side of «along the handle», degrees (§10.2: 45° left and right).")]
+        [Tooltip("How far the look turns either side of the jack frame, degrees (§10.2: 45° left and right).")]
         public float jackLookYaw = 45f;
 
         [Tooltip("How far the look goes up from the working pitch, degrees (§10.2: about 30°).")]
@@ -302,11 +302,11 @@ namespace BoxCo.Data
         [Tooltip("Wheel notches up from the bottom to transport height (§10.2: exactly three on the manual jack).")]
         public int jackPumpsToLift = 3;
 
-        [Tooltip("The hidden help on the last stretch works only this close to straight, degrees (§10.2: about 10°).")]
-        public float jackAssistAngle = 10f;
+        [Tooltip("Maximum approach angle for fork alignment assistance, degrees.")]
+        public float jackAssistAngle = 38f;
 
-        [Tooltip("...and only this close to centred, as a share of the load's width (§10.2: 10%).")]
-        public float jackAssistLateral = 0.10f;
+        [Tooltip("...and only this close to centred, as a share of the load's width.")]
+        public float jackAssistLateral = 0.30f;
 
         [Tooltip("How far before the fork tips reach the load the help starts, metres. Not in the GDD (C121).")]
         public float jackAssistReach = 0.4f;
@@ -315,15 +315,15 @@ namespace BoxCo.Data
                  "metre is 1 - e^-gain. Not in the GDD (C121).")]
         public float jackAssistGain = 2.5f;
 
-        [Tooltip("Properly under a load - the click, the glow, and the last pump takes it: no more than this " +
+        [Tooltip("Properly under a load - the click, the glow, and the first pump takes it: no more than this " +
                  "far off straight, degrees. Not in the GDD (C121).")]
-        public float jackAttachAngle = 3f;
+        public float jackAttachAngle = 30f;
 
         [Tooltip("...no more than this far off centre, metres (C121).")]
-        public float jackAttachLateral = 0.05f;
+        public float jackAttachLateral = 0.18f;
 
         [Tooltip("...and no more than this short of fully in, metres (C121).")]
-        public float jackAttachDepth = 0.06f;
+        public float jackAttachDepth = 0.26f;
 
         [Tooltip("How far one pump raises the forks, metres; transport height is this times the pumps. " +
                  "Not in the GDD (C121).")]
@@ -345,7 +345,7 @@ namespace BoxCo.Data
         [Tooltip("How far the handle swings either side of the frame, degrees.")]
         public float jackSteerMax = 60f;
 
-        [Tooltip("How fast the handle swings while A or D is held with W or S, degrees per second.")]
+        [Tooltip("How fast the handle swings while A or D is held, degrees per second.")]
         public float jackSteerRate = 120f;
 
         [Header("The jack: shape (metres from the caster under the handle base; model and motion share it)")]
