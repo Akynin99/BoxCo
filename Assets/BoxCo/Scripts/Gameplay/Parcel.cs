@@ -111,6 +111,7 @@ namespace BoxCo.Gameplay
         /// Wet and crushed are independently visible, but either makes the box spoiled.
         /// </summary>
         public bool IsSpoiled => Wet || Crushed;
+        internal bool InHands => State == ParcelState.Held || State == ParcelState.WithCustomer;
 
         /// <summary>No state flags at all, including the ordinary opened result of a fitting.</summary>
         public bool IsIntact => !Wet && !Crushed && !Opened;
@@ -612,7 +613,7 @@ namespace BoxCo.Gameplay
             NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
             GameSession session = GameSession.Instance;
             if (player == null || session == null || session.HolderOf(tool) != sender.ClientId
-                || State == ParcelState.Held || !StampPrint.IsFinite(origin) || !StampPrint.IsFinite(direction)
+                || StackRoot.InHands || !StampPrint.IsFinite(origin) || !StampPrint.IsFinite(direction)
                 || direction.sqrMagnitude < 0.99f || direction.sqrMagnitude > 1.01f)
             {
                 return false;
@@ -756,7 +757,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         public bool CanBeTaken(out string reason)
         {
-            if (State == ParcelState.Held || State == ParcelState.WithCustomer)
+            if (StackRoot.InHands)
             {
                 reason = "Уже у кого-то в руках";
                 return false;
@@ -1250,7 +1251,7 @@ namespace BoxCo.Gameplay
             }
         }
 
-        internal void RefreshStackColliders() => SetStackCollidersEnabled(State != ParcelState.Held);
+        internal void RefreshStackColliders() => SetStackCollidersEnabled(!InHands);
 
         private void SetStackCollidersEnabled(bool enabled)
         {

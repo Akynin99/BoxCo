@@ -155,6 +155,10 @@ def check_handoff():
     assert 'parcel.OfferRecipient != customer' in service and 'LastHandledBy' not in service
     carry = parcel.split('case ParcelState.WithCustomer:')[1].split('case ParcelState.Parked:')[0]
     assert carry.index('Customer.Find(') < carry.index('_placementPending = true') < carry.index('SetHeld(')
+    assert 'State == ParcelState.Held || State == ParcelState.WithCustomer' in parcel
+    assert 'SetStackCollidersEnabled(!InHands)' in parcel
+    surface = (gameplay/'StorageSurface.cs').read_text(encoding='utf-8-sig')
+    assert '!Owner.StackRoot.InHands' in surface
     assert 'ApplyPlacement(_placement.Value)' in parcel.split('if (_placementPending && !IsServerStarted)')[1]
     assert 'firstPose ? target' in customer and 'PublishPose();' in customer.split('public void ServerInitialize(')[1]
     verdict = session.split('private void ServerFinishFitting(')[1].split('private void TryReturnParcel')[0]

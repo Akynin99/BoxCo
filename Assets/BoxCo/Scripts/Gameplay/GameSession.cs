@@ -3291,7 +3291,7 @@ namespace BoxCo.Gameplay
             _scratch.Clear();
             foreach (Parcel parcel in SurfaceRegistry.AllParcels)
             {
-                if (parcel != null && parcel.State != ParcelState.Held)
+                if (parcel != null && !parcel.StackRoot.InHands)
                 {
                     _scratch.Add(parcel);
                 }
