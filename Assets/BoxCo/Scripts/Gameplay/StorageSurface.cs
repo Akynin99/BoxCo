@@ -371,6 +371,7 @@ namespace BoxCo.Gameplay
             parcel.SetParked(this, origin, orientation);
             Grid.Occupy(origin, parcel.FootprintXZ, parcel);
             GetComponentInParent<PackingBench>()?.ContentsChanged();
+            parcel.StackRoot.RefreshStackColliders();
         }
 
         public void Remove(Parcel parcel)

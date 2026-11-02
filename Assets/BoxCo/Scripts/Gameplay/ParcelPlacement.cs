@@ -1,3 +1,5 @@
+using UnityEngine;
+
 namespace BoxCo.Gameplay
 {
     /// <summary>
@@ -32,6 +34,11 @@ namespace BoxCo.Gameplay
         /// same message as the cell it belongs to.
         /// </summary>
         public byte Orientation;
+
+        // The world pose at detachment. Initial loose spawns already carry their current world transform.
+        public bool HasReleasePose;
+        public Vector3 ReleasePosition;
+        public Quaternion ReleaseRotation;
 
         public static ParcelPlacement Loose => new ParcelPlacement
         {

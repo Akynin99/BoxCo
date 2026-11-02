@@ -9,8 +9,7 @@ namespace BoxCo.Gameplay
 {
     /// <summary>
     /// One piece of rubbish, as the network sees it: the film off a pallet, and where it is - in
-    /// somebody's hands or on the floor. Nothing about what it looks like travels; the heap is built
-    /// by every machine from these five numbers, the way a pallet or a puddle is.
+    /// somebody's hands or at its spawn/drop point. A released heap reads its physics pose from the session.
     /// </summary>
     public struct RubbishRecord
     {
@@ -48,10 +47,12 @@ namespace BoxCo.Gameplay
     public sealed class Rubbish : MonoBehaviour, IInteractable
     {
         public ushort Number { get; private set; }
+        internal DroppedItemBody Body { get; private set; }
 
         public void Configure(ushort number)
         {
             Number = number;
+            Body = gameObject.AddComponent<DroppedItemBody>();
         }
 
         public RubbishRecord Record
@@ -329,7 +330,7 @@ namespace BoxCo.Gameplay
                     _built[record.Number] = rubbish;
                 }
 
-                Place(rubbish, record, registry.Greybox);
+                Place(rubbish, record, registry.Greybox, session);
             }
 
             _stale.Clear();
@@ -352,8 +353,14 @@ namespace BoxCo.Gameplay
             }
         }
 
-        private void Place(Rubbish rubbish, RubbishRecord record, DepotGreyboxConfig greybox)
+        private void Place(Rubbish rubbish, RubbishRecord record, DepotGreyboxConfig greybox, GameSession session)
         {
+            if (!record.IsCarried && session.TryGetDropped(record.Number, out DroppedPose pose))
+            {
+                rubbish.Body.ShowLoose(pose, session.IsServerStarted);
+                return;
+            }
+            rubbish.Body.StopLoose();
             Collider probe = rubbish.GetComponent<Collider>();
 
             if (record.IsCarried)

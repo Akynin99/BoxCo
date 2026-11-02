@@ -20,16 +20,8 @@ namespace BoxCo.Gameplay
     }
 
     /// <summary>
-    /// A tool with a home on the wall: scenery every machine builds, and one replicated number saying
-    /// whose hands it is in.
-    ///
-    /// Not a networked object, and the reason is the home. A tool is either in somebody's hands or back
-    /// in its bracket - it is never lying in the middle of the floor - so there is no position to
-    /// replicate, only a holder. That turns the whole of sharing a tool into one int on the session and
-    /// leaves the object itself as scenery, which is what every other fixture in the depot is.
-    ///
-    /// It also means the crew cannot lose the mop, which is a kindness rather than a simplification:
-    /// the thing the GDD wants to be scarce is the *tool*, not the memory of where somebody left it.
+    /// A shared tool can be in its bracket, in a player's hand or loose in the depot.
+    /// The session replicates the holder and the host's physics pose while loose.
     /// </summary>
     [DisallowMultipleComponent]
     public sealed class SharedTool : MonoBehaviour, IInteractable
@@ -41,23 +33,37 @@ namespace BoxCo.Gameplay
         private int _faceSlots = 1;
         private int _previewSlot;
         private int _previewFrame = -10;
-        private int _shownHolder = -2;
+        public DroppedItemBody Body { get; private set; }
+        internal Collider Probe => _collider;
+        internal Collider HomeProbe { get; private set; }
         private bool _hidden;
 
         public ToolKind Kind => _kind;
 
-        /// <summary>Whose hands it is in right now, or -1 for "in its bracket".</summary>
+        /// <summary>Whose hands it is in right now, or -1 when unheld.</summary>
         public int Holder => GameSession.Instance != null ? GameSession.Instance.HolderOf(_kind) : -1;
 
         /// <summary>
         /// A tool and its home. Where it sits in the hand is not its own business: the holder's carrier lays
         /// every held item the same way (<see cref="ParcelCarrier.ApplyHeldItemPose"/>), from the pose table.
         /// </summary>
-        public void Configure(ToolKind kind, Transform home)
+        public void Configure(ToolKind kind, Transform home, VisualTheme theme)
         {
             _kind = kind;
             _home = home;
-            _collider = GetComponentInChildren<Collider>();
+            _collider = GetComponent<Collider>();
+            Body = gameObject.AddComponent<DroppedItemBody>();
+            if (kind != ToolKind.Mop)
+            {
+                PartKit.Box(home, "Bracket", new Vector3(0f, 0.025f, -0.04f),
+                    new Vector3(0.16f, 0.05f, 0.05f), MaterialKit.Matte(theme.metal));
+            }
+            var hook = home.gameObject.AddComponent<BoxCollider>();
+            hook.center = new Vector3(0f, 0.08f, 0f);
+            hook.size = new Vector3(0.24f, 0.18f, 0.2f);
+            hook.enabled = false;
+            HomeProbe = hook;
+            home.gameObject.AddComponent<ToolHome>().Configure(this);
         }
 
         /// <summary>
@@ -104,39 +110,23 @@ namespace BoxCo.Gameplay
                 _face.Show(GameSession.Instance.StampSlot, _faceSlots);
             }
 
+            GameSession session = GameSession.Instance;
             int holder = Holder;
-            if (holder != _shownHolder)
+            HomeProbe.enabled = holder >= 0;
+            if (holder < 0 && session != null && session.TryGetDropped(DroppedItemBody.ToolKey(_kind), out DroppedPose pose))
             {
-                _shownHolder = holder;
-                Reparent(holder);
+                Body.ShowLoose(pose, session.IsServerStarted);
+                return;
             }
-        }
-
-        private void Reparent(int holder)
-        {
+            Body.StopLoose();
             NetworkPlayer owner = holder >= 0 ? NetworkPlayer.Find(holder) : null;
-            Transform hand = owner != null && owner.Carrier != null ? owner.Carrier.Hand : null;
-            if (hand != null)
+            Transform target = owner != null && owner.Carrier != null ? owner.Carrier.Hand : _home;
+            if (target != null && transform.parent != target)
             {
-                transform.SetParent(hand, false);
-
-                // In the hand the holder's carrier places it every frame; this is only where it starts.
-                transform.localPosition = Vector3.zero;
-                transform.localRotation = Quaternion.identity;
+                transform.SetParent(target, false);
+                transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             }
-            else if (_home != null)
-            {
-                transform.SetParent(_home, false);
-                transform.localPosition = Vector3.zero;
-                transform.localRotation = Quaternion.identity;
-            }
-
-            // Nothing to aim at while somebody is holding it - least of all for the person holding it,
-            // whose own tool would otherwise sit between them and everything they point at.
-            if (_collider != null)
-            {
-                _collider.enabled = holder < 0;
-            }
+            _collider.enabled = holder < 0;
         }
 
         /// <summary>The tool of a kind anywhere in the depot. There is only ever one of each.</summary>
@@ -194,6 +184,27 @@ namespace BoxCo.Gameplay
         };
     }
 
+    public sealed class ToolHome : MonoBehaviour, IInteractable
+    {
+        private SharedTool _tool;
+
+        public void Configure(SharedTool tool) => _tool = tool;
+
+        public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
+        {
+            prompt = null;
+            if (interactor.HeldTool != _tool.Kind) return false;
+            prompt = $"[ЛКМ] Вернуть на место: {SharedTool.NameOf(_tool.Kind)}";
+            return true;
+        }
+
+        public void Interact(PlayerInteractor interactor)
+        {
+            if (interactor.HeldTool == _tool.Kind)
+                GameSession.Instance?.RequestReturnTool((byte)_tool.Kind);
+        }
+    }
+
     /// <summary>
     /// The player's side of a tool: what they are holding, and the rule that they can only hold one
     /// thing at a time.
@@ -240,16 +251,6 @@ namespace BoxCo.Gameplay
             && GameSession.Instance.RubbishCarriedBy(_player.OwnerId) >= 0;
 
         public bool IsHolding(ToolKind kind) => Held == kind;
-
-        /// <summary>Puts whatever is in these hands back in its bracket.</summary>
-        public void PutBack()
-        {
-            ToolKind? held = Held;
-            if (held.HasValue)
-            {
-                GameSession.Instance?.RequestDropTool((byte)held.Value);
-            }
-        }
 
         private void Awake()
         {
@@ -488,7 +489,7 @@ namespace BoxCo.Gameplay
             }
 
             var shared = tool.gameObject.AddComponent<SharedTool>();
-            shared.Configure(kind, home);
+            shared.Configure(kind, home, theme);
             if (kind == ToolKind.Stamp)
             {
                 shared.ConfigureFace(face, balance.stampSlots);
@@ -510,7 +511,7 @@ namespace BoxCo.Gameplay
             Transform mop = ToolKit.Mop(root, theme, config.mopLength);
             mop.SetParent(home, false);
 
-            mop.gameObject.AddComponent<SharedTool>().Configure(ToolKind.Mop, home);
+            mop.gameObject.AddComponent<SharedTool>().Configure(ToolKind.Mop, home, theme);
         }
     }
 }

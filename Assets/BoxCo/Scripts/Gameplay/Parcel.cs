@@ -74,7 +74,6 @@ namespace BoxCo.Gameplay
         private readonly List<Parcel> _stackBuffer = new List<Parcel>();
 
         private Rigidbody _body;
-        private Vector3 _scatterFrom;
         private Collider _collider;
         private FishNet.Component.Transforming.NetworkTransform _networkTransform;
         private StorageSurface _top;
@@ -300,6 +299,7 @@ namespace BoxCo.Gameplay
             // A late joiner sees a depot mid-day, with parcels already in hands and on shelves.
             if (!IsServerStarted)
             {
+                _body.isKinematic = true;
                 ApplyPlacement(_placement.Value);
             }
         }
@@ -420,7 +420,7 @@ namespace BoxCo.Gameplay
                     break;
 
                 default:
-                    SetLoose(Vector3.zero);
+                    SetLoose(placement);
                     break;
             }
         }
@@ -798,10 +798,10 @@ namespace BoxCo.Gameplay
 
         /// <summary>Puts this client back on the authoritative state after a refused request.</summary>
         [TargetRpc]
-        private void TargetRefuse(NetworkConnection connection, string reason)
+        private void TargetRefuse(NetworkConnection connection, string reason, ParcelPlacement current)
         {
             CoopTrace.Log(this, "parcel", "refusal-received", ClientManager.Connection.ClientId, reason);
-            ApplyPlacement(_placement.Value);
+            ApplyPlacement(current);
             NetworkPlayer.LocalNotice(reason);
         }
 
@@ -829,7 +829,14 @@ namespace BoxCo.Gameplay
         {
             if (sender != null)
             {
-                TargetRefuse(sender, reason);
+                ParcelPlacement current = _placement.Value;
+                if (current.State == ParcelState.Loose)
+                {
+                    current.HasReleasePose = true;
+                    current.ReleasePosition = transform.position;
+                    current.ReleaseRotation = transform.rotation;
+                }
+                TargetRefuse(sender, reason, current);
             }
         }
 
@@ -843,6 +850,13 @@ namespace BoxCo.Gameplay
                 CoopTrace.Log(this, "pickup", "rejected", sender?.ClientId ?? -1,
                     player == null ? "sender-not-ready" : "hands-unavailable");
                 Refuse(sender, "Кто-то успел раньше");
+                return;
+            }
+
+            if (!DroppedItemBody.InReach(player, _collider, GameSession.Instance.Balance))
+            {
+                CoopTrace.Log(this, "pickup", "rejected", sender.ClientId, "out-of-reach-or-blocked");
+                Refuse(sender, "Не дотянуться");
                 return;
             }
 
@@ -900,125 +914,83 @@ namespace BoxCo.Gameplay
             if (OfferRecipient != null) OfferAuthor = sender.ClientId;
         }
 
-        [ServerRpc(RequireOwnership = false)]
-        public void ServerRequestRelease(Vector3 impulse, bool breakStack, Vector3 facing,
-            NetworkConnection sender = null)
+        internal void RequestRelease(NetworkPlayer player, Vector3 direction, bool thrown, float charge)
         {
-            NetworkPlayer player = sender != null ? NetworkPlayer.Find(sender.ClientId) : null;
-            if (player == null || player.Carrier == null || player.Carrier.Carried != this)
+            if (!IsServerStarted && TryGetReleasePose(player, direction, out ParcelPlacement preview))
+                PredictPlacement(preview);
+            ServerRequestRelease(direction, thrown, charge);
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestRelease(Vector3 direction, bool thrown, float charge, NetworkConnection sender = null)
+        {
+            NetworkPlayer player = NetworkPlayer.SenderFor(this, sender);
+            if (player == null || player.Carrier == null || player.Carrier.Carried != this
+                || !DroppedItemBody.ValidRelease(direction, charge))
             {
                 Refuse(sender, "Ты это не держишь");
                 return;
             }
-
-            player.Carrier.SetCarried(null);
-            LastHandledBy = sender.ClientId;
-
-            // Before the tower comes apart, so every box of a thrown one starts from the clear spot too.
-            MoveClearOf(player, facing);
-
-            // A thrown tower comes apart in the air; a tower let go of stays together as it falls.
-            if (breakStack)
+            if (!TryGetReleasePose(player, direction, out ParcelPlacement release))
             {
-                BreakStack();
-            }
-
-            // Fragile means one thing and one thing only: do not throw this. A release carries no impulse,
-            // so letting go of one is safe; a throw always does, and there is no dice roll here (GDD v2:
-            // no randomness that penalises).
-            if (impulse != Vector3.zero && Fragile && !Crushed)
-            {
-                GameSession.Instance?.ServerReportDamage(this, DamageCause.Thrown, sender.ClientId);
-                ServerCrush();
-            }
-
-            ServerRelease(impulse);
-        }
-
-        /// <summary>
-        /// C202: where a box leaving the hands starts. The held view draws it wherever it fits the screen, and
-        /// on the host's own player that can be low, far or inside a wall, so it is not used: the whole stack
-        /// goes in front of the player at chest height and is pulled back toward them until it touches
-        /// nothing, with its bottom above whatever floor is under it. The pose is upright already
-        /// (<see cref="ParcelCarrier.SetCarried"/>); only the position changes.
-        /// </summary>
-        internal void MoveClearOf(NetworkPlayer player, Vector3 facing)
-        {
-            DepotGreyboxConfig config = GameContext.Instance != null && GameContext.Instance.Registry != null
-                ? GameContext.Instance.Registry.Greybox
-                : null;
-            if (config == null || !HeldItemView.MeasureBounds(transform, out Bounds local))
-            {
+                Refuse(sender, "Недостаточно места перед вами");
                 return;
             }
 
-            // Only the owner's view knows where they are looking; it can only choose a direction, never a place.
-            facing.y = 0f;
-            if (facing.sqrMagnitude < 0.0001f)
-            {
-                facing = player.transform.forward;
-                facing.y = 0f;
-            }
-
-            facing.Normalize();
-
-            // A predicted release has already made the stack solid again, and it must not stand in its own way.
-            SetStackCollidersEnabled(false);
-            Quaternion rotation = transform.rotation;
-            Vector3 extents = Vector3.Scale(local.extents, transform.lossyScale);
-            float clearance = config.releaseClearance;
-            Vector3 half = extents + Vector3.one * clearance;
-            Vector3 feet = player.transform.position;
-            int mask = Physics.DefaultRaycastLayers & ~HeldItemView.Mask;
-
-            const float step = 0.05f;
-            float reach = Mathf.Max(0f, config.releaseReach);
-            Vector3 centre = feet + Vector3.up * config.releaseHeight;
-            for (float distance = reach; ; distance = Mathf.Max(0f, distance - step))
-            {
-                centre = feet + facing * distance + Vector3.up * config.releaseHeight;
-
-                // A tall tower would start with its bottom in the floor: lift it onto whatever is under it.
-                Vector3 above = centre + Vector3.up * extents.y;
-                if (Physics.Raycast(above, Vector3.down, out RaycastHit floor, extents.y * 2f + config.releaseHeight,
-                        mask, QueryTriggerInteraction.Ignore))
-                {
-                    centre.y = Mathf.Max(centre.y, floor.point.y + extents.y + clearance);
-                }
-
-                if (distance <= 0f || IsClear(centre, half, rotation, mask, player))
-                {
-                    break;
-                }
-            }
-
-            transform.position = centre - rotation * Vector3.Scale(local.center, transform.lossyScale);
-            SetStackCollidersEnabled(State != ParcelState.Held);
+            player.Carrier.SetCarried(null);
+            transform.SetPositionAndRotation(release.ReleasePosition, release.ReleaseRotation);
             Physics.SyncTransforms();
+            BalanceConfig balance = GameSession.Instance.Balance;
+            LastHandledBy = sender.ClientId;
+            Vector3 velocity = thrown ? direction.normalized * balance.ThrowSpeed(charge, Mass) : Vector3.zero;
+            if (thrown)
+            {
+                SplitStack(velocity, balance, sender.ClientId);
+                DamageIfThrown(sender.ClientId);
+            }
+            ServerRelease(velocity);
         }
 
-        private static readonly Collider[] ClearBuffer = new Collider[16];
-
-        /// <summary>Nothing but the releasing player in the box's way. The held stack's colliders are off.</summary>
-        private static bool IsClear(Vector3 centre, Vector3 half, Quaternion rotation, int mask, NetworkPlayer player)
+        private void DamageIfThrown(int actor)
         {
-            int count = Physics.OverlapBoxNonAlloc(centre, half, ClearBuffer, rotation, mask,
-                QueryTriggerInteraction.Ignore);
-            for (int i = 0; i < count; i++)
+            if (!Fragile || Crushed) return;
+            GameSession.Instance?.ServerReportDamage(this, DamageCause.Thrown, actor);
+            ServerCrush();
+        }
+
+        private bool TryGetReleasePose(NetworkPlayer player, Vector3 direction, out ParcelPlacement release)
+        {
+            release = ParcelPlacement.Loose;
+            _stackBuffer.Clear();
+            CollectStack(_stackBuffer);
+            Bounds bounds = new Bounds(Vector3.zero, Dimensions);
+            foreach (Parcel box in _stackBuffer)
             {
-                if (ClearBuffer[i].GetComponentInParent<NetworkPlayer>() != player)
+                Vector3 half = box.Dimensions * 0.5f;
+                for (int i = 0; i < 8; i++)
                 {
-                    return false;
+                    var corner = new Vector3((i & 1) == 0 ? -half.x : half.x,
+                        (i & 2) == 0 ? -half.y : half.y, (i & 4) == 0 ? -half.z : half.z);
+                    bounds.Encapsulate(transform.InverseTransformPoint(box.transform.TransformPoint(corner)));
                 }
             }
 
+            Quaternion rotation = Quaternion.Euler(0f, transform.eulerAngles.y, 0f);
+            if (!DroppedItemBody.TryReleasePose(player, direction, bounds, rotation, out Vector3 position)) return false;
+            release.HasReleasePose = true;
+            release.ReleasePosition = position;
+            release.ReleaseRotation = rotation;
             return true;
         }
 
         /// <summary>Server side release, also used when a stack is knocked apart.</summary>
         internal void ServerRelease(Vector3 impulse)
         {
-            ServerApply(ParcelPlacement.Loose);
+            ParcelPlacement placement = ParcelPlacement.Loose;
+            placement.HasReleasePose = true;
+            placement.ReleasePosition = transform.position;
+            placement.ReleaseRotation = transform.rotation;
+            ServerApply(placement);
             if (_networkTransform != null)
             {
                 // The first free pose is in world space again; refresh every axis for observers.
@@ -1026,11 +998,9 @@ namespace BoxCo.Gameplay
                 _networkTransform.Teleport();
             }
 
-            if (impulse != Vector3.zero)
-            {
-                _body.linearVelocity = Vector3.zero;
-                _body.AddForce(impulse, ForceMode.VelocityChange);
-            }
+            _body.linearVelocity = impulse;
+            _body.angularVelocity = Vector3.zero;
+            _body.WakeUp();
         }
 
         /// <summary>
@@ -1113,8 +1083,9 @@ namespace BoxCo.Gameplay
             }
         }
 
-        internal void SetLoose(Vector3 impulse)
+        internal void SetLoose(ParcelPlacement placement)
         {
+            bool detaching = State != ParcelState.Loose;
             LeaveSurface();
             State = ParcelState.Loose;
             Orientation = 0;
@@ -1123,13 +1094,13 @@ namespace BoxCo.Gameplay
 
             // Physics runs in one place. On a client the box is kinematic and simply follows what the
             // network transform reports, or two simulations would fight over the same falling box.
-            _body.isKinematic = !IsServerStarted;
-
-            if (impulse != Vector3.zero)
+            if (detaching && placement.HasReleasePose)
             {
-                // Read before the tower comes apart: afterwards this box has nothing on it.
-                _scatterFrom = impulse;
+                transform.SetPositionAndRotation(placement.ReleasePosition, placement.ReleaseRotation);
+                _body.position = placement.ReleasePosition;
+                _body.rotation = placement.ReleaseRotation;
             }
+            _body.isKinematic = !IsServerStarted;
 
             // A stack set down keeps standing, so everything riding on it becomes solid again too.
             SetStackCollidersEnabled(true);
@@ -1151,7 +1122,6 @@ namespace BoxCo.Gameplay
             Orientation = orientation < ParcelOrientation.Count ? orientation : (byte)0;
 
             _body.isKinematic = true;
-            SetStackCollidersEnabled(true);
 
             transform.SetParent(surface.transform, false);
             transform.position = surface.GetPlacementPosition(this, origin, Orientation);
@@ -1177,44 +1147,31 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
-                ? GameContext.Instance.Registry.Balance
-                : null;
-
-            _stackBuffer.Clear();
-            CollectStack(_stackBuffer);
-
-            // Top down, so each parcel leaves its supporting surface before that surface is freed.
-            for (int i = _stackBuffer.Count - 1; i >= 1; i--)
-            {
-                _stackBuffer[i].ServerRelease(ScatterFor(_stackBuffer[i], balance));
-            }
-
-            _scatterFrom = Vector3.zero;
+            SplitStack(_body.linearVelocity, null, -1);
         }
 
-        /// <summary>
-        /// What one box riding on a thrown stack leaves with (§10.1): a share of the throw, thrown
-        /// sideways at random, and slower the heavier it is.
-        ///
-        /// Random, and deliberately so - GDD v2 forbids randomness that *penalises*, and this cannot:
-        /// every fragile box in a thrown stack is already spoiled by the decision to throw it, so where
-        /// the pieces land changes the mess and nothing else.
-        /// </summary>
-        private Vector3 ScatterFor(Parcel rider, BalanceConfig balance)
+        private void SplitStack(Vector3 velocity, BalanceConfig thrown, int actor)
         {
-            if (_scatterFrom == Vector3.zero || balance == null || rider == null)
+            if (!HasStackedParcels) return;
+            // LeaveSurface rebuilds collision pairs using the root's scratch list.
+            var members = new List<Parcel>();
+            CollectStack(members);
+
+            // Top down, so each parcel leaves its supporting surface before that surface is freed.
+            for (int i = members.Count - 1; i > 0; i--)
             {
-                return Vector3.zero;
+                Parcel rider = members[i];
+                Vector3 launch = velocity;
+                if (thrown != null)
+                {
+                    Vector3 scatter = Vector3.ProjectOnPlane(Random.insideUnitSphere, velocity.normalized);
+                    launch = (velocity * thrown.stackThrowInherit + scatter * thrown.stackThrowScatter)
+                        * Mathf.Clamp(thrown.parcelMass / Mathf.Max(0.01f, rider.Mass), 0.25f, 1f);
+                    rider.LastHandledBy = actor;
+                    rider.DamageIfThrown(actor);
+                }
+                rider.ServerRelease(launch);
             }
-
-            Vector3 inherited = _scatterFrom * balance.stackThrowInherit;
-            float spread = balance.stackThrowScatter;
-            var sideways = new Vector3(
-                Random.Range(-spread, spread), Random.Range(0f, spread * 0.5f), Random.Range(-spread, spread));
-
-            float mass = Mathf.Max(0.01f, rider.Mass);
-            return (inherited + sideways) * Mathf.Clamp(balance.parcelMass / mass, 0.25f, 1f);
         }
 
         private void Update()
@@ -1241,6 +1198,14 @@ namespace BoxCo.Gameplay
             {
                 BreakStack();
             }
+        }
+
+        internal static void Bump(Collider hit)
+        {
+            Parcel parcel = hit.GetComponentInParent<Parcel>();
+            if (parcel == null) return;
+            Parcel root = parcel.StackRoot;
+            if (root.State == ParcelState.Loose) root.BreakStack();
         }
 
         private void OnCollisionEnter(Collision collision)
@@ -1285,54 +1250,31 @@ namespace BoxCo.Gameplay
             }
         }
 
+        internal void RefreshStackColliders() => SetStackCollidersEnabled(State != ParcelState.Held);
+
         private void SetStackCollidersEnabled(bool enabled)
         {
             _stackBuffer.Clear();
             CollectStack(_stackBuffer);
+            if (!enabled) SetInternalPairs(false);
             foreach (Parcel parcel in _stackBuffer)
-            {
-                // Switched off and on again rather than straight on. Unity forgets a collider's ignore pairs
-                // when it is disabled, and that is the only way to forget them - a parcel that has just left
-                // one tower for another must not still be phasing through its old neighbours.
-                parcel._collider.enabled = false;
                 parcel._collider.enabled = enabled;
-            }
-
-            if (enabled)
-            {
-                StackRoot.ApplyStackCollisionIgnores();
-            }
+            if (enabled) SetInternalPairs(true);
         }
 
-        /// <summary>
-        /// Stops a tower from fighting itself.
-        ///
-        /// A parcel standing on another one stays kinematic while the parcel underneath falls, and a
-        /// kinematic body has infinite mass: any contact between the two is resolved by moving the lower one,
-        /// and the direction available is down. The floor then pushes it back out at depenetration speed. On
-        /// screen that reads as the bottom box dipping a corner through the ground and firing upwards, taking
-        /// the stack apart - which is exactly what it is.
-        ///
-        /// Ignoring the pairs also means a tower no longer reports collisions with itself, so the impact that
-        /// breaks a stack can only ever come from outside it.
-        /// </summary>
-        private void ApplyStackCollisionIgnores()
+        private void SetInternalPairs(bool ignore)
         {
-            _stackBuffer.Clear();
-            CollectStack(_stackBuffer);
-
             for (int i = 0; i < _stackBuffer.Count; i++)
             {
                 for (int j = i + 1; j < _stackBuffer.Count; j++)
-                {
-                    Collider above = _stackBuffer[i]._collider;
-                    Collider below = _stackBuffer[j]._collider;
-                    if (above != null && below != null && above.enabled && below.enabled)
-                    {
-                        Physics.IgnoreCollision(above, below, true);
-                    }
-                }
+                    SetPair(_stackBuffer[i], _stackBuffer[j], ignore);
             }
+        }
+
+        private static void SetPair(Parcel a, Parcel b, bool ignore)
+        {
+            if (a._collider.enabled && b._collider.enabled)
+                Physics.IgnoreCollision(a._collider, b._collider, ignore);
         }
 
         private void LeaveSurface()
@@ -1342,9 +1284,20 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            Parcel oldRoot = StackRoot;
             StorageSurface previous = Surface;
             Surface = null;
             previous.Remove(this);
+            if (oldRoot == this) return;
+
+            // Every cross-pair becomes solid again, including cousins on different branches.
+            oldRoot._stackBuffer.Clear();
+            oldRoot.CollectStack(oldRoot._stackBuffer);
+            _stackBuffer.Clear();
+            CollectStack(_stackBuffer);
+            foreach (Parcel leaving in _stackBuffer)
+                foreach (Parcel staying in oldRoot._stackBuffer)
+                    SetPair(leaving, staying, false);
         }
 
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)

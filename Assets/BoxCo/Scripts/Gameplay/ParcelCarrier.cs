@@ -39,10 +39,11 @@ namespace BoxCo.Gameplay
         private Camera _eyeCamera;
         private NetworkPlayer _player;
         private ToolBelt _tools;
-        private ThrowGauge _gauge;
         private HeldItemView _view;
         private BalanceConfig _balance;
         private float _chargeStartedAt = -1f;
+        private Parcel _pressedParcel;
+        private int? _pressedItem;
 
         private HeldItemKind? _kind;
         private Transform _itemRoot;
@@ -69,7 +70,22 @@ namespace BoxCo.Gameplay
         /// shown, so a tap never flashes the box across the screen and back.
         /// </summary>
         public bool IsCharging =>
-            _chargeStartedAt >= 0f && IsCarrying && Time.unscaledTime - _chargeStartedAt >= TapSeconds;
+            _chargeStartedAt >= 0f && StillHoldingPressedItem && Time.unscaledTime - _chargeStartedAt >= TapSeconds;
+
+        private int? ItemKey
+        {
+            get
+            {
+                _tools ??= GetComponent<ToolBelt>();
+                ToolKind? tool = _tools?.Held;
+                if (tool.HasValue) return DroppedItemBody.ToolKey(tool.Value);
+                int film = GameSession.Instance != null && _player != null ? GameSession.Instance.RubbishCarriedBy(_player.OwnerId) : -1;
+                return film >= 0 ? film : (int?)null;
+            }
+        }
+
+        private bool StillHoldingPressedItem => _pressedParcel != null
+            ? _pressedParcel == Carried : _pressedItem.HasValue && _pressedItem == ItemKey;
 
         /// <summary>How far the wind-up has got, 0 to 1. It starts filling once the tap is over.</summary>
         public float Charge
@@ -141,17 +157,20 @@ namespace BoxCo.Gameplay
         /// <summary>The drop key went down. What it means is only known once it comes up, or is held long enough.</summary>
         public void BeginPress()
         {
-            if (IsCarrying && _chargeStartedAt < 0f)
-            {
-                _chargeStartedAt = Time.unscaledTime;
-            }
+            if (_chargeStartedAt >= 0f) return;
+            _pressedParcel = Carried;
+            _pressedItem = IsCarrying ? null : ItemKey;
+            if (_pressedParcel == null && !_pressedItem.HasValue) return;
+            _chargeStartedAt = Time.unscaledTime;
+            IsInspecting = false;
         }
 
         /// <summary>Forgets a press with nothing done. Escape, a menu, a change of mind.</summary>
         public void CancelCharge()
         {
             _chargeStartedAt = -1f;
-            _gauge?.Hide();
+            _pressedItem = null;
+            _pressedParcel = null;
         }
 
         /// <summary>
@@ -162,7 +181,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         public void EndPress(Vector3 direction)
         {
-            if (_chargeStartedAt < 0f || !IsCarrying)
+            if (_chargeStartedAt < 0f || !StillHoldingPressedItem)
             {
                 CancelCharge();
                 return;
@@ -170,18 +189,14 @@ namespace BoxCo.Gameplay
 
             bool thrown = IsCharging;
             float charge = Charge;
+            int? key = _pressedItem;
+            Parcel parcel = _pressedParcel;
             CancelCharge();
 
-            if (!thrown)
-            {
-                RequestDrop();
-                return;
-            }
-
-            float speed = _balance != null
-                ? _balance.ThrowSpeed(charge, Carried.Mass)
-                : Mathf.Lerp(2.5f, 9f, charge);
-            RequestThrow(direction, speed);
+            if (key.HasValue)
+                GameSession.Instance?.ServerRequestReleaseItem(key.Value, direction.normalized, thrown, charge);
+            else if (parcel != null)
+                parcel.RequestRelease(_player, direction.normalized, thrown, charge);
         }
 
         // -------------------------------------------------------------------------------------------------
@@ -441,17 +456,10 @@ namespace BoxCo.Gameplay
             ApplyHeldItemPose();
             _view?.ApplyLayers();
 
-            // Nothing in the hands, nothing on screen (§10): the arm exists only while it is holding
-            // a tool - and it goes out of the way of the power bar. C201: never under a box, whose fitted
-            // distance puts the hand inside it; the avatar others see keeps its own arm.
+            // The local arm sits inside a fitted box. Remote players use the avatar's own arms.
             if (_arm != null)
             {
                 _arm.gameObject.SetActive(_kind.HasValue && _kind != HeldItemKind.Box && !charging);
-            }
-
-            if (charging && _gauge != null)
-            {
-                _gauge.Show(Carried, Charge);
             }
         }
 
@@ -480,6 +488,7 @@ namespace BoxCo.Gameplay
 
         private void OnDisable()
         {
+            CancelCharge();
             IsInspecting = false;
         }
 
@@ -508,7 +517,6 @@ namespace BoxCo.Gameplay
             {
                 _arm = HandKit.Build(_hand, theme, 0.6f);
                 _arm.gameObject.SetActive(false);
-                _gauge = ThrowGauge.Create(_hand, theme);
             }
 
             // The camera, for what the player is facing. Found rather than wired, because a reference that
@@ -586,35 +594,5 @@ namespace BoxCo.Gameplay
             return true;
         }
 
-        /// <summary>
-        /// Lets go (§10): the box, and everything stacked on it, leaves the hands where it is and falls
-        /// under physics. No impulse, so a fragile box is not spoiled, and the tower is not broken apart.
-        /// </summary>
-        public void RequestDrop()
-        {
-            if (IsCarrying)
-            {
-                Parcel parcel = Carried;
-                parcel.PredictPlacement(ParcelPlacement.Loose);
-                parcel.MoveClearOf(_player, Facing);
-                parcel.ServerRequestRelease(Vector3.zero, breakStack: false, Facing);
-            }
-        }
-
-        public void RequestThrow(Vector3 direction, float speed)
-        {
-            if (IsCarrying)
-            {
-                // Only the leaving-the-hands part is predicted. The flight itself belongs to the host, and a
-                // second simulation guessing at it would only have to be corrected.
-                Parcel parcel = Carried;
-                parcel.PredictPlacement(ParcelPlacement.Loose);
-                parcel.MoveClearOf(_player, Facing);
-                parcel.ServerRequestRelease(direction.normalized * speed, breakStack: true, Facing);
-            }
-        }
-
-        /// <summary>Where the player is looking, for the host to start a released box in front of them.</summary>
-        private Vector3 Facing => _eye != null ? _eye.forward : transform.forward;
     }
 }

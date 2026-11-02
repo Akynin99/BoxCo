@@ -27,9 +27,6 @@ namespace BoxCo.Gameplay
 
         [SerializeField] private LayerMask hitMask = ~0;
 
-        // How far in front of the player a dropped heap of film lands. Inside the host's reach check.
-        private const float RubbishDropDistance = 0.7f;
-
         private readonly RaycastHit[] _hits = new RaycastHit[16];
 
         private BalanceConfig _balance;
@@ -366,55 +363,11 @@ namespace BoxCo.Gameplay
         /// <summary>The depot's one stamp, found once and remembered.</summary>
         private SharedTool Stamp => _stamp != null ? _stamp : _stamp = SharedTool.Find(ToolKind.Stamp);
 
-        /// <summary>
-        /// The drop key (§10). Tapped, it lets go: a box leaves the hands where it is and falls, a heap of
-        /// film is dropped in front of the player. Held past the tap, a box winds up a throw and is thrown
-        /// when the key comes up; things that cannot be thrown ignore the hold - the film is already on the
-        /// floor by then, and a tool has only its bracket.
-        /// </summary>
         private void UpdateThrow()
         {
-            if (_releaseAction == null)
-            {
-                return;
-            }
-
-            if (_releaseAction.WasPressedThisFrame())
-            {
-                if (Carrier.IsCarrying)
-                {
-                    Carrier.BeginPress();
-                }
-                else if (CarriedRubbish != null)
-                {
-                    DropRubbishAhead();
-                }
-            }
-
-            if (_releaseAction.WasReleasedThisFrame())
-            {
-                Carrier.EndPress(aimSource.forward);
-            }
-        }
-
-        /// <summary>
-        /// Puts the film down just in front of the player's feet. It has no home, and that is the point of
-        /// it: dropped anywhere but the bin, it stays anywhere but the bin.
-        /// </summary>
-        private void DropRubbishAhead()
-        {
-            Rubbish rubbish = CarriedRubbish;
-            if (rubbish == null)
-            {
-                return;
-            }
-
-            Vector3 ahead = aimSource.forward;
-            ahead.y = 0f;
-            ahead = ahead.sqrMagnitude > 0.0001f ? ahead.normalized : transform.forward;
-
-            GameSession.Instance?.RequestDropRubbish(
-                rubbish.Number, transform.position + ahead * RubbishDropDistance, transform.eulerAngles.y);
+            if (_releaseAction == null) return;
+            if (_releaseAction.WasPressedThisFrame()) Carrier.BeginPress();
+            if (_releaseAction.WasReleasedThisFrame()) Carrier.EndPress(aimSource.forward);
         }
 
         /// <summary>
@@ -520,13 +473,11 @@ namespace BoxCo.Gameplay
             {
                 Prompt = $"Отпустить {InputNames.KeyFor("Drop")} — бросок     [ЛКМ] Отменить";
             }
-            else if (_target == null && CarriedRubbish != null)
+            else if (_target == null && HandsBusy)
             {
-                Prompt = $"[{InputNames.KeyFor("Drop")}] Бросить плёнку     или отнести к контейнеру";
-            }
-            else if (_target == null && HoldingTool)
-            {
-                Prompt = $"[ЛКМ] Повесить на место: {SharedTool.NameOf(HeldTool.Value)}";
+                Prompt = $"[{InputNames.KeyFor("Drop")}] Отпустить     [удержать {InputNames.KeyFor("Drop")}] Бросить";
+                if (HoldingTool) Prompt += "     Для возврата подойдите к держателю";
+                else Prompt += "     Плёнку можно отнести в контейнер";
             }
             else if (_target == null && Carrier.IsCarrying)
             {
@@ -651,14 +602,6 @@ namespace BoxCo.Gameplay
             if (_target != null)
             {
                 _target.Interact(this);
-                return;
-            }
-
-            // A tool in the hands goes back on its bracket. It has a home to go to, so "put down"
-            // means "put away" - which is also the only way to get it off your hands from anywhere.
-            if (HoldingTool)
-            {
-                Belt.PutBack();
             }
         }
     }

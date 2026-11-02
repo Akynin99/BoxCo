@@ -447,17 +447,8 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            var parcel = hit.collider.GetComponentInParent<Parcel>();
-            if (parcel == null)
-            {
-                return;
-            }
-
-            Parcel root = parcel.StackRoot;
-            if (root.State == ParcelState.Loose)
-            {
-                root.BreakStack();
-            }
+            if (GameSession.Instance != null && GameSession.Instance.IsServerStarted)
+                Parcel.Bump(hit.collider);
         }
 
         private static void SetCursorLocked(bool locked)

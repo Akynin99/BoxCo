@@ -45,6 +45,8 @@ namespace BoxCo.UI
         private VisualElement _stampEditorControls;
         private StampEditor _stampEditor;
         private VisualElement _crosshair;
+        private VisualElement _throwGauge;
+        private VisualElement _throwFill;
         private Label _banner;
         private Label _fps;
         private Label _prompt;
@@ -166,6 +168,8 @@ namespace BoxCo.UI
 
             _speech = new SpeechBubbles(_root.Q<VisualElement>("speech-layer"));
             _crosshair = _root.Q<VisualElement>("crosshair");
+            _throwGauge = _root.Q<VisualElement>("throw-gauge");
+            _throwFill = _root.Q<VisualElement>("throw-fill");
             _banner = _root.Q<Label>("shift-banner");
             _fps = _root.Q<Label>("fps");
             _prompt = _root.Q<Label>("prompt");
@@ -289,6 +293,9 @@ namespace BoxCo.UI
             // The dot is the whole of the cursor (§10): it says there is something here by changing,
             // not by growing a label. Driven off the prompt because the prompt is exactly the question
             // "is there anything to do with what I am looking at".
+            bool charging = _interactor.Carrier.IsCharging;
+            MenuScreens.SetVisible(_throwGauge, charging);
+            if (charging) _throwFill.style.width = Length.Percent(100f * _interactor.Carrier.Charge);
             if (_crosshair != null)
             {
                 _crosshair.EnableInClassList("crosshair--active", !string.IsNullOrEmpty(prompt));

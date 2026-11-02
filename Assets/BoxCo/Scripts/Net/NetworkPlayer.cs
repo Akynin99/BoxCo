@@ -5,6 +5,7 @@ using BoxCo.Data;
 using BoxCo.Gameplay;
 using BoxCo.UI;
 using FishNet.Connection;
+using FishNet.Component.Transforming;
 using FishNet.Object;
 using FishNet.Object.Synchronizing;
 using UnityEngine;
@@ -138,8 +139,12 @@ namespace BoxCo.Net
         }
 
         public ParcelCarrier Carrier => _carrier;
+        internal bool Crouched => _crouched.Value;
 
         private int _crewSlot;
+        private NetworkTransform _movementSync;
+        private static readonly RaycastHit[] BumpHits = new RaycastHit[32];
+        private static readonly Collider[] BumpContacts = new Collider[32];
 
         public override void OnStartServer()
         {
@@ -149,6 +154,9 @@ namespace BoxCo.Net
             while (Players.Values.Any(other => other != null && other != this && other._crewSlot == _crewSlot))
                 _crewSlot++;
             Teleport(DepotGreyboxBuilder.CrewSpawn(Greybox, _crewSlot));
+            _capsule = GetComponent<CharacterController>();
+            _movementSync = GetComponent<NetworkTransform>();
+            _movementSync.OnDataReceived += CheckRemoteBump;
             Players[OwnerId] = this;
             Debug.Log($"[BOXCO/NET] Player spawned on server: owner={OwnerId}.");
         }
@@ -156,6 +164,7 @@ namespace BoxCo.Net
         public override void OnStopServer()
         {
             base.OnStopServer();
+            _movementSync.OnDataReceived -= CheckRemoteBump;
             Debug.Log($"[BOXCO/NET] Player removed on server: owner={OwnerId}.");
 
             // A player who drops out must not take a parcel with them. The box falls where they stood, which
@@ -170,12 +179,52 @@ namespace BoxCo.Net
             // And the mop goes back on its hook rather than leaving with them.
             GameSession.Instance?.ServerReleaseToolsOf(OwnerId);
 
+            DetachHandScenery();
             Players.Remove(OwnerId);
+        }
+
+        // A remote avatar is advanced by NetworkTransform on the host, never by CharacterController.Move.
+        // Test its received movement against the host's parcels, including a controller stopped at skin distance.
+        private void CheckRemoteBump(NetworkTransform.TransformData previous, NetworkTransform.TransformData next)
+        {
+            GameSession session = GameSession.Instance;
+            if (Owner.IsLocalClient || _capsule == null || session == null || session.JackState.Driver == OwnerId
+                || previous.Tick == 0 || next.Tick <= previous.Tick
+                || !StampPrint.IsFinite(previous.Position) || !StampPrint.IsFinite(next.Position)) return;
+            Vector3 step = next.Position - previous.Position;
+            float distance = step.magnitude;
+            float dt = (float)((next.Tick - previous.Tick) * TimeManager.TickDelta);
+            BalanceConfig balance = session.Balance;
+            if (balance == null || distance <= 0f || distance > _capsule.height
+                || distance > balance.sprintSpeed * dt + _capsule.skinWidth
+                || new Vector2(step.x, step.z).magnitude < balance.stackBumpSpeed * dt - 0.005f) return;
+
+            Vector3 centre = previous.Position + _capsule.center;
+            float radius = _capsule.radius;
+            Vector3 axis = Vector3.up * Mathf.Max(0f, _capsule.height * 0.5f - radius);
+            int mask = Physics.DefaultRaycastLayers & ~HeldItemView.Mask;
+            int hits = Physics.CapsuleCastNonAlloc(centre - axis, centre + axis, radius, step / distance,
+                BumpHits, distance + _capsule.skinWidth, mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < hits; i++) Parcel.Bump(BumpHits[i].collider);
+            centre += step;
+            int contacts = Physics.OverlapCapsuleNonAlloc(centre - axis, centre + axis, radius, BumpContacts,
+                mask, QueryTriggerInteraction.Ignore);
+            for (int i = 0; i < contacts; i++) Parcel.Bump(BumpContacts[i]);
+        }
+
+        private void DetachHandScenery()
+        {
+            // The avatar despawn can precede a release delta on a guest. Keep the stack and shared scenery alive.
+            if (!IsServerStarted && _carrier != null && _carrier.Carried != null && _carrier.Carried.transform.IsChildOf(transform))
+                _carrier.Carried.transform.SetParent(null, true);
+            foreach (DroppedItemBody item in GetComponentsInChildren<DroppedItemBody>(true))
+                item.transform.SetParent(null, true);
         }
 
         public override void OnStopClient()
         {
             base.OnStopClient();
+            DetachHandScenery();
             Debug.Log($"[BOXCO/NET] Player removed on client: owner={OwnerId}, local={IsOwner}.");
 
             if (Local == this)

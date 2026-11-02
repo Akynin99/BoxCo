@@ -76,13 +76,36 @@ namespace BoxCo.Gameplay
         private uint _jackPoseRevision;
 
         /// <summary>
-        /// Who is holding each hand tool, by kind, or -1 for "in its bracket".
-        ///
-        /// The whole of a shared tool. A tool has a home to go back to, so there is no position to
-        /// replicate and no object to spawn - only the answer to "whose hands", which is one int and
-        /// which every machine turns into a mop hanging off somebody's arm.
+        /// Who holds each hand tool, or -1. An unheld tool is at home unless it has a loose pose.
         /// </summary>
         private readonly SyncList<int> _toolHolders = new SyncList<int>();
+        // Nonnegative keys are film numbers. Negative keys are encoded tool kinds.
+        private readonly SyncDictionary<int, DroppedPose> _dropped = new SyncDictionary<int, DroppedPose>();
+        private readonly Dictionary<int, DroppedItemBody> _looseBodies = new Dictionary<int, DroppedItemBody>();
+
+        internal bool TryGetDropped(int key, out DroppedPose pose) => _dropped.TryGetValue(key, out pose);
+
+        private void PublishLooseItems()
+        {
+            foreach (var entry in _looseBodies)
+            {
+                if (entry.Value == null) continue;
+                DroppedPose pose = entry.Value.Pose;
+                DroppedPose last = _dropped[entry.Key];
+                if (pose.Position != last.Position || pose.Rotation != last.Rotation)
+                    _dropped[entry.Key] = pose;
+            }
+        }
+
+        private void StopLooseItem(int key)
+        {
+            if (_looseBodies.TryGetValue(key, out DroppedItemBody body))
+            {
+                body.StopLoose();
+                _looseBodies.Remove(key);
+                _dropped.Remove(key);
+            }
+        }
 
         /// <summary>
         /// Which drawing the stamp's drum is turned to. One drum, so one number for the whole depot -
@@ -290,7 +313,7 @@ namespace BoxCo.Gameplay
         public void RequestTakeTool(byte kind) => ServerRequestTakeTool(kind);
 
         /// <summary>Puts a tool back in its bracket.</summary>
-        public void RequestDropTool(byte kind) => ServerRequestDropTool(kind);
+        public void RequestReturnTool(byte kind) => ServerRequestReturnTool(kind);
 
         [ServerRpc(RequireOwnership = false)]
         private void ServerRequestTakeTool(byte kind, NetworkConnection sender = null)
@@ -302,20 +325,68 @@ namespace BoxCo.Gameplay
 
             // One thing in the hands at a time (§10). Checked here as well as on the client, because
             // the client's check is a prediction and this one is the rule.
-            if (!HandsFree(sender.ClientId))
-            {
-                return;
-            }
+            NetworkPlayer player = NetworkPlayer.SenderFor(this, sender);
+            SharedTool tool = SharedTool.Find((ToolKind)kind);
+            if (player == null || tool == null || !HandsFree(sender.ClientId)
+                || !DroppedItemBody.InReach(player, tool.Probe, Balance)) return;
 
+            StopLooseItem(DroppedItemBody.ToolKey((ToolKind)kind));
             ServerSetToolHolder(kind, sender.ClientId);
         }
 
         [ServerRpc(RequireOwnership = false)]
-        private void ServerRequestDropTool(byte kind, NetworkConnection sender = null)
+        private void ServerRequestReturnTool(byte kind, NetworkConnection sender = null)
         {
-            if (sender != null && kind < _toolHolders.Count && _toolHolders[kind] == sender.ClientId)
-            {
+            NetworkPlayer player = NetworkPlayer.SenderFor(this, sender);
+            if (player == null || kind >= _toolHolders.Count || _toolHolders[kind] != sender.ClientId) return;
+            SharedTool tool = SharedTool.Find((ToolKind)kind);
+            if (tool != null && DroppedItemBody.InReach(player, tool.HomeProbe, Balance))
                 ServerSetToolHolder(kind, -1);
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        public void ServerRequestReleaseItem(int key, Vector3 direction, bool thrown, float charge,
+            NetworkConnection sender = null)
+        {
+            NetworkPlayer player = NetworkPlayer.SenderFor(this, sender);
+            if (player == null || !DroppedItemBody.ValidRelease(direction, charge) || !WorldReady) return;
+
+            DroppedItemBody body;
+            int rubbishIndex = -1;
+            if (key < 0)
+            {
+                if (key < -_toolHolders.Count || _toolHolders[-1 - key] != sender.ClientId) return;
+                body = SharedTool.Find((ToolKind)(-1 - key))?.Body;
+            }
+            else
+            {
+                if (key > ushort.MaxValue) return;
+                for (int i = 0; i < _rubbish.Count; i++)
+                {
+                    if (_rubbish[i].Number == key && _rubbish[i].Carrier == sender.ClientId)
+                    {
+                        rubbishIndex = i;
+                        break;
+                    }
+                }
+                if (rubbishIndex < 0) return;
+                body = RubbishKeeper.Instance?.Find((ushort)key)?.Body;
+            }
+            if (body == null || !body.Launch(player, direction, thrown, charge, Balance))
+            {
+                player.Notice("Недостаточно места перед вами");
+                return;
+            }
+
+            _looseBodies[key] = body;
+            _dropped[key] = body.Pose;
+            if (key < 0)
+                ServerSetToolHolder(-1 - key, -1);
+            else
+            {
+                RubbishRecord record = _rubbish[rubbishIndex];
+                record.Carrier = -1;
+                _rubbish[rubbishIndex] = record;
             }
         }
 
@@ -553,6 +624,14 @@ namespace BoxCo.Gameplay
             // The day does not start with the session. Everyone waits in the staff room until somebody
             // presses the button on its wall.
             SetPhase(ShiftPhase.Waiting);
+            TimeManager.OnPostTick += PublishLooseItems;
+        }
+
+        public override void OnStopServer()
+        {
+            TimeManager.OnPostTick -= PublishLooseItems;
+            _looseBodies.Clear();
+            base.OnStopServer();
         }
 
         /// <summary>
@@ -1100,9 +1179,6 @@ namespace BoxCo.Gameplay
 
         public void RequestTakeRubbish(ushort number) => ServerRequestTakeRubbish(number);
 
-        public void RequestDropRubbish(ushort number, Vector3 at, float yaw) =>
-            ServerRequestDropRubbish(number, at, yaw);
-
         public RubbishBinRecord BinState => _bin.Value;
 
         public void RequestBinRubbish(ushort number, bool outdoor) => ServerRequestBinRubbish(number, outdoor);
@@ -1112,7 +1188,8 @@ namespace BoxCo.Gameplay
         [ServerRpc(RequireOwnership = false)]
         private void ServerRequestTakeRubbish(ushort number, NetworkConnection sender = null)
         {
-            if (sender == null || !HandsFree(sender.ClientId))
+            NetworkPlayer player = NetworkPlayer.SenderFor(this, sender);
+            if (player == null || !HandsFree(sender.ClientId))
             {
                 return;
             }
@@ -1126,60 +1203,15 @@ namespace BoxCo.Gameplay
                 }
 
                 Rubbish heap = RubbishKeeper.Instance != null ? RubbishKeeper.Instance.Find(number) : null;
-                NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
-                if (heap == null || player == null)
-                {
-                    return;
-                }
-
-                Vector3 gap = heap.transform.position - player.transform.position;
-                gap.y = 0f;
-                if (gap.magnitude > _registry.Balance.interactReach + 0.6f)
+                if (heap == null) return;
+                if (!DroppedItemBody.InReach(player, heap.GetComponent<Collider>(), Balance))
                 {
                     player.Notice("Слишком далеко");
                     return;
                 }
 
+                StopLooseItem(number);
                 record.Carrier = sender.ClientId;
-                _rubbish[i] = record;
-                return;
-            }
-        }
-
-        [ServerRpc(RequireOwnership = false)]
-        private void ServerRequestDropRubbish(ushort number, Vector3 at, float yaw, NetworkConnection sender = null)
-        {
-            if (sender == null)
-            {
-                return;
-            }
-
-            for (int i = 0; i < _rubbish.Count; i++)
-            {
-                RubbishRecord record = _rubbish[i];
-                if (record.Number != number || record.Carrier != sender.ClientId)
-                {
-                    continue;
-                }
-
-                NetworkPlayer player = NetworkPlayer.Find(sender.ClientId);
-                if (player == null)
-                {
-                    return;
-                }
-
-                Vector3 gap = at - player.transform.position;
-                gap.y = 0f;
-                if (gap.magnitude > _registry.Balance.interactReach + 0.6f)
-                {
-                    player.Notice("Слишком далеко");
-                    return;
-                }
-
-                record.Carrier = -1;
-                record.X = at.x;
-                record.Z = at.z;
-                record.Yaw = yaw;
                 _rubbish[i] = record;
                 return;
             }

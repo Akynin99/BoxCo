@@ -341,6 +341,22 @@
     bottom: 0;
 }
 
+.throw-gauge {
+    display: none;
+    position: absolute;
+    left: 50%;
+    top: 57%;
+    margin-left: -80px;
+    width: 160px;
+    height: 12px;
+    padding: 2px;
+    background-color: var(--boxco-hud-card);
+}
+.throw-fill {
+    height: 100%;
+    background-color: var(--boxco-accent);
+}
+
 .crosshair {
     position: absolute;
     left: 50%;

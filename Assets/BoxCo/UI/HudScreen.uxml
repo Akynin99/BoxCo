@@ -2,6 +2,9 @@
     <ui:VisualElement name="hud-root" class="hud-root">
         <ui:VisualElement name="speech-layer" class="speech-layer" />
         <ui:VisualElement name="crosshair" class="crosshair" />
+        <ui:VisualElement name="throw-gauge" class="throw-gauge" picking-mode="Ignore">
+            <ui:VisualElement name="throw-fill" class="throw-fill" picking-mode="Ignore" />
+        </ui:VisualElement>
         <ui:Label name="shift-banner" class="shift-banner" />
         <ui:VisualElement class="hud-corner">
             <ui:Label name="fps" class="hud-chip" />
