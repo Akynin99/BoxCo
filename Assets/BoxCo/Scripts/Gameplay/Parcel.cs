@@ -354,7 +354,10 @@ namespace BoxCo.Gameplay
             // and it would drag a predicted pickup back onto the floor until the host confirmed it.
             if (_networkTransform != null)
             {
-                _networkTransform.enabled = placement.State == ParcelState.Loose;
+                // FishNet drives interpolation from TimeManager even on a disabled component.
+                bool loose = placement.State == ParcelState.Loose;
+                _networkTransform.SetSynchronizePosition(loose);
+                _networkTransform.SetSynchronizeRotation(loose);
             }
 
             switch (placement.State)
@@ -711,8 +714,6 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            // Only the film stops a box coming off a pallet. One on the jack gives its boxes up like any other:
-            // a pallet with boxes cannot be set down (§10.1), so this is how it is ever emptied.
             PalletLayer layer = PalletLayer;
             if (layer != null && layer.IsSealed)
             {
@@ -957,6 +958,12 @@ namespace BoxCo.Gameplay
         internal void ServerRelease(Vector3 impulse)
         {
             ServerApply(ParcelPlacement.Loose);
+            if (_networkTransform != null)
+            {
+                // The first free pose is in world space again; refresh every axis for observers.
+                _networkTransform.ForceSend();
+                _networkTransform.Teleport();
+            }
 
             if (impulse != Vector3.zero)
             {

@@ -12,10 +12,11 @@ namespace BoxCo.Gameplay
     /// vehicle that answered the keys a round trip late would be no good for threading a pallet through a
     /// door. It tells the host the pose every tick, and the host checks the claim and writes it down.
     ///
-    /// W pushes the handle and S pulls it; A and D swing it, and the person with it, but only while it is
-    /// being pushed or pulled. The frame follows the caster by the pivot model in <see cref="JackGeometry"/>,
-    /// so there is no turning on the spot and the fork tips sweep the wider arc. The mouse only looks.
+    /// W pushes the handle and S pulls it; A and D swing it, and the person with it, even when stopped.
+    /// The frame follows the caster by the pivot model in <see cref="JackGeometry"/>. The mouse only looks.
     /// </summary>
+    // Place the body before PlayerController applies the frame-relative camera yaw.
+    [DefaultExecutionOrder(-10)]
     [DisallowMultipleComponent]
     public sealed class JackDriver : MonoBehaviour
     {
@@ -66,6 +67,8 @@ namespace BoxCo.Gameplay
 
         /// <summary>This player has the handle, as far as this machine is concerned.</summary>
         public bool IsDriving { get; private set; }
+
+        public float FrameYaw { get; private set; }
 
         /// <summary>
         /// Driving, or the frame the mode began or ended in: the click that did it belongs to the jack, and
@@ -148,7 +151,7 @@ namespace BoxCo.Gameplay
                 return;
             }
 
-            // ЛКМ again lets go (§10.2); Q does nothing here. Immediate on this machine, with the host told -
+            // The interact action lets go (§10.2); Q does nothing here. Immediate on this machine, with the host told -
             // the jack stays where it is either way, so there is nothing to wait for.
             if (_interactAction != null && _interactAction.WasPressedThisFrame() && _beganFrame != Time.frameCount)
             {
@@ -168,11 +171,11 @@ namespace BoxCo.Gameplay
                 _speed = 0f;
             }
 
-            ReadWheel(session, record, jack);
             Drive(record, jack, dt);
-            PlaceBody(jack, dt);
+            PlaceBody(dt);
             SendPose(session);
-            Prompt = PromptFor(record);
+            ReadWheel(session, record, jack);
+            Prompt = PromptFor(record, jack);
         }
 
         private void Begin(JackRecord record, Jack jack)
@@ -238,7 +241,7 @@ namespace BoxCo.Gameplay
             while (_scroll >= 1f)
             {
                 _scroll -= 1f;
-                if (!record.IsLowering && record.Forks < _balance.jackPumpsToLift)
+                if (jack.CanPump(record))
                 {
                     session.RequestJackPump();
                 }
@@ -247,31 +250,11 @@ namespace BoxCo.Gameplay
             while (_scroll <= -1f)
             {
                 _scroll += 1f;
-                if (record.Forks == 0 || record.IsLowering)
+                if (record.CanLower)
                 {
-                    continue;
+                    session.RequestJackLower();
                 }
-
-                // The host decides; this machine already knows the answer when there are boxes on the pallet,
-                // so the refusal is shown here without the wait.
-                if (!CanLowerHere(record))
-                {
-                    jack.ShowRefused();
-                }
-
-                session.RequestJackLower();
             }
-        }
-
-        private static bool CanLowerHere(JackRecord record)
-        {
-            if (record.LoadKind != JackLoadKind.Pallet)
-            {
-                return true;
-            }
-
-            Pallet pallet = PalletKeeper.Instance != null ? PalletKeeper.Instance.Find(record.Load) : null;
-            return pallet == null || pallet.IsEmpty;
         }
 
         private void Drive(JackRecord record, Jack jack, float dt)
@@ -286,13 +269,20 @@ namespace BoxCo.Gameplay
                 push = 0;
             }
 
+            // Partial lift and descent keep the load at its authoritative seat until transport or release.
+            if (record.HoldsChassis(_balance))
+            {
+                _origin = record.Origin;
+                _yaw = record.Yaw;
+                _speed = 0f;
+                push = 0;
+            }
+
             float target = push > 0 ? _balance.jackPushSpeed : push < 0 ? -_balance.jackPullSpeed : 0f;
             _speed = Mathf.MoveTowards(_speed, target, _balance.jackAcceleration * dt);
 
-            // A or D swings the handle - and the person holding it - only with a push or a pull; with neither,
-            // the handle straightens as it goes. The handle swung right turns the caster left of the frame.
             float steer = _steer;
-            if (push != 0)
+            if (_blend >= 1f && (side != 0 || push != 0))
             {
                 steer = Mathf.MoveTowards(steer, -side * _balance.jackSteerMax, _balance.jackSteerRate * dt);
             }
@@ -358,9 +348,9 @@ namespace BoxCo.Gameplay
 
         /// <summary>
         /// The hidden help on the last stretch under a load (§10.2): only forwards, only with the forks down,
-        /// only when already nearly straight and nearly centred. Eases the angle and the sideways error in
+        /// only within the approach corridor. Eases the angle and the sideways error in
         /// proportion to the distance covered, so it reads as the jack finding its way in rather than a snap.
-        /// Once fully in, the jack is held there, squared up if close enough: the barely felt lock. Returns
+        /// Once fully in, the jack is held there without snapping through the remaining angle. Returns
         /// whether it is being held.
         /// </summary>
         private bool Assist(ref Vector3 origin, ref float yaw, ref float steer, float ground, float travelled)
@@ -408,20 +398,13 @@ namespace BoxCo.Gameplay
             steer *= 1f - k;
 
             JackGeometry.Measure(best, origin, yaw, ground, _balance,
-                out float angleLeft, out float lateralLeft, out float depthLeft, out int _);
+                out _, out _, out float depthLeft, out _);
             if (depthLeft > 0f)
             {
                 return false;
             }
 
             origin += JackGeometry.Forward(axis) * depthLeft;
-            if (Mathf.Abs(angleLeft) <= _balance.jackAttachAngle && Mathf.Abs(lateralLeft) <= _balance.jackAttachLateral)
-            {
-                yaw += angleLeft;
-                origin -= JackGeometry.Right(axis) * lateralLeft;
-                steer = 0f;
-            }
-
             return true;
         }
 
@@ -447,33 +430,23 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            if (!record.HasLoad)
+            // With an angled load the fork tips can project beyond the load's footprint.
+            centre = floor + forward * (start + length * 0.5f) + Vector3.up * (lift + 0.05f);
+            half = new Vector3(0.35f - Skin, 0.035f - Skin * 0.5f, length * 0.5f - Skin);
+            if (Blocked(centre, half, rotation, jack, !record.HasLoad && record.Forks == 0))
             {
-                // Bare forks. Lowered, they go under a load's boards - that is the point of them; half raised
-                // they only come back out of one (§10.2: in only with the forks fully down).
-                bool under = record.Forks == 0 || record.IsLowering || _speed < 0f;
-                centre = floor + forward * (start + length * 0.5f) + Vector3.up * (lift + 0.05f);
-                half = new Vector3(0.35f - Skin, 0.035f - Skin * 0.5f, length * 0.5f - Skin);
-                if (Blocked(centre, half, rotation, jack, under))
-                {
-                    return false;
-                }
+                return false;
             }
-            else
+
+            if (record.HasLoad)
             {
                 JackLoad load = JackLoad.Find(record.LoadKind, record.Load);
                 if (load != null)
                 {
-                    int turn = record.LoadTurn;
                     Vector3 size = load.Size;
-                    if (turn % 2 != 0)
-                    {
-                        size = new Vector3(size.z, size.y, size.x);
-                    }
-                    centre = floor + forward * JackGeometry.SeatDistance(_balance, load.HalfDepth(turn))
-                             + Vector3.up * (lift + size.y * 0.5f);
+                    centre = floor + rotation * record.LocalSeat + Vector3.up * (lift + size.y * 0.5f);
                     half = size * 0.5f - Vector3.one * Skin;
-                    if (Blocked(centre, half, rotation, jack, false))
+                    if (Blocked(centre, half, rotation * Quaternion.Euler(0f, record.LoadYaw, 0f), jack, false))
                     {
                         return false;
                     }
@@ -581,18 +554,18 @@ namespace BoxCo.Gameplay
         /// The person at the handle: behind the grip, facing along the handle towards the caster (§10.2), on
         /// whatever floor is under their feet. Eased into that over the first moment.
         /// </summary>
-        private void PlaceBody(Jack jack, float dt)
+        private void PlaceBody(float dt)
         {
             Vector3 stand = JackGeometry.Stand(_origin, _yaw, _steer, _balance);
             float feet = JackGeometry.GroundAt(new Vector3(stand.x, transform.position.y, stand.z));
             var target = new Vector3(stand.x, feet, stand.z);
-            Quaternion facing = Quaternion.Euler(0f, _yaw + _steer, 0f);
 
             _blend = Mathf.MoveTowards(_blend, 1f, dt / Mathf.Max(0.01f, _balance.jackModeBlendSeconds));
             float t = _blend * _blend * (3f - 2f * _blend);
+            FrameYaw = Mathf.LerpAngle(_blendFromRotation.eulerAngles.y, _yaw, t);
             transform.SetPositionAndRotation(
                 Vector3.Lerp(_blendFromPosition, target, t),
-                Quaternion.Slerp(_blendFromRotation, facing, t));
+                Quaternion.Euler(0f, FrameYaw + _steer * t, 0f));
         }
 
         /// <summary>The pose to the host, once a tick and only when it has changed.</summary>
@@ -617,7 +590,7 @@ namespace BoxCo.Gameplay
             session.RequestJackPose(_origin, _yaw, _steer);
         }
 
-        private string PromptFor(JackRecord record)
+        private string PromptFor(JackRecord record, Jack jack)
         {
             string leave = "[ЛКМ] Отпустить рохлю";
             if (record.IsLowering)
@@ -625,16 +598,16 @@ namespace BoxCo.Gameplay
                 return $"{leave}     Вилы опускаются";
             }
 
-            if (record.Forks >= _balance.jackPumpsToLift)
+            if (!jack.CanPump(record))
             {
-                return CanLowerHere(record)
+                return record.HasLoad
                     ? $"{leave}     [колесо ↓] Опустить вилы"
-                    : $"{leave}     Вилы не опустить, пока на паллете коробки";
+                    : $"{leave}     Подведите вилы под груз";
             }
 
-            return record.Forks == 0
-                ? $"{leave}     [колесо ↑] Качнуть"
-                : $"{leave}     [колесо ↑] Качнуть     [колесо ↓] Опустить вилы";
+            return record.HasLoad
+                ? $"{leave}     [колесо ↑] Качнуть     [колесо ↓] Опустить вилы"
+                : $"{leave}     [колесо ↑] Качнуть";
         }
     }
 }

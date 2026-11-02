@@ -50,10 +50,6 @@ namespace BoxCo.Gameplay
 
             EnsureBuilt(session);
 
-            DepotGreyboxConfig greybox = GameContext.Instance != null && GameContext.Instance.Registry != null
-                ? GameContext.Instance.Registry.Greybox
-                : null;
-
             foreach (PalletRecord record in session.Pallets)
             {
                 if (!_built.TryGetValue(record.Number, out Pallet pallet) || pallet == null)
@@ -68,7 +64,7 @@ namespace BoxCo.Gameplay
                     pallet.SetCut(animate: true);
                 }
 
-                Place(pallet, record, greybox);
+                Place(pallet, record, session);
             }
 
             // Tear down what the list no longer holds. The host removes a record when a pallet is thrown into
@@ -85,6 +81,17 @@ namespace BoxCo.Gameplay
             foreach (ushort number in _stale)
             {
                 Pallet pallet = _built[number];
+                // A placement or pickup can arrive after the record removal. Keep the surface alive
+                // until every networked parcel has received its own authoritative parent.
+                if (pallet != null && pallet.Base != null)
+                {
+                    pallet.Base.enabled = false;
+                    if (pallet.Base.GetComponentInChildren<Parcel>() != null)
+                    {
+                        continue;
+                    }
+                }
+
                 _built.Remove(number);
                 if (pallet != null)
                 {
@@ -98,26 +105,18 @@ namespace BoxCo.Gameplay
         /// pose on the floor. Reparenting rather than following, so that parcels parked on
         /// the base - already children of it - come along for free.
         /// </summary>
-        private void Place(Pallet pallet, PalletRecord record, DepotGreyboxConfig greybox)
+        private void Place(Pallet pallet, PalletRecord record, GameSession session)
         {
             Transform target = null;
             Vector3 local = Vector3.zero;
             Quaternion rotation = Quaternion.identity;
 
-            GameSession session = GameSession.Instance;
             Jack jack = Jack.Instance;
-            BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
-                ? GameContext.Instance.Registry.Balance
-                : null;
-            if (session != null && session.PalletOnJack(record.Number) && jack != null && balance != null)
+            if (session.PalletOnJack(record.Number) && jack != null)
             {
-                // Centred on the forks, its near edge against the carriage, turned the way it was taken.
-                int turn = session.JackState.LoadTurn;
-                JackLoad load = pallet.GetComponent<JackLoad>();
-                float half = load != null ? load.HalfDepth(turn) : pallet.Footprint.z * 0.5f;
                 target = jack.Seat;
-                local = new Vector3(0f, 0f, JackGeometry.SeatDistance(balance, half));
-                rotation = Quaternion.Euler(0f, -90f * turn, 0f);
+                local = session.JackState.LocalSeat;
+                rotation = Quaternion.Euler(0f, session.JackState.LoadYaw, 0f);
             }
             else if (record.IsOnBed)
             {
@@ -174,7 +173,7 @@ namespace BoxCo.Gameplay
 
                 // Something the jack can lift (T10 gives other things the same component).
                 pallet.gameObject.AddComponent<JackLoad>().Configure(JackLoadKind.Pallet, record.Number, pallet.Footprint);
-                Place(pallet, record, registry.Greybox);
+                Place(pallet, record, session);
             }
         }
 

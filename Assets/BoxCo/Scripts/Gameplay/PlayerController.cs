@@ -53,8 +53,9 @@ namespace BoxCo.Gameplay
         private Vector3 _eye;
         private float _work;
         private bool _wasDriving;
+        private float _previousFrameYaw;
 
-        public float HeadYaw => _yaw;
+        public float HeadYaw => cameraPivot != null ? Mathf.DeltaAngle(0f, cameraPivot.localEulerAngles.y) : _yaw;
         public float HeadPitch => _pitch;
         public bool IsCrouched => _crouched;
 
@@ -157,7 +158,7 @@ namespace BoxCo.Gameplay
         /// <summary>
         /// The jack's working camera (§10.2): raised above the normal eye and set back from the handle by
         /// shares of the character's height, eased in and out over the mode's blend. Local only - the avatar
-        /// others see keeps its height. Taking the handle points the look along it at the working pitch; from
+        /// others see keeps its height. Taking the handle points the look along the chassis at the working pitch; from
         /// then on where the eyes go is the player's, with no recentring.
         /// </summary>
         private void UpdateWorkCamera(bool driving)
@@ -167,8 +168,19 @@ namespace BoxCo.Gameplay
                 _wasDriving = driving;
                 if (driving)
                 {
+                    _previousFrameYaw = Driver.FrameYaw;
                     _targetYaw = 0f;
                     _targetPitch = _balance != null ? _balance.jackCameraPitch : 10f;
+                }
+                else
+                {
+                    // Return to body-relative walking look without a jump at full steering lock.
+                    float head = HeadYaw;
+                    _yaw = Mathf.Clamp(head, -(_balance != null ? _balance.headYawLeft : 80f),
+                        _balance != null ? _balance.headYawRight : 80f);
+                    transform.Rotate(0f, head - _yaw, 0f, Space.World);
+                    _targetYaw = _yaw;
+                    _yawVelocity = 0f;
                 }
             }
 
@@ -280,16 +292,22 @@ namespace BoxCo.Gameplay
             float down = _balance != null ? _balance.headPitchDown : 70f;
             float smooth = _balance != null ? _balance.headLookSmoothSeconds : 0.035f;
 
-            // At the handle: either side of "along the handle" and up and down from the working pitch, so the
-            // view can never turn round while the hands are on the handle in front (§10.2). Pitch here is
-            // positive downwards.
+            // Steering moves the body under the camera. The look sector is relative to the chassis.
             if (driving && _balance != null)
             {
                 left = right = _balance.jackLookYaw;
                 up = _balance.jackLookUp - _balance.jackCameraPitch;
                 down = _balance.jackCameraPitch + _balance.jackLookDown;
 
-                // The turn to face along the handle is the mode's blend, not the mouse's settling time.
+                float frameTurn = Mathf.DeltaAngle(_previousFrameYaw, Driver.FrameYaw);
+                _previousFrameYaw = Driver.FrameYaw;
+                if (_work >= 1f)
+                {
+                    // Keep a world bearing through a moving turn until the edge of the sector reaches it.
+                    _targetYaw -= frameTurn;
+                    _yaw -= frameTurn;
+                }
+
                 if (_work < 1f)
                 {
                     smooth = Mathf.Max(smooth, _balance.jackModeBlendSeconds * 0.35f);
@@ -314,7 +332,8 @@ namespace BoxCo.Gameplay
             _targetPitch = Mathf.Clamp(_targetPitch - delta.y, -up, down);
             _yaw = Mathf.Clamp(Mathf.SmoothDampAngle(_yaw, _targetYaw, ref _yawVelocity, smooth), -left, right);
             _pitch = Mathf.Clamp(Mathf.SmoothDampAngle(_pitch, _targetPitch, ref _pitchVelocity, smooth), -up, down);
-            cameraPivot.localRotation = Quaternion.Euler(_pitch, _yaw, 0f);
+            float localYaw = driving ? Mathf.DeltaAngle(transform.eulerAngles.y, Driver.FrameYaw + _yaw) : _yaw;
+            cameraPivot.localRotation = Quaternion.Euler(_pitch, localYaw, 0f);
         }
 
         private void ApplyMovement()

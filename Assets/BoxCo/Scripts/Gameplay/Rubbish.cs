@@ -143,16 +143,12 @@ namespace BoxCo.Gameplay
             JackRecord jack = session.JackState;
             if (jack.Carries(JackLoadKind.RubbishBin, 0) && Jack.Instance != null)
             {
-                JackLoad load = GetComponent<JackLoad>();
-                int turn = jack.LoadTurn;
                 if (transform.parent != Jack.Instance.Seat)
                 {
                     transform.SetParent(Jack.Instance.Seat, false);
                 }
 
-                transform.localPosition = new Vector3(0f, 0f,
-                    JackGeometry.SeatDistance(session.Balance, load.HalfDepth(turn)));
-                transform.localRotation = Quaternion.Euler(0f, -90f * turn, 0f);
+                transform.SetLocalPositionAndRotation(jack.LocalSeat, Quaternion.Euler(0f, jack.LoadYaw, 0f));
             }
             else
             {
@@ -196,7 +192,7 @@ namespace BoxCo.Gameplay
 
     /// <summary>
     /// The large skip outdoors by the unloading yard (prototype scene §6.1): the final point for rubbish.
-    /// A heap of film carried to it is gone, and so is an empty pallet wheeled up on the jack - the two
+    /// A heap of film carried to it is gone, and so is an empty pallet set down beside it - the two
     /// things the depot has to get rid of that no bin inside will take.
     /// </summary>
     [DisallowMultipleComponent]
@@ -211,7 +207,7 @@ namespace BoxCo.Gameplay
             }
 
             GameSession session = GameSession.Instance;
-            if (session != null && session.JackState.Carries(JackLoadKind.RubbishBin, 0))
+            if (session != null && session.BinAtSkip(interactor.transform.position))
             {
                 prompt = session.BinState.Fill > 0
                     ? "[ЛКМ] Опустошить бак"
@@ -219,7 +215,7 @@ namespace BoxCo.Gameplay
                 return true;
             }
 
-            Pallet pallet = interactor.CarriedPallet;
+            Pallet pallet = session?.GroundPalletAtSkip(interactor.transform.position);
             if (pallet != null)
             {
                 prompt = pallet.IsEmpty
@@ -228,7 +224,9 @@ namespace BoxCo.Gameplay
                 return true;
             }
 
-            prompt = "Большой контейнер для мусора";
+            prompt = interactor.NearbyLiftedPallet != null
+                ? "Сначала опустите паллет на землю"
+                : "Большой контейнер для мусора";
             return true;
         }
 
@@ -242,16 +240,16 @@ namespace BoxCo.Gameplay
             }
 
             GameSession session = GameSession.Instance;
-            if (session != null && session.JackState.Carries(JackLoadKind.RubbishBin, 0))
+            if (session != null && session.BinAtSkip(interactor.transform.position))
             {
                 session.RequestEmptyBin();
                 return;
             }
 
-            Pallet pallet = interactor.CarriedPallet;
+            Pallet pallet = session?.GroundPalletAtSkip(interactor.transform.position);
             if (pallet != null && pallet.IsEmpty)
             {
-                GameSession.Instance?.RequestDisposePallet(pallet.Number);
+                session.RequestDisposePallet(pallet.Number);
             }
         }
     }

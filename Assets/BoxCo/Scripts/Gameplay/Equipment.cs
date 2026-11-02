@@ -339,16 +339,12 @@ namespace BoxCo.Gameplay
                 if (record.KindOf == EquipmentKind.Scales && jack.Carries(JackLoadKind.Scales, record.Number)
                     && Jack.Instance != null)
                 {
-                    JackLoad load = built.GetComponent<JackLoad>();
-                    int turn = jack.LoadTurn;
                     if (built.parent != Jack.Instance.Seat)
                     {
                         built.SetParent(Jack.Instance.Seat, false);
                     }
 
-                    built.localPosition = new Vector3(0f, 0f,
-                        JackGeometry.SeatDistance(registry.Balance, load.HalfDepth(turn)));
-                    built.localRotation = Quaternion.Euler(0f, -90f * turn, 0f);
+                    built.SetLocalPositionAndRotation(jack.LocalSeat, Quaternion.Euler(0f, jack.LoadYaw, 0f));
                 }
                 else
                 {
