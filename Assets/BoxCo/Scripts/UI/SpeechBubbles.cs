@@ -89,6 +89,9 @@ namespace BoxCo.UI
                 // Behind the camera, off the screen, or too far to be heard.
                 show = viewport.z > 0f && viewport.x > -0.1f && viewport.x < 1.1f && viewport.y > -0.1f
                        && viewport.y < 1.1f && distance <= greybox.customerSpeechDistance;
+                if (show && Physics.Linecast(camera.transform.position, customer.transform.position + Vector3.up * 1.55f, out RaycastHit hit,
+                    ~HeldItemView.Mask, QueryTriggerInteraction.Ignore))
+                    show = hit.collider.GetComponentInParent<Customer>() == customer;
             }
 
             MenuScreens.SetVisible(bubble.Root, show);

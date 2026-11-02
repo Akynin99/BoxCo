@@ -24,7 +24,8 @@ namespace BoxCo.Gameplay
         Inside = 2,
 
         /// <summary>Done with it and walking off the way they came.</summary>
-        Leaving = 3
+        Leaving = 3,
+        Returning = 4
     }
 
     /// <summary>
@@ -118,7 +119,18 @@ namespace BoxCo.Gameplay
         private readonly SyncVar<bool> _parcelGone = new SyncVar<bool>(false);
 
         private bool _placed;
-        private Vector3 _approachFrom;
+        // X/Z and yaw in one snapshot so a joining observer starts on the current walking segment.
+        private readonly SyncVar<Vector3> _pose = new SyncVar<Vector3>();
+        private readonly CustomerRoute _route = new CustomerRoute();
+
+        internal static Customer Find(int id) => Everyone.Find(c => c != null && c.ObjectId == id);
+
+        internal static Vector3 Street(DepotGreyboxConfig config, bool leaving)
+        {
+            Vector3 front = DepotGreyboxBuilder.CustomerStand(config, 0, 0);
+            return front + Vector3.forward * config.customerApproachDistance
+                + Vector3.right * ((leaving ? 1f : -1f) * config.entranceWidth * 0.22f);
+        }
 
         // Host only. What is still in their arms, and what they have put down and not seen collected yet.
         private readonly List<ParcelSpec> _undropped = new List<ParcelSpec>();
@@ -139,8 +151,9 @@ namespace BoxCo.Gameplay
         private static readonly List<Customer> Everyone = new List<Customer>();
 
         /// <summary>Host only: sends them off to a cabin with what they came for.</summary>
-        internal void ServerBeginFitting(int cabin, bool keeps)
+        internal void ServerBeginFitting(int cabin, bool keeps, int author)
         {
+            ServedBy = author;
             _cabin.Value = (sbyte)cabin;
             _keeps.Value = keeps;
             _fitStep.Value = (byte)FitStep.ToCabin;
@@ -189,9 +202,13 @@ namespace BoxCo.Gameplay
                             ? cabin.Inside.position
                             : FittingRoomBuilder.CabinSpot(greybox, _cabin.Value);
 
-                    case FitStep.Leaving:
+                    case FitStep.Returning:
+                        // The other end of the counter remains reachable while the front client is served.
                         return DepotGreyboxBuilder.CustomerStand(greybox, _windowIndex.Value, 0)
-                               + Vector3.forward * greybox.customerApproachDistance;
+                               + Vector3.forward * (greybox.serviceCounterLengthCells
+                                   * GameContext.Instance.Registry.Balance.cellSize * 0.55f);
+                    case FitStep.Leaving:
+                        return Street(greybox, true);
 
                     default:
                         if (_chairIndex.Value >= 0)
@@ -216,6 +233,7 @@ namespace BoxCo.Gameplay
                 return gap.sqrMagnitude < 0.09f;
             }
         }
+        internal int ServedBy { get; private set; } = -1;
         public int WindowIndex => _windowIndex.Value;
         public int QueueSlot => _queueSlot.Value;
         public int ChairIndex => _chairIndex.Value;
@@ -244,7 +262,7 @@ namespace BoxCo.Gameplay
                         showing = Fitting == FitStep.ToCabin;
                         break;
                     default:
-                        showing = Fitting == FitStep.Leaving;
+                        showing = Fitting == FitStep.Leaving || Fitting == FitStep.Returning;
                         break;
                 }
 
@@ -327,9 +345,8 @@ namespace BoxCo.Gameplay
         /// arrived, so the stream of clients is spaced by how long it takes to walk in - never by a
         /// countdown, which is the one thing GDD v2 forbids outright.
         ///
-        /// Derived from the position every machine already computes for itself rather than replicated:
-        /// the host reads it to decide when to send the next person out, every machine to decide when the
-        /// client starts speaking.
+        /// The host evaluates its route position for admission. Observers use the displayed position
+        /// for the arrival line.
         /// </summary>
         public bool HasArrived
         {
@@ -361,6 +378,8 @@ namespace BoxCo.Gameplay
             CustomerErrand errand, int windowIndex, int queueSlot, int chairIndex,
             int parcelObjectId, short recipient, int bringCount)
         {
+            transform.position = Street(GameContext.Instance.Registry.Greybox, false);
+            PublishPose();
             _errand.Value = (byte)errand;
             _windowIndex.Value = windowIndex;
             _queueSlot.Value = queueSlot;
@@ -404,68 +423,63 @@ namespace BoxCo.Gameplay
         public override void OnStopClient()
         {
             base.OnStopClient();
-            Everyone.Remove(this);
+            if (!IsServerStarted) Everyone.Remove(this);
         }
 
         public override void OnStartServer()
         {
             base.OnStartServer();
+            if (!Everyone.Contains(this)) Everyone.Add(this);
             PlaceAtWindow();
         }
 
-        private void Update()
+        public override void OnStopServer()
         {
-            // Cheap enough to just follow the value: the queue moves a handful of times a day, and watching
-            // for the change would cost more code than reading it.
-            PlaceAtWindow();
+            Everyone.Remove(this);
+            base.OnStopServer();
         }
 
-        private static Vector3 StepTowards(Vector3 current, Vector3 target, float speed)
+        private void PublishPose()
         {
-            var flatCurrent = new Vector3(current.x, target.y, current.z);
-            return Vector3.MoveTowards(flatCurrent, target, speed * Time.deltaTime);
+            var at = transform.position;
+            _pose.Value = new Vector3(at.x, transform.eulerAngles.y, at.z);
         }
 
-        /// <summary>
-        /// Stands the client where the queue says, computed from the same config the window was built from.
-        /// Nothing about the position replicates - only the slot does - so a machine cannot be looking at a
-        /// person standing somewhere the host does not think they are.
-        /// </summary>
+        private void Update() => PlaceAtWindow();
+
         private void PlaceAtWindow()
         {
             DefinitionRegistry registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
-            if (registry == null || registry.Greybox == null)
-            {
-                return;
-            }
-
-            Vector3 stand = StandPoint;
-
-            bool seated = _chairIndex.Value >= 0 && !IsFitting && AtStandPoint;
-            Vector3 heading = stand - transform.position;
-            heading.y = 0f;
-            transform.rotation = heading.sqrMagnitude > 0.05f
-                ? Quaternion.LookRotation(heading)
-                : seated
-                    ? DepotGreyboxBuilder.WaitingSeat(registry.Greybox, _chairIndex.Value).rotation
-                    : Quaternion.Euler(0f, 90f, 0f);
-
-            if (!_placed)
+            if (registry == null || registry.Greybox == null) return;
+            bool firstPose = !_placed;
+            if (firstPose)
             {
                 _placed = true;
                 CustomerBodyBuilder.Build(transform, Errand);
                 gameObject.name = $"Customer_{Errand}";
-
-                // Appears out on the street and walks in, rather than blinking into the queue.
-                _approachFrom = DepotGreyboxBuilder.CustomerStand(registry.Greybox, _windowIndex.Value, 0)
-                    + Vector3.forward * registry.Greybox.customerApproachDistance;
-                transform.position = _approachFrom;
-                return;
             }
-
-            float speed = registry.Balance != null ? registry.Balance.customerWalkSpeed : 1.6f;
-            transform.position = StepTowards(transform.position, stand, speed);
-            CustomerBodyBuilder.SetSeated(transform, _chairIndex.Value >= 0 && AtStandPoint && !IsFitting);
+            if (IsServerStarted)
+            {
+                Vector3 goal = StandPoint;
+                Vector3 before = transform.position;
+                Vector3 next = _route.Step(this, registry.Greybox, before, goal,
+                    registry.Balance.customerWalkSpeed * Time.deltaTime);
+                transform.position = next;
+                if ((next - before).sqrMagnitude > 0.000001f)
+                    transform.rotation = Quaternion.LookRotation(next - before);
+                else if (!IsFitting && HasArrived)
+                    transform.rotation = Quaternion.Euler(0f, 90f, 0f);
+                PublishPose();
+            }
+            else
+            {
+                Vector3 pose = _pose.Value;
+                Vector3 target = new Vector3(pose.x, 0f, pose.z);
+                transform.position = firstPose ? target : Vector3.MoveTowards(transform.position, target,
+                    registry.Balance.customerWalkSpeed * Time.deltaTime);
+                transform.rotation = Quaternion.Euler(0f, pose.y, 0f);
+            }
+            CustomerBodyBuilder.SetSeated(transform, ChairIndex >= 0 && AtStandPoint && !IsFitting);
         }
 
         // -------------------------------------------------------------------------------------------------
@@ -474,7 +488,17 @@ namespace BoxCo.Gameplay
 
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {
-            if (_queueSlot.Value != 0)
+            if (Fitting == FitStep.Returning)
+            {
+                prompt = AtStandPoint ? "Освободите место на стойке для возврата" : "Несёт возврат к стойке";
+                return true;
+            }
+            if (IsFitting)
+            {
+                prompt = null;
+                return false;
+            }
+            if (_queueSlot.Value != 0 || !HasArrived)
             {
                 prompt = "Ждёт своей очереди";
                 return true;

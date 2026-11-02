@@ -179,9 +179,6 @@ namespace BoxCo.Gameplay
         private readonly Dictionary<Customer, float> _fittingSince = new Dictionary<Customer, float>();
         private readonly List<StorageSurface> _counters = new List<StorageSurface>();
 
-        // What was standing on each counter last frame. A client only speaks up about a parcel that has
-        // just arrived; repeating themselves at whatever is already lying there would be noise.
-        private readonly List<HashSet<int>> _counterSeen = new List<HashSet<int>>();
 
         private StorageSurface _bed;
         private DefinitionRegistry _registry;
@@ -2427,7 +2424,6 @@ namespace BoxCo.Gameplay
                 }
 
                 _counters.Add(counter);
-                _counterSeen.Add(new HashSet<int>());
             }
         }
 
@@ -2475,9 +2471,11 @@ namespace BoxCo.Gameplay
 
             int queueSize = Mathf.Max(1, balance.activeQueueSize);
             int chairCount = _registry.Greybox != null ? Mathf.Max(0, _registry.Greybox.waitingChairCount) : 0;
+            Vector3 entrance = Customer.Street(_registry.Greybox, false);
             if (_todayPlan.Count > 0
                 && (_queue.Count < queueSize || _waiting.Count < chairCount)
-                && LastArrivingCustomerHasArrived())
+                && LastArrivingCustomerHasArrived()
+                && CustomerRoute.ClearOfCustomers(null, entrance, entrance))
             {
                 SpawnFromPlan();
             }
@@ -2603,14 +2601,14 @@ namespace BoxCo.Gameplay
                 : $"[BOXCO] A client is coming for {customer.WantedName()}.");
         }
 
-        /// <summary>
-        /// Watches every counter for the parcel its client is waiting for.
-        ///
-        /// Handing over is not an action a player takes: a client recognizes the box in front of
-        /// them and either it is theirs or it is not. That makes the counter a search rather than a decision,
-        /// which is the right shape - the hard part of this job is finding the named box, not passing it
-        /// through a window once found.
-        /// </summary>
+        internal Customer CollectorAt(StorageSurface surface)
+        {
+            int window = _counters.IndexOf(surface);
+            Customer head = window >= 0 ? HeadOfQueue(window) : null;
+            return head != null && !head.BringsParcels ? head : null;
+        }
+
+        /// <summary>A player offer waits for its collector to arrive and a cabin to become available.</summary>
         private void WatchCounters(BalanceConfig balance)
         {
             for (int w = 0; w < _counters.Count; w++)
@@ -2626,33 +2624,19 @@ namespace BoxCo.Gameplay
 
                 Parcel wanted = customer != null ? customer.Wanted : null;
 
-                HashSet<int> seen = _counterSeen[w];
-                _scratch.Clear();
-                _scratch.AddRange(counter.Grid.Occupants);
-
+                if (wanted == null || !customer.HasArrived) continue;
                 Parcel matched = null;
-                foreach (Parcel parcel in _scratch)
+                foreach (Parcel parcel in counter.Grid.Occupants)
                 {
+                    if (parcel == null || parcel.OfferAuthor < 0 || parcel.OfferRecipient != customer) continue;
                     if (parcel == wanted)
                     {
                         matched = parcel;
                         continue;
                     }
-
-                    // Newly arrived and not theirs. Said to whoever put it there, and only once.
-                    if (wanted != null && seen.Add(parcel.ObjectId))
-                    {
-                        Notify(parcel.LastHandledBy, $"Не моя — я за {customer.WantedName()}");
-                    }
+                    Notify(parcel.OfferAuthor, $"Не моя — я за {customer.WantedName()}");
+                    parcel.ClearOffer();
                 }
-
-                seen.Clear();
-                foreach (Parcel parcel in _scratch)
-                {
-                    seen.Add(parcel.ObjectId);
-                }
-
-                _scratch.Clear();
 
                 if (matched == null)
                 {
@@ -2683,10 +2667,9 @@ namespace BoxCo.Gameplay
                     marked.ReputationDelta -= step;
                     _report.Value = marked;
 
-                    Log(ShiftEventKind.HandedOverSpoiled, matched.LastHandledBy, 0, -step);
+                    Log(ShiftEventKind.HandedOverSpoiled, matched.OfferAuthor, 0, -step);
                 }
 
-                seen.Remove(matched.ObjectId);
                 ServerBeginFitting(customer, matched, cabin);
             }
         }
@@ -2766,8 +2749,11 @@ namespace BoxCo.Gameplay
         /// turned a quarter only if it does not.
         /// </summary>
         private static bool TryFindSlot(
-            StorageSurface surface, Vector2Int plan, out Vector2Int origin, out byte orientation)
+            StorageSurface surface, Vector2Int plan, out Vector2Int origin, out byte orientation, Customer returner = null)
         {
+            float closest = float.PositiveInfinity;
+            origin = default;
+            orientation = 0;
             for (byte turn = 0; turn < 2; turn++)
             {
                 Vector2Int footprint = ParcelOrientation.Turn(plan, turn);
@@ -2778,17 +2764,22 @@ namespace BoxCo.Gameplay
                         var candidate = new Vector2Int(x, y);
                         if (surface.Grid.IsFree(candidate, footprint))
                         {
+                            if (returner != null)
+                            {
+                                Vector3 spot = surface.GetPlacementPosition(returner.Wanted, candidate, turn);
+                                float distance = (spot - returner.transform.position).sqrMagnitude;
+                                if (distance >= closest || !surface.CanPlace(returner.Wanted, candidate, turn)) continue;
+                                closest = distance;
+                            }
                             origin = candidate;
                             orientation = turn;
-                            return true;
+                            if (returner == null) return true;
                         }
                     }
                 }
             }
 
-            origin = default;
-            orientation = 0;
-            return false;
+            return !float.IsPositiveInfinity(closest);
         }
 
         /// <summary>
@@ -2820,12 +2811,11 @@ namespace BoxCo.Gameplay
             // Rolled now rather than when the door opens, so the sounds from inside can be honest
             // about what is coming. It is a roll nobody can be punished by, which is the only kind
             // §04 allows.
-            customer.ServerBeginFitting(cabin, Random.value < _registry.Balance.clientKeepChance);
+            float chance = _registry.Balance.clientKeepChance;
+            customer.ServerBeginFitting(cabin, chance >= 1f || (chance > 0f && Random.value < chance), parcel.OfferAuthor);
             customer.ServerSay(parcel.IsSpoiled ? CustomerMoment.HandedOverSpoiled : CustomerMoment.HandedOver);
 
-            // Parked on the cabin's shelf like on any other surface, so it is simply somewhere else in
-            // the depot rather than a parcel in a state nothing else knows about.
-            parcel.ServerPark(booth.Shelf, Vector2Int.zero);
+            parcel.ServerCarryWith(customer);
         }
 
         /// <summary>
@@ -2866,9 +2856,16 @@ namespace BoxCo.Gameplay
 
                         break;
 
+                    case FitStep.Returning:
+                        TryReturnParcel(customer);
+                        break;
+
                     default:
                         if (customer.AtStandPoint)
                         {
+                            Parcel carried = customer.Wanted;
+                            if (customer.Moment == CustomerMoment.Kept && carried != null && carried.IsCarriedBy(customer))
+                                Remove(carried);
                             _fitting.RemoveAt(i);
                             _fittingSince.Remove(customer);
                             InstanceFinder.ServerManager.Despawn(customer.gameObject);
@@ -2885,18 +2882,9 @@ namespace BoxCo.Gameplay
         /// </summary>
         private void ServerFinishFitting(Customer customer, BalanceConfig balance)
         {
-            FittingCabin booth = FittingRooms.At(customer.Cabin);
-            Parcel parcel = null;
-            if (booth != null && booth.Shelf != null)
-            {
-                foreach (Parcel candidate in booth.Shelf.Grid.Occupants)
-                {
-                    parcel = candidate;
-                    break;
-                }
-            }
-
-            customer.ServerSetFitStep(FitStep.Leaving);
+            Parcel parcel = customer.Wanted;
+            if (parcel != null && !parcel.IsCarriedBy(customer)) parcel = null;
+            customer.ServerSetFitStep(customer.KeepsIt || parcel == null ? FitStep.Leaving : FitStep.Returning);
             customer.ServerSay(customer.KeepsIt ? CustomerMoment.Kept : CustomerMoment.Declined);
 
             if (parcel == null)
@@ -2918,27 +2906,27 @@ namespace BoxCo.Gameplay
                 report.ProgressGained += balance.progressPerParcel;
                 _report.Value = report;
 
-                Log(ShiftEventKind.Delivered, parcel.LastHandledBy, pay, 0);
-                Remove(parcel);
+                Log(ShiftEventKind.Delivered, customer.ServedBy, pay, 0);
                 return;
             }
-
-            // Changed their mind. The box goes back on the counter flagged for the vehicle, which is
-            // the outbound flow §04 wants to exist whatever the crew do.
-            StorageSurface counter = customer.WindowIndex < _counters.Count
-                ? _counters[customer.WindowIndex]
-                : null;
-
             parcel.ServerSetOutbound();
-            if (counter != null && TryFindSlot(counter, parcel.FootprintOn(0), out Vector2Int origin, out byte turn))
-            {
-                parcel.ServerPark(counter, origin, turn);
-            }
-            else
-            {
-                parcel.ServerRelease(Vector3.zero);
-            }
+        }
 
+        private void TryReturnParcel(Customer customer)
+        {
+            if (!customer.AtStandPoint) return;
+            Parcel parcel = customer.Wanted;
+            if (parcel == null || !parcel.IsCarriedBy(customer))
+            {
+                customer.ServerSetFitStep(FitStep.Leaving);
+                return;
+            }
+            StorageSurface counter = _counters[customer.WindowIndex];
+            // Search from the hand towards the far end, so the first clear cells are beside the returner.
+            if (!TryFindSlot(counter, parcel.FootprintOn(0), out Vector2Int origin, out byte turn, customer)) return;
+            parcel.ServerPark(counter, origin, turn);
+            if (parcel.Surface != counter) return;
+            customer.ServerSetFitStep(FitStep.Leaving);
             ShiftReport declined = _report.Value;
             declined.TakenInCount++;
             _report.Value = declined;
@@ -3004,7 +2992,11 @@ namespace BoxCo.Gameplay
         /// </summary>
         public void ServerRefuseCustomer(Customer customer, int clientId)
         {
-            if (!IsServerStarted || customer == null || customer.QueueSlot != 0 || !_queue.Contains(customer))
+            NetworkPlayer player = NetworkPlayer.Find(clientId);
+            if (!IsServerStarted || player == null || customer == null || !customer.HasArrived
+                || customer.QueueSlot != 0 || !_queue.Contains(customer)
+                || (player.transform.position - customer.transform.position).sqrMagnitude
+                    > Mathf.Pow(Balance.interactReach + 0.4f, 2f))
             {
                 return;
             }

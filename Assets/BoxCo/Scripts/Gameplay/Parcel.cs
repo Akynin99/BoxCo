@@ -19,7 +19,8 @@ namespace BoxCo.Gameplay
         Held = 1,
 
         /// <summary>Placed on a storage surface: kinematic, but still solid so it can be picked back up.</summary>
-        Parked = 2
+        Parked = 2,
+        WithCustomer = 3
     }
 
     /// <summary>
@@ -252,11 +253,26 @@ namespace BoxCo.Gameplay
             }
         }
 
-        /// <summary>
-        /// Host only: the last player to pick this parcel up or put it down. This is the whole
-        /// attribution mechanism - a mistake belongs to whoever touched the box last, and nothing else
-        /// about a parcel remembers a person.
-        /// </summary>
+        // A successful player placement is an offer to the collector currently assigned to that counter.
+        // Stock left there by other sources has no recipient even if a player handled it earlier.
+        internal int OfferAuthor { get; private set; } = -1;
+        internal Customer OfferRecipient { get; private set; }
+        internal void ClearOffer()
+        {
+            OfferAuthor = -1;
+            OfferRecipient = null;
+        }
+
+        internal bool IsCarriedBy(Customer customer) =>
+            _appliedPlacement.State == ParcelState.WithCustomer && _appliedPlacement.CarrierId == customer.ObjectId;
+
+        internal void ServerCarryWith(Customer customer)
+        {
+            if (IsServerStarted)
+                ServerApply(new ParcelPlacement { State = ParcelState.WithCustomer, CarrierId = customer.ObjectId });
+        }
+
+        /// <summary>Host-side attribution for handling and damage.</summary>
         internal int LastHandledBy { get; private set; } = -1;
 
         private void Awake()
@@ -377,6 +393,17 @@ namespace BoxCo.Gameplay
                     CoopTrace.Log(this, "pickup", predicted ? "predicted" : "attached", placement.CarrierId);
                     break;
 
+                case ParcelState.WithCustomer:
+                    Customer customer = Customer.Find(placement.CarrierId);
+                    if (customer == null)
+                    {
+                        _placementPending = true;
+                        return;
+                    }
+                    SetHeld(customer.transform);
+                    State = ParcelState.WithCustomer;
+                    transform.localPosition = new Vector3(0f, 0.96f, 0.25f + Dimensions.z * 0.5f);
+                    break;
                 case ParcelState.Parked:
                     StorageSurface surface = SurfaceRegistry.Resolve(placement.SurfaceKind, placement.SurfaceId);
                     if (surface == null)
@@ -729,7 +756,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         public bool CanBeTaken(out string reason)
         {
-            if (State == ParcelState.Held)
+            if (State == ParcelState.Held || State == ParcelState.WithCustomer)
             {
                 reason = "Уже у кого-то в руках";
                 return false;
@@ -869,6 +896,8 @@ namespace BoxCo.Gameplay
                 CellY = cell.y,
                 Orientation = turn
             });
+            OfferRecipient = GameSession.Instance?.CollectorAt(surface);
+            if (OfferRecipient != null) OfferAuthor = sender.ClientId;
         }
 
         [ServerRpc(RequireOwnership = false)]
@@ -1030,6 +1059,7 @@ namespace BoxCo.Gameplay
 
         private void ServerApply(ParcelPlacement placement)
         {
+            ClearOffer();
             _placement.Value = placement;
             ApplyPlacement(placement);
             // A scan belongs to one placement. Pickup and replacement can arrive in a single

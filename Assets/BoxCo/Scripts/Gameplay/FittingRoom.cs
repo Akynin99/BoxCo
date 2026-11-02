@@ -24,6 +24,7 @@ namespace BoxCo.Gameplay
         private float _shut;
         private AudioSource _rustle;
         private Customer _heard;
+        internal float ExitClearance { get; private set; }
 
         /// <summary>Which cabin this is, so the replicated occupant can name it.</summary>
         public int Index { get; private set; }
@@ -40,8 +41,9 @@ namespace BoxCo.Gameplay
             _door = door;
             Inside = inside;
             Shelf = shelf;
+            ExitClearance = Mathf.Abs(door.localPosition.z) + 0.6f;
             _closedX = door != null ? door.localPosition.x : 0f;
-            _openX = _closedX + slide;
+            _openX = _closedX + slide * 0.45f;
         }
 
         private void OnDestroy() => FittingRooms.Unregister(this);
@@ -54,7 +56,7 @@ namespace BoxCo.Gameplay
             }
 
             Customer inside = FittingRooms.OccupantOf(Index);
-            bool occupied = inside != null;
+            bool occupied = inside != null && inside.Fitting == FitStep.Inside;
             UpdateSound(inside);
             _shut = Mathf.MoveTowards(_shut, occupied ? 1f : 0f, 2.2f * Time.deltaTime);
 
@@ -154,7 +156,10 @@ namespace BoxCo.Gameplay
         {
             foreach (Customer customer in Customer.All)
             {
-                if (customer != null && customer.Cabin == index && customer.IsFitting)
+                if (customer != null && customer.Cabin == index && customer.IsFitting
+                    && (customer.Fitting == FitStep.ToCabin || customer.Fitting == FitStep.Inside
+                        || (At(index) != null && Vector3.Distance(customer.transform.position,
+                            At(index).transform.position) < At(index).ExitClearance)))
                 {
                     return customer;
                 }

@@ -96,14 +96,14 @@ namespace BoxCo.Gameplay
 
         /// <summary>
         /// Where a client stands at a counter: west of it, the front of the queue near its middle and the
-        /// rest of the queue running north towards the street door.
+        /// rest of the queue behind the east-facing front customer.
         /// </summary>
         public static Vector3 CustomerStand(DepotGreyboxConfig config, int windowIndex, int queueSlot)
         {
             Vector3 counter = CounterCentre(config, windowIndex);
             float x = counter.x - CounterDepth(config) * 0.5f - config.customerStandOffset;
-            float z = counter.z + config.customerQueueStart + queueSlot * config.customerQueueSpacing;
-            return new Vector3(x, 0f, z);
+            float z = counter.z + config.customerQueueStart;
+            return new Vector3(x - queueSlot * config.customerQueueSpacing, 0f, z);
         }
 
         /// <summary>
