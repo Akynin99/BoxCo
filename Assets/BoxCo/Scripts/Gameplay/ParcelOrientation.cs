@@ -41,19 +41,20 @@ namespace BoxCo.Gameplay
             index == 1 || index == 3 ? new Vector2Int(plan.y, plan.x) : plan;
 
         /// <summary>Nearest upright quarter-turn in surface coordinates. Ties use the lower index.</summary>
-        public static void Rank(Quaternion held, byte[] into)
+        public static byte Nearest(Quaternion held)
         {
+            float best = float.PositiveInfinity;
+            byte nearest = 0;
             for (byte i = 0; i < Table.Length; i++)
             {
                 float distance = Quaternion.Angle(held, Table[i]);
-                int at = i;
-                while (at > 0 && Quaternion.Angle(held, Table[into[at - 1]]) > distance + 0.001f)
+                if (distance + 0.001f < best)
                 {
-                    into[at] = into[at - 1];
-                    at--;
+                    nearest = i;
+                    best = distance;
                 }
-                into[at] = i;
             }
+            return nearest;
         }
     }
 }

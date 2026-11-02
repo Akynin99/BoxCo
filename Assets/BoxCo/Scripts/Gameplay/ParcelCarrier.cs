@@ -115,7 +115,7 @@ namespace BoxCo.Gameplay
         /// <summary>
         /// How the player has turned what they hold, relative to the way the pose shows it. The box's
         /// version of this is the one thing that ties the close look to putting it down: the turn it lands
-        /// at is chosen from it (<see cref="RankOrientations"/>).
+        /// at is chosen from it (<see cref="PlacementTurn"/>).
         ///
         /// Replicated to the other players, a little at a time, so they see the box turned in the hands.
         /// </summary>
@@ -238,7 +238,7 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// The four quarter turns, nearest to how the box is turned in the hands first (§10, §06).
+        /// The upright quarter turn nearest to the player's choice on this surface.
         ///
         /// The turn read is the one the player chose - <see cref="HeldTurn"/>, seen from the way they are
         /// facing - and not the pose that shows it: how the carry tilts the box towards the camera, or how
@@ -247,16 +247,11 @@ namespace BoxCo.Gameplay
         /// square to the shelf. The turn itself is local to this machine; what crosses the network is the
         /// one that was chosen.
         /// </summary>
-        public void RankOrientations(StorageSurface surface, byte[] into)
+        public byte PlacementTurn(StorageSurface surface)
         {
             if (Carried == null || surface == null)
             {
-                for (byte i = 0; i < into.Length; i++)
-                {
-                    into[i] = i;
-                }
-
-                return;
+                return 0;
             }
 
             Transform facing = _eye != null ? _eye : transform;
@@ -264,7 +259,7 @@ namespace BoxCo.Gameplay
             Quaternion heldInWorld = Quaternion.Euler(0f, facing.eulerAngles.y, 0f) * _turn;
             Quaternion held = intoSurface * heldInWorld;
 
-            ParcelOrientation.Rank(held, into);
+            return ParcelOrientation.Nearest(held);
         }
 
         // -------------------------------------------------------------------------------------------------

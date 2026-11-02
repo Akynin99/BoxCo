@@ -33,9 +33,6 @@ namespace BoxCo.Gameplay
         // and never held past the end of the call.
         private static readonly Collider[] OverlapBuffer = new Collider[32];
 
-        // Scratch for ranking the four quarter turns; main thread only, like the buffer above.
-        private static readonly byte[] TurnOrder = new byte[4];
-
         // How far in from the edges the physical check looks. Real furniture is not built to the cell: a
         // rack's upright is a few centimetres inside the first cell, and a box that merely brushes it has
         // not "intersected" anything the player could see.
@@ -143,9 +140,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         public Placement FindPlacement(Parcel parcel, ParcelCarrier carrier, Vector3 aimPoint)
         {
-            carrier.RankOrientations(this, TurnOrder);
-
-            byte turn = TurnOrder[0];
+            byte turn = carrier.PlacementTurn(this);
             Vector2Int origin = GetOriginCell(aimPoint, parcel.FootprintOn(turn));
             return new Placement(origin, turn, CanPlace(parcel, origin, turn));
         }

@@ -90,7 +90,7 @@ def pack(manifest, floor_first):
 class PlacementChecks(unittest.TestCase):
     def test_selected_turn_and_red_preview(self):
         surface = code("StorageSurface").split("public Placement FindPlacement", 1)[1].split("/// <summary>", 1)[0]
-        self.assertIn("TurnOrder[0]", surface)
+        self.assertIn("byte turn = carrier.PlacementTurn(this)", surface)
         self.assertNotIn("for (", surface)
         self.assertIn("CanPlace(parcel, origin, turn)", surface)
         self.assertIn("turn >= ParcelOrientation.Count", code("Parcel"))

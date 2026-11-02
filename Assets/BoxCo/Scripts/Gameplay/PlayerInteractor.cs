@@ -559,8 +559,7 @@ namespace BoxCo.Gameplay
 
         /// <summary>
         /// The ghost: shown only while a box is in the arms and the aim is on a place a box can go. It
-        /// shows where the stack would land - the turn nearest to how the box is held that fits, or the
-        /// nearest one if none does - and says nothing about whether that will be allowed (§10).
+        /// previews the chosen turn and uses the same clearance checks as the host.
         /// </summary>
         private void UpdateGhost()
         {
