@@ -312,7 +312,7 @@ namespace BoxCo.Data
 
         [Tooltip("Whether the depot owns a fridge on day one. Without one no cold cargo arrives (§03's " +
                  "content gate), which is what makes buying it a decision rather than a chore.")]
-        public bool startsWithFridge = false;
+        public bool startsWithFridge = true;
 
         [Header("The repair table (10; spoiled cargo is restored here, one kit at a time)")]
         [Tooltip("Against the warehouse's east wall, south of the gates, its kit shelf facing into the room.")]

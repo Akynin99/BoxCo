@@ -167,7 +167,6 @@ namespace BoxCo.Gameplay
             BuildGates(root, config, balance, hx);
 
             BuildPackingBench(root, config, balance);
-            BuildDispatchButton(root, config, hx);
 
             VisualTheme theme = GameContext.Instance != null && GameContext.Instance.Registry != null
                 ? GameContext.Instance.Registry.Theme
@@ -295,18 +294,6 @@ namespace BoxCo.Gameplay
             bench.gameObject.AddComponent<PackingBench>().Configure(surface, kits);
         }
 
-        /// <summary>The red button, on the inside of the east wall just north of the gates.</summary>
-        private static void BuildDispatchButton(Transform root, DepotGreyboxConfig config, float wallX)
-        {
-            Vector3 size = config.dispatchButtonSize;
-            float z = config.gateCentreZ + config.gateWidth * 0.5f + 0.8f;
-
-            // Proud of the wall rather than flush with it, so the aim probe can find it from the floor.
-            BuildWallButton<DispatchButton>(root, "DispatchButton",
-                new Vector3(wallX - (config.wallThickness + size.z) * 0.5f, config.dispatchButtonHeight, z),
-                90f, size, config.dispatchButtonColor);
-        }
-
         // -------------------------------------------------------------------------------------------------
         // The client zone (12-18).
         // -------------------------------------------------------------------------------------------------
@@ -339,12 +326,6 @@ namespace BoxCo.Gameplay
             {
                 BuildServiceCounter(root, config, balance, theme, i);
             }
-
-            // On the client side of the warehouse wall, behind the counter: opening up is what it means.
-            Vector3 openSize = config.openButtonSize;
-            BuildWallButton<OpenButton>(root, "OpenButton",
-                new Vector3(-hx - (config.wallThickness + openSize.z) * 0.5f, config.openButtonHeight, config.openButtonZ),
-                90f, openSize, config.openButtonColor);
 
             if (theme == null)
             {

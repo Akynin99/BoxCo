@@ -276,7 +276,7 @@ namespace BoxCo.UI
                 ShiftPhase.TruckArriving => "машина подъезжает",
                 ShiftPhase.Evening => "вечер  ·  погрузка исходящего",
                 ShiftPhase.TruckLeaving => "машина уезжает",
-                ShiftPhase.Night => "ночь  ·  закупки — ноутбук в комнате персонала  ·  «Открыться» — за прилавком",
+                ShiftPhase.Night => "ночь  ·  закупки — ноутбук в комнате персонала  ·  «Открыться» — кнопка в комнате ожидания",
                 ShiftPhase.Summary => "сводка",
                 _ => ""
             };

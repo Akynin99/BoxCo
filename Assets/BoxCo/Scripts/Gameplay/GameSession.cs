@@ -170,6 +170,7 @@ namespace BoxCo.Gameplay
 
         // Host only.
         private readonly List<PlannedClient> _todayPlan = new List<PlannedClient>();
+        private readonly List<PlannedClient> _deferredDayTwo = new List<PlannedClient>();
         private readonly List<PlannedClient> _tomorrowPlan = new List<PlannedClient>();
         private readonly List<Parcel> _scratch = new List<Parcel>();
 
@@ -883,7 +884,8 @@ namespace BoxCo.Gameplay
         private void ServerRequestPhaseChange(ShiftPhase expected, uint started, NetworkConnection sender = null)
         {
             string request = $"phase={expected} start={started}";
-            if (NetworkPlayer.SenderFor(this, sender) == null)
+            NetworkPlayer actor = NetworkPlayer.SenderFor(this, sender);
+            if (actor == null)
             {
                 RejectAction(sender, "phase", request + " sender-not-ready");
                 return;
@@ -894,10 +896,27 @@ namespace BoxCo.Gameplay
                 return;
             }
 
+            if (expected == ShiftPhase.Summary && _report.Value.DayNumber != _dayNumber.Value)
+            {
+                RejectAction(sender, "phase", request + " summary-not-ready");
+                return;
+            }
+            if (expected != ShiftPhase.Summary
+                && (StartShiftButton.Instance == null
+                    || !PackingBench.CanReach(actor, StartShiftButton.Instance.GetComponent<Collider>(), Balance.interactReach)))
+            {
+                RejectAction(sender, "phase", request + " button-out-of-reach");
+                return;
+            }
+
             switch (expected)
             {
                 case ShiftPhase.Waiting:
-                    PrepareDayOne();
+                    if (!PrepareDayOne())
+                    {
+                        RejectAction(sender, "phase", "introductory-manifest-unavailable");
+                        return;
+                    }
                     SetPhase(ShiftPhase.Morning);
                     break;
                 case ShiftPhase.Evening when !PalletInVehicle:
@@ -924,12 +943,12 @@ namespace BoxCo.Gameplay
         /// Everything the session needs before the crew steps off the car: day one's pallet already
         /// standing (GDD v2 §04 leans that way) and its clients planned.
         /// </summary>
-        private void PrepareDayOne()
+        private bool PrepareDayOne()
         {
             if (_registry == null || _registry.Balance == null)
             {
                 Debug.LogError("[BOXCO] No balance config, so no day can be scheduled.", this);
-                return;
+                return false;
             }
 
             _dayNumber.Value = 1;
@@ -940,10 +959,11 @@ namespace BoxCo.Gameplay
             _newsTomorrow = PickNews(1);
             _newsToday.Value = _newsTomorrow;
 
-            SpawnPalletForDay(1);
+            if (!SpawnPalletForDay(1)) return false;
             PromoteTomorrowPlan();
             _kitsLeft.Value = Mathf.Max(0, _registry.Balance.startingKits);
             Debug.Log($"[BOXCO] Day 1 prepared: {_todayPlan.Count} clients coming.");
+            return true;
         }
 
         /// <summary>The window opens and the first client sets out at once.</summary>
@@ -1069,19 +1089,26 @@ namespace BoxCo.Gameplay
         /// Packs one day's pallet and plans its clients. The pallet *is* the day: every box on it gets an
         /// owner who will come for it, so the client list and the cargo can never disagree.
         /// </summary>
-        private void SpawnPalletForDay(int day)
+        private bool SpawnPalletForDay(int day)
         {
             BalanceConfig balance = _registry.Balance;
             PalletKeeper keeper = PalletKeeper.Instance;
             if (keeper == null)
             {
                 Debug.LogError("[BOXCO] No pallet keeper in the scene, so no cargo can arrive.", this);
-                return;
+                return false;
             }
 
             int alive = CountAliveParcels();
             int target = Mathf.Clamp(ManifestSize(balance, day), 0,
                 Mathf.Max(0, balance.maxActiveParcels - alive));
+
+            if (day == 1 && (target != balance.firstDayParcels || target <= 0
+                || balance.firstDayClients < 1 || balance.firstDayClients > target))
+            {
+                Debug.LogError("[BOXCO] Introductory counts cannot be satisfied by the current capacity.", this);
+                return false;
+            }
 
             // Specs first, boxes later: the record has to exist before a single parcel can be parked.
             var specs = new List<ParcelSpec>(target);
@@ -1103,9 +1130,50 @@ namespace BoxCo.Gameplay
                 });
             }
 
+            if (day == 1)
+            {
+                if (!cold || !heavy)
+                {
+                    Debug.LogError("[BOXCO] Day one requires the starting fridge and scales.", this);
+                    return false;
+                }
+                FirstDayProperty[] properties = balance.firstDayProperties;
+                for (int i = 0; properties != null && i < properties.Length; i++)
+                {
+                    int slot = i % specs.Count;
+                    ParcelSpec spec = specs[slot];
+                    spec.Fragile |= properties[i].fragile;
+                    spec.Heavy |= properties[i].heavy;
+                    if (properties[i].storage != StorageKind.Normal) spec.Storage = properties[i].storage;
+                    specs[slot] = spec;
+                }
+            }
+
             // Big boxes low, small boxes high: sorted by ground plan and stood in towers, a box only ever
             // on one whose top it fits inside. Any tower comes apart from any box up, once the film is cut.
             specs.Sort((a, b) => CompareForPacking(balance, a, b));
+            if (day == 1 && !FitsIntro(specs, balance))
+            {
+                // Shape diversity is secondary to a complete introductory manifest. Retain every property.
+                bool fits = false;
+                foreach (ParcelShapeEntry shape in balance.parcelShapes)
+                {
+                    if (shape.weight <= 0f) continue;
+                    for (int i = 0; i < specs.Count; i++)
+                    {
+                        ParcelSpec spec = specs[i];
+                        spec.Shape = shape.shape;
+                        specs[i] = spec;
+                    }
+                    if (FitsIntro(specs, balance)) { fits = true; break; }
+                }
+                if (!fits)
+                {
+                    Debug.LogError("[BOXCO] No legal introductory shape set fits the pallet.", this);
+                    return false;
+                }
+            }
+
 
             // Day one's pallet is already on the floor when the crew walk in - there was no evening
             // for it to arrive in (tech plan C22). Every later one arrives on the vehicle's bed and is
@@ -1130,15 +1198,42 @@ namespace BoxCo.Gameplay
             Pallet pallet = keeper.Find(record.Number);
             if (pallet == null)
             {
+                _pallets.RemoveAt(_pallets.Count - 1);
                 Debug.LogError("[BOXCO] Pallet scenery failed to build on the host.", this);
-                return;
+                return false;
             }
 
             int packed = PackTowers(pallet, specs, balance);
             Debug.Log($"[BOXCO] Pallet {record.Number} packed for day {day}: {packed} of {specs.Count} parcels.");
 
-            PlanBringers(balance, day);
-            ShufflePlan(_tomorrowPlan);
+            if (day == 1)
+            {
+                if (packed != balance.firstDayParcels)
+                {
+                    foreach (PlannedClient plan in _tomorrowPlan) Remove(SurfaceRegistry.FindParcel(plan.ParcelObjectId));
+                    _tomorrowPlan.Clear();
+                    for (int i = _pallets.Count - 1; i >= 0; i--)
+                        if (_pallets[i].Number == record.Number) _pallets.RemoveAt(i);
+                    Debug.LogError("[BOXCO] Introductory cargo creation failed; waiting for corrected content.", this);
+                    return false;
+                }
+                ShufflePlan(_tomorrowPlan);
+                int today = Mathf.Clamp(balance.firstDayClients, 0, _tomorrowPlan.Count);
+                _deferredDayTwo.AddRange(_tomorrowPlan.GetRange(today, _tomorrowPlan.Count - today));
+                _tomorrowPlan.RemoveRange(today, _tomorrowPlan.Count - today);
+            }
+            else
+            {
+                if (day == 2)
+                {
+                    foreach (PlannedClient deferred in _deferredDayTwo)
+                        if (SurfaceRegistry.FindParcel(deferred.ParcelObjectId) != null) _tomorrowPlan.Add(deferred);
+                    _deferredDayTwo.Clear();
+                }
+                PlanBringers(balance, day);
+                ShufflePlan(_tomorrowPlan);
+            }
+            return true;
         }
 
         /// <summary>Where the first day's pallet stands: in the bay, clear of the vehicle's run.</summary>
@@ -2061,6 +2156,54 @@ namespace BoxCo.Gameplay
             _equipmentCounter = (ushort)starting.Count;
         }
 
+        private static bool FitsIntro(List<ParcelSpec> specs, BalanceConfig balance)
+        {
+            int edge = Mathf.Max(1, balance.palletCells);
+            var used = new bool[edge, edge];
+            var tops = new List<Vector3Int>();
+            var heights = new List<int>();
+            foreach (ParcelSpec spec in specs)
+            {
+                Vector3Int size = balance.GetParcelFootprint(spec.Shape);
+                var plan = new Vector2Int(size.x, size.z);
+                if (size.y > balance.palletHeightCells) return false;
+                int best = -1;
+                for (int i = 0; i < tops.Count; i++)
+                {
+                    Vector3Int top = tops[i];
+                    if (heights[i] + size.y <= balance.palletHeightCells
+                        && TryFitInside(plan, new Vector2Int(top.x, top.z), out _)
+                        && (best < 0 || top.x * top.z < tops[best].x * tops[best].z)) best = i;
+                }
+                if (best >= 0)
+                {
+                    tops[best] = size;
+                    heights[best] += size.y;
+                    continue;
+                }
+                bool placed = false;
+                for (byte turn = 0; turn < 2 && !placed; turn++)
+                {
+                    Vector2Int footprint = ParcelOrientation.Turn(plan, turn);
+                    for (int y = 0; y + footprint.y <= edge && !placed; y++)
+                        for (int x = 0; x + footprint.x <= edge && !placed; x++)
+                        {
+                            bool free = true;
+                            for (int dx = 0; dx < footprint.x; dx++)
+                                for (int dy = 0; dy < footprint.y; dy++) free &= !used[x + dx, y + dy];
+                            if (!free) continue;
+                            for (int dx = 0; dx < footprint.x; dx++)
+                                for (int dy = 0; dy < footprint.y; dy++) used[x + dx, y + dy] = true;
+                            placed = true;
+                        }
+                }
+                if (!placed) return false;
+                tops.Add(size);
+                heights.Add(size.y);
+            }
+            return true;
+        }
+
         private struct Tower
         {
             public Parcel Top;
@@ -2137,6 +2280,11 @@ namespace BoxCo.Gameplay
                 }
 
                 parcel.ServerPark(onto, origin, orientation);
+                if (parcel.Surface != onto)
+                {
+                    Remove(parcel);
+                    continue;
+                }
                 packed++;
 
                 if (best >= 0)
@@ -2251,6 +2399,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         private int ManifestSize(BalanceConfig balance, int day)
         {
+            if (day == 1) return balance.firstDayParcels;
             int crew = Mathf.Clamp(ServerManager.Clients.Count, 1, 4);
             float t = (crew - 1) / 3f;
             float dayOne = Mathf.Lerp(balance.parcelsDayOneSolo, balance.parcelsDayOneFourPlayers, t);

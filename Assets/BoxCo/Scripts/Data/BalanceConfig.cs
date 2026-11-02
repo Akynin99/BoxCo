@@ -47,6 +47,16 @@ namespace BoxCo.Data
         [Tooltip("Parcels in day one's pallet with a single player.")]
         public int parcelsDayOneSolo = 10;
 
+        [Tooltip("Introductory manifest and visits, independent of crew size and news.")]
+        public int firstDayParcels = 6;
+        public int firstDayClients = 4;
+        public FirstDayProperty[] firstDayProperties =
+        {
+            new FirstDayProperty { id = "fragile", fragile = true },
+            new FirstDayProperty { id = "heavy", heavy = true },
+            new FirstDayProperty { id = "cold", storage = StorageKind.Cold }
+        };
+
         public int parcelsDayOneFourPlayers = 26;
 
         [Tooltip("Extra parcels per day after the first. Volume must outgrow capacity - that is the " +

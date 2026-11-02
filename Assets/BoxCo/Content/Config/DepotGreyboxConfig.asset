@@ -93,7 +93,7 @@ MonoBehaviour:
   fridgeCells: {x: 20, y: 8}
   fridgeShelfCount: 2
   fridgeColor: {r: 0.42, g: 0.62, b: 0.78, a: 1}
-  startsWithFridge: 0
+  startsWithFridge: 1
   benchSpot:
     position: {x: 7.25, y: -6.6}
     yaw: 90

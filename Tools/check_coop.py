@@ -74,11 +74,22 @@ class CoopChecks(unittest.TestCase):
         rpc = section(session, "private void ServerRequestPhaseChange(", "// Host side day.")
         for guard in ("SenderFor(this, sender)", "Phase != expected", "_phaseStartTick.Value != started"):
             self.assertLess(rpc.index(guard), rpc.index("switch (expected)"))
-        paths = {"WaitingRoomButtons": ("Waiting", "PrepareDayOne"), "DispatchButton": ("Evening", "Dispatch"),
-                 "OpenButton": ("Night", "CloseDay"), "InteractionHud": ("Summary", "BeginNextDay")}
-        for source, (phase, action) in paths.items():
-            self.assertIn(f"RequestPhaseChange(ShiftPhase.{phase})", script(source))
+        button = script("WaitingRoomButtons")
+        self.assertIn("RequestPhaseChange(expected)", button)
+        for phase in ("Waiting", "Evening", "Night"):
+            self.assertIn(f"ShiftPhase.{phase}", button)
+        self.assertIn("RequestPhaseChange(ShiftPhase.Summary)", script("InteractionHud"))
+        for phase, action in (("Evening", "Dispatch"), ("Night", "CloseDay"), ("Summary", "BeginNextDay")):
             self.assertRegex(rpc, rf"case ShiftPhase\.{phase}\b[^:]*:\s*{action}\(\);")
+        waiting = section(rpc, "case ShiftPhase.Waiting:", "case ShiftPhase.Evening")
+        self.assertLess(waiting.index("if (!PrepareDayOne())"), waiting.index("SetPhase(ShiftPhase.Morning)"))
+        for guard in ("StartShiftButton.Instance", "PackingBench.CanReach(actor",
+                      "expected != ShiftPhase.Summary", "_report.Value.DayNumber != _dayNumber.Value"):
+            self.assertLess(rpc.index(guard), rpc.index("switch (expected)"))
+        builder = script("DepotGreyboxBuilder")
+        self.assertNotIn("BuildDispatchButton", builder)
+        self.assertNotIn("BuildWallButton<OpenButton>", builder)
+        self.assertIn("Build<StartShiftButton>", button)
         self.assertIn("case ShiftPhase.Evening when !PalletInVehicle:", rpc)
         sender = section(script("NetworkPlayer"), "NetworkPlayer SenderFor(", "/// <summary>")
         for guard in ("sender.IsActive", "sender.IsAuthenticated", "target.Observers.Contains(sender)",
@@ -93,6 +104,12 @@ class CoopChecks(unittest.TestCase):
                 accepted.append(actor)
                 state = ("Morning", 101)
         self.assertEqual(accepted, [1])
+        for phase in ("Waiting", "Evening", "Night"):
+            for observer, near_button in ((True, True), (True, False), (False, True)):
+                allowed = observer and near_button
+                self.assertEqual(allowed, observer and (near_button or phase == "Summary"))
+        self.assertNotIn("CanReach", section(rpc, "case ShiftPhase.Summary:", "default:"))
+
 
     def test_rejected_pose_reconciles_even_below_snap_distance(self):
         session = script("GameSession")

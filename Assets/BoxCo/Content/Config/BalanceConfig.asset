@@ -20,6 +20,21 @@ MonoBehaviour:
   scannerResultSeconds: 5
   binCapacity: 5
   parcelsDayOneSolo: 10
+  firstDayParcels: 6
+  firstDayClients: 4
+  firstDayProperties:
+  - id: fragile
+    fragile: 1
+    heavy: 0
+    storage: 0
+  - id: heavy
+    fragile: 0
+    heavy: 1
+    storage: 0
+  - id: cold
+    fragile: 0
+    heavy: 0
+    storage: 1
   parcelsDayOneFourPlayers: 26
   parcelsPerDayGrowth: 2
   parcelsPerDayMax: 60

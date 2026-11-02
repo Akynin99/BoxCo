@@ -27,35 +27,65 @@ namespace BoxCo.Gameplay
         }
     }
 
-    /// <summary>
-    /// The button that ends the waiting and starts the first shift.
-    ///
-    /// Anyone may press it. There are no roles in this game, and a lobby that waits for one particular person
-    /// to notice a button is a worse problem than somebody starting a minute early.
-    /// </summary>
+    /// <summary>The waiting-room control for starting, dispatching and closing the night.</summary>
     [DisallowMultipleComponent]
     public sealed class StartShiftButton : MonoBehaviour, IInteractable
     {
+        public static StartShiftButton Instance { get; private set; }
+        private Renderer _label;
+        private string _shown;
+        private void OnEnable() => Instance = this;
+        private void OnDisable() { if (Instance == this) Instance = null; }
+
+        public static string LabelFor(ShiftPhase phase) => phase switch
+        {
+            ShiftPhase.Waiting => "Начать смену",
+            ShiftPhase.Evening => "Отправить машину",
+            ShiftPhase.Night => "Открыться",
+            ShiftPhase.Summary => "Сводка на экране",
+            _ => "Идёт обслуживание"
+        };
+
+        private void Update()
+        {
+            GameSession session = GameSession.Instance;
+            string text = LabelFor(session != null ? session.Phase : ShiftPhase.Idle);
+            if (_shown == text) return;
+            _shown = text;
+            if (_label == null)
+            {
+                var theme = GameContext.Instance.Registry.Theme;
+                Visual.PartKit.Box(transform, "LabelBacking", new Vector3(0f, 0f, -0.53f),
+                    new Vector3(0.96f, 0.36f, 0.04f), Visual.MaterialKit.Matte(theme.label));
+                GameObject label = Visual.PartKit.Place(transform, "PhaseLabel", new Vector3(0f, 0f, -0.56f),
+                    Visual.MeshKit.Decal(), Visual.ParcelPrintKit.Name(text, Color.black));
+                label.transform.localScale = new Vector3(0.9f, 0.29f, 1f);
+                _label = label.GetComponent<Renderer>();
+            }
+            _label.sharedMaterial = Visual.ParcelPrintKit.Name(text, Color.black);
+        }
+
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {
-            prompt = null;
             GameSession session = GameSession.Instance;
-            if (session == null || session.Phase != ShiftPhase.Waiting)
-            {
-                return false;
-            }
-
-            prompt = "[ЛКМ] Начать смену";
+            if (session == null) { prompt = null; return false; }
+            bool available = session.Phase == ShiftPhase.Waiting || session.Phase == ShiftPhase.Night
+                || (session.Phase == ShiftPhase.Evening && !session.PalletOnBed);
+            prompt = (available ? "[ЛКМ] " : "") + LabelFor(session.Phase);
+            if (session.Phase == ShiftPhase.Evening && session.PalletOnBed) prompt = "Сначала выгрузить паллет";
             return true;
         }
 
         public void Interact(PlayerInteractor interactor)
         {
             GameSession session = GameSession.Instance;
-            if (session != null && session.Phase == ShiftPhase.Waiting)
+            if (session == null) return;
+            ShiftPhase expected = session.Phase;
+            if (expected == ShiftPhase.Waiting || expected == ShiftPhase.Night
+                || (expected == ShiftPhase.Evening && !session.PalletOnBed))
             {
                 Sfx.PlayButton(transform.position);
-                session.RequestPhaseChange(ShiftPhase.Waiting);
+                session.RequestPhaseChange(expected);
             }
         }
     }
