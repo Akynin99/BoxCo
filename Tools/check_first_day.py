@@ -21,7 +21,8 @@ assert scalar(layout, "startsWithFridge") == scalar(layout, "startsWithScales") 
 shapes = [tuple(map(int, row)) for row in re.findall(
     r"widthCells: (\d+)\s+depthCells: (\d+)\s+heightCells: (\d+)", asset)]
 assert len(shapes) == 6
-# Shape tuples below use x/z/y. Actual top grids are in the parcel's local, unturned frame.
+# The tower-first branch gives a lower bound: PalletPacking retains it if it fits more boxes.
+# check_placement.py covers the floor-first layout. Both feed the same actual manifest and visit plan.
 def pack(boxes):
     used = set()
     towers = []
@@ -120,8 +121,9 @@ assert "bool cold = HasFridge" in spawn and "bool heavy = HasScales" in spawn
 assert "if (day == 2)" in spawn and "_deferredDayTwo.Clear()" in spawn
 assert "_tomorrowPlan.AddRange(_deferredDayTwo)" in spawn
 assert "skipping them" not in session and "plan.OrderedParcel.IsSpawned" in session
-assert spawn.index("FitsIntro(specs, balance)") < spawn.index("_pallets.Add(record)")
-packing = session.split("private int PackTowers(")[1].split("private static int Area")[0]
+assert spawn.index("PalletPacking.Plan(specs, balance, cells)") < spawn.index("_pallets.Add(record)")
+assert "PackTowers(pallet, specs, layout)" in spawn and "FitsIntro" not in session
+packing = session.split("private int PackTowers(")[1].split("private static int CompareForPacking")[0]
 assert packing.index("parcel.Surface != onto") < packing.index("packed++") < packing.index("_tomorrowPlan.Add")
 assert "foreach (PlannedClient plan in _tomorrowPlan) Remove(" in spawn
 assert "private bool PrepareDayOne()" in session

@@ -94,7 +94,10 @@ namespace BoxCo.Gameplay
                     : headroom;
 
                 var surface = anchor.gameObject.AddComponent<StorageSurface>();
-                surface.Configure(new Vector2Int(cellsWide, cellsDeep), shelfHeadroom, cell, "стеллаж");
+                string label = shelf == shelves - 1
+                    ? $"верхняя полка · {shelfHeadroom} ячеек по высоте ({shelfHeadroom * cell:0.0} м)"
+                    : "стеллаж";
+                surface.Configure(new Vector2Int(cellsWide, cellsDeep), shelfHeadroom, cell, label);
                 surface.AssignShelfId(shelfId);
 
                 // A shelf takes anything, whole or not (GDD v2.2 §04): a spoiled box is a full box that
@@ -102,6 +105,11 @@ namespace BoxCo.Gameplay
                 // accept - that rule lives on the bed, the one surface that still refuses it.
             }
 
+            float topSurface = topShelfY + config.rackShelfThickness * 0.5f;
+            float limit = topSurface + Mathf.Clamp(config.topShelfHeadroomCells, 1, headroom) * cell;
+            // The lower face marks the allowed ceiling. The bar lies entirely above the cargo volume.
+            CreateBox(root, "TopLimit", new Vector3(0f, limit + config.rackShelfThickness * 0.5f, 0f),
+                new Vector3(width, config.rackShelfThickness, depth), config.rackColor);
             return root;
         }
 

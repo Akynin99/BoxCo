@@ -107,7 +107,7 @@ namespace BoxCo.Gameplay
             if (_parcel.ObjectId >= 0 && _parcel.ObjectId != _objectId)
             {
                 _objectId = _parcel.ObjectId;
-                _baseColor = _wet ? _theme.cardboardWet : ParcelVisualKit.Cardboard(_theme, _objectId);
+                _baseColor = _wet ? _theme.cardboardWet : _theme.ParcelColor(_parcel.Shape);
                 _body.sharedMaterial = MaterialKit.Matte(_baseColor);
                 BuildQr();
                 BuildStreaks();
@@ -135,7 +135,7 @@ namespace BoxCo.Gameplay
             bool surfaceChanged = _wet != wet || shapeChanged;
             _wet = wet;
             _crushed = crushed;
-            _baseColor = wet ? _theme.cardboardWet : ParcelVisualKit.Cardboard(_theme, _objectId);
+            _baseColor = wet ? _theme.cardboardWet : _theme.ParcelColor(_parcel.Shape);
             _body.sharedMaterial = MaterialKit.Matte(_baseColor);
             Material tape = MaterialKit.Tape(wet ? _theme.tapeWet : _theme.tape);
             foreach (string part in new[] { "Tape_Top", "Tape_Front", "Tape_Back" })

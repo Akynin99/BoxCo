@@ -26,6 +26,23 @@ namespace BoxCo.Data
         public Color cardboard = new Color(0.76f, 0.60f, 0.42f);
         public Color cardboardLight = new Color(0.82f, 0.68f, 0.51f);
         public Color cardboardDark = new Color(0.62f, 0.47f, 0.32f);
+        public Color[] parcelShapeColors =
+        {
+            new Color(0.96f, 0.82f, 0.53f),
+            new Color(0.88f, 0.51f, 0.25f),
+            new Color(0.66f, 0.34f, 0.20f),
+            new Color(0.93f, 0.65f, 0.29f),
+            new Color(0.70f, 0.27f, 0.22f),
+            new Color(0.91f, 0.61f, 0.50f)
+        };
+
+        public Color ParcelColor(ParcelShape shape)
+        {
+            int index = (int)shape;
+            return parcelShapeColors != null && index >= 0 && index < parcelShapeColors.Length
+                ? parcelShapeColors[index] : cardboard;
+        }
+
         public Color cardboardWet = new Color(0.32f, 0.30f, 0.27f);
         public Color cardboardWetStreak = new Color(0.19f, 0.18f, 0.17f);
         public Color tape = new Color(0.87f, 0.82f, 0.70f);

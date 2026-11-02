@@ -23,6 +23,7 @@ namespace BoxCo.Core
         private const string SprintToggleKey = "boxco.sprint.toggle";
         private const string CrouchToggleKey = "boxco.crouch.toggle";
         private const string FrameRateKey = "boxco.graphics.framerate";
+        private const string InvalidGhostKey = "boxco.placement.hideInvalidGhost";
         private const string BindingsKey = "boxco.input.bindings";
 
         private static readonly float[] Volumes = { 1f, 1f, 1f };
@@ -64,6 +65,16 @@ namespace BoxCo.Core
             {
                 _crouchIsToggle = value;
                 PlayerPrefs.SetInt(CrouchToggleKey, value ? 1 : 0);
+                Commit();
+            }
+        }
+
+        public static bool HideInvalidGhost
+        {
+            get => PlayerPrefs.GetInt(InvalidGhostKey, 0) == 1;
+            set
+            {
+                PlayerPrefs.SetInt(InvalidGhostKey, value ? 1 : 0);
                 Commit();
             }
         }

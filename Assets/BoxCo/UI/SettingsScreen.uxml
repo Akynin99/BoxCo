@@ -17,6 +17,7 @@
                 <ui:Slider name="mouse-sensitivity" label="Чувствительность мыши" low-value="0.2" high-value="3" />
                 <ui:Toggle name="sprint-toggle" label="Бег — переключатель, а не удержание" />
                 <ui:Toggle name="crouch-toggle" label="Приседание — переключатель, а не удержание" />
+                <ui:Toggle name="hide-invalid-ghost" label="Скрывать недопустимый призрак" />
                 <ui:ScrollView name="rebind-list" class="rebind-list" />
                 <ui:Button name="reset-bindings" text="Сбросить клавиши" class="menu-button" />
             </ui:VisualElement>

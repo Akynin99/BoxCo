@@ -264,11 +264,7 @@ namespace BoxCo.Gameplay
             Quaternion heldInWorld = Quaternion.Euler(0f, facing.eulerAngles.y, 0f) * _turn;
             Quaternion held = intoSurface * heldInWorld;
 
-            // Back down the line of sight is where the player is standing, near enough: they are looking
-            // at the shelf they are about to put this on.
-            Vector3 toPlayer = intoSurface * -facing.forward;
-
-            ParcelOrientation.Rank(held, toPlayer, into);
+            ParcelOrientation.Rank(held, into);
         }
 
         // -------------------------------------------------------------------------------------------------

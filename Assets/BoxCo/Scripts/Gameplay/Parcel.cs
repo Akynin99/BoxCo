@@ -890,8 +890,8 @@ namespace BoxCo.Gameplay
 
             // Bounded before it is used: the turn decides which cells the box takes, so it is checked
             // with the very turn it will be parked at - the one the client chose and predicted.
-            byte turn = orientation < ParcelOrientation.Count ? orientation : (byte)0;
-            if (!surface.CanPlace(this, cell, turn))
+            byte turn = orientation;
+            if (turn >= ParcelOrientation.Count || !surface.CanPlace(this, cell, turn))
             {
                 RefusePlacement(sender);
                 return;

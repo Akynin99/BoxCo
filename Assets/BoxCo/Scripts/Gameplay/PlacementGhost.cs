@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using BoxCo.Core;
 using UnityEngine;
 
 namespace BoxCo.Gameplay
@@ -11,10 +12,8 @@ namespace BoxCo.Gameplay
     /// but the shape the player is trying to fit is the stack, and a preview that hides three quarters of it
     /// answers the wrong question.
     ///
-    /// It never says in advance whether the spot will be allowed. The only thing it ever does besides sit
-    /// there is <see cref="Refuse"/>: after a click that was turned down it goes red for half a second and
-    /// shakes sideways, and then goes back to being neutral. Purely local - never networked, never seen by
-    /// other players.
+    /// Invalid placement is red unless the player chooses to hide it in local settings.
+    /// A refused click also shakes the preview.
     /// </summary>
     internal sealed class PlacementGhost : MonoBehaviour
     {
@@ -69,9 +68,9 @@ namespace BoxCo.Gameplay
         /// Draws the carried stack as it would stand at the given pose. The stack's own transforms already
         /// hold the relative layout, so each box is simply re-hung off the target pose.
         /// </summary>
-        public void Show(Parcel baseParcel, Vector3 position, Quaternion rotation)
+        public void Show(Parcel baseParcel, Vector3 position, Quaternion rotation, bool fits)
         {
-            if (baseParcel == null)
+            if (baseParcel == null || (!fits && GameSettings.HideInvalidGhost))
             {
                 Hide();
                 return;
@@ -81,7 +80,7 @@ namespace BoxCo.Gameplay
             baseParcel.CollectStack(_stack);
 
             float since = Time.unscaledTime - _refusedAt;
-            bool refused = since >= 0f && since < RefusedSeconds;
+            bool refused = !fits || (since >= 0f && since < RefusedSeconds);
             Vector3 shake = since >= 0f && since < ShakeSeconds
                 ? _shakeAxis * (ShakeAmplitude * Mathf.Sin(since / ShakeSeconds * Mathf.PI * 2f))
                 : Vector3.zero;

@@ -139,37 +139,21 @@ namespace BoxCo.Gameplay
 
         /// <summary>
         /// Picks how the carried stack goes down at the aimed point (§10): the quarter turn nearest to how
-        /// the box is turned in the hands if it fits, otherwise the next nearest, and so on. When none of
-        /// the four fits, the nearest turn is returned with <c>Fits = false</c>, so the ghost still shows
-        /// where the player is pointing and the click is the thing that says no.
+        /// the box is turned in the hands. A failed fit keeps that turn and is refused.
         /// </summary>
         public Placement FindPlacement(Parcel parcel, ParcelCarrier carrier, Vector3 aimPoint)
         {
             carrier.RankOrientations(this, TurnOrder);
 
-            Placement nearest = default;
-            for (int rank = 0; rank < TurnOrder.Length; rank++)
-            {
-                byte turn = TurnOrder[rank];
-                Vector2Int origin = GetOriginCell(aimPoint, parcel.FootprintOn(turn));
-                if (CanPlace(parcel, origin, turn))
-                {
-                    return new Placement(origin, turn, true);
-                }
-
-                if (rank == 0)
-                {
-                    nearest = new Placement(origin, turn, false);
-                }
-            }
-
-            return nearest;
+            byte turn = TurnOrder[0];
+            Vector2Int origin = GetOriginCell(aimPoint, parcel.FootprintOn(turn));
+            return new Placement(origin, turn, CanPlace(parcel, origin, turn));
         }
 
         /// <summary>
         /// Whether this surface is a place a box can be put at all right now - the only thing that decides
         /// if there is a ghost and if a click means anything. It deliberately says nothing about whether
-        /// this particular box would fit: the game does not tell the player before they try (§10).
+        /// this particular box fits; FindPlacement and CanPlace answer that for the preview and host.
         /// </summary>
         public bool OffersPlacement
         {
@@ -411,9 +395,14 @@ namespace BoxCo.Gameplay
                 transform.TransformPoint(local), halfExtents, OverlapBuffer, transform.rotation,
                 ~0, QueryTriggerInteraction.Ignore);
 
+            Collider[] hits = count == OverlapBuffer.Length
+                ? Physics.OverlapBox(transform.TransformPoint(local), halfExtents, transform.rotation, ~0,
+                    QueryTriggerInteraction.Ignore)
+                : OverlapBuffer;
+            if (hits != OverlapBuffer) count = hits.Length;
             for (int i = 0; i < count; i++)
             {
-                Collider other = OverlapBuffer[i];
+                Collider other = hits[i];
                 if (other == null || other.transform.IsChildOf(transform))
                 {
                     continue;
@@ -438,7 +427,7 @@ namespace BoxCo.Gameplay
 
         /// <summary>
         /// Whether a click here means anything, and if so just "put it here". The prompt never says whether
-        /// the box will fit: that is the ghost's job to show only after the click (§10).
+        /// the box fits; the preview shows validity and the host validates the click.
         /// </summary>
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {

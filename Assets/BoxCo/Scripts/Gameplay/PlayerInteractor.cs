@@ -576,7 +576,7 @@ namespace BoxCo.Gameplay
             _ghost.Show(
                 carried,
                 surface.GetPlacementPosition(carried, placement.Origin, placement.Orientation),
-                surface.transform.rotation * ParcelOrientation.Get(placement.Orientation));
+                surface.transform.rotation * ParcelOrientation.Get(placement.Orientation), placement.Fits);
         }
 
         /// <summary>

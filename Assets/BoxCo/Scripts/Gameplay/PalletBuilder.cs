@@ -23,11 +23,13 @@ namespace BoxCo.Gameplay
         /// </summary>
         private const int IdSlots = 190;
 
+        internal static int BaseCells(BalanceConfig balance) => Mathf.Max(2, balance.palletCells);
+
         public static Pallet Build(
             DepotGreyboxConfig config, BalanceConfig balance, PalletRecord record, Transform parent)
         {
             float cell = balance.cellSize;
-            int cells = Mathf.Max(2, balance.palletCells);
+            int cells = BaseCells(balance);
             int heightCells = Mathf.Max(1, balance.palletHeightCells);
             float width = cells * cell;
             float baseTop = config.palletBaseHeight;

@@ -87,6 +87,10 @@ namespace BoxCo.UI
             sprint.SetValueWithoutNotify(GameSettings.SprintIsToggle);
             sprint.RegisterValueChangedCallback(evt => GameSettings.SprintIsToggle = evt.newValue);
 
+            var ghost = root.Q<Toggle>("hide-invalid-ghost");
+            ghost.SetValueWithoutNotify(GameSettings.HideInvalidGhost);
+            ghost.RegisterValueChangedCallback(evt => GameSettings.HideInvalidGhost = evt.newValue);
+
             var crouch = root.Q<Toggle>("crouch-toggle");
             crouch.SetValueWithoutNotify(GameSettings.CrouchIsToggle);
             crouch.RegisterValueChangedCallback(evt => GameSettings.CrouchIsToggle = evt.newValue);
@@ -105,6 +109,7 @@ namespace BoxCo.UI
         public void Refresh()
         {
             _root.Q<Toggle>("crouch-toggle").SetValueWithoutNotify(GameSettings.CrouchIsToggle);
+            _root.Q<Toggle>("hide-invalid-ghost").SetValueWithoutNotify(GameSettings.HideInvalidGhost);
             SelectTab(_tab);
         }
 

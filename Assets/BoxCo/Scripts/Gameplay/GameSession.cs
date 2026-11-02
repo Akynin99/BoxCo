@@ -1156,10 +1156,11 @@ namespace BoxCo.Gameplay
             // Big boxes low, small boxes high: sorted by ground plan and stood in towers, a box only ever
             // on one whose top it fits inside. Any tower comes apart from any box up, once the film is cut.
             specs.Sort((a, b) => CompareForPacking(balance, a, b));
-            if (day == 1 && !FitsIntro(specs, balance))
+            Vector2Int cells = Vector2Int.one * PalletBuilder.BaseCells(balance);
+            List<PalletPacking.Slot> layout = PalletPacking.Plan(specs, balance, cells);
+            if (day == 1 && layout.Count != specs.Count)
             {
                 // Shape diversity is secondary to a complete introductory manifest. Retain every property.
-                bool fits = false;
                 foreach (ParcelShapeEntry shape in balance.parcelShapes)
                 {
                     if (shape.weight <= 0f) continue;
@@ -1169,9 +1170,10 @@ namespace BoxCo.Gameplay
                         spec.Shape = shape.shape;
                         specs[i] = spec;
                     }
-                    if (FitsIntro(specs, balance)) { fits = true; break; }
+                    layout = PalletPacking.Plan(specs, balance, cells);
+                    if (layout.Count == specs.Count) break;
                 }
-                if (!fits)
+                if (layout.Count != specs.Count)
                 {
                     Debug.LogError("[BOXCO] No legal introductory shape set fits the pallet.", this);
                     return false;
@@ -1207,7 +1209,7 @@ namespace BoxCo.Gameplay
                 return false;
             }
 
-            int packed = PackTowers(pallet, specs, balance);
+            int packed = PackTowers(pallet, specs, layout);
             Debug.Log($"[BOXCO] Pallet {record.Number} packed for day {day}: {packed} of {specs.Count} parcels.");
 
             if (day == 1)
@@ -2159,149 +2161,41 @@ namespace BoxCo.Gameplay
             _equipmentCounter = (ushort)starting.Count;
         }
 
-        private static bool FitsIntro(List<ParcelSpec> specs, BalanceConfig balance)
-        {
-            int edge = Mathf.Max(1, balance.palletCells);
-            var used = new bool[edge, edge];
-            var tops = new List<Vector3Int>();
-            var heights = new List<int>();
-            foreach (ParcelSpec spec in specs)
-            {
-                Vector3Int size = balance.GetParcelFootprint(spec.Shape);
-                var plan = new Vector2Int(size.x, size.z);
-                if (size.y > balance.palletHeightCells) return false;
-                int best = -1;
-                for (int i = 0; i < tops.Count; i++)
-                {
-                    Vector3Int top = tops[i];
-                    if (heights[i] + size.y <= balance.palletHeightCells
-                        && TryFitInside(plan, new Vector2Int(top.x, top.z), out _)
-                        && (best < 0 || top.x * top.z < tops[best].x * tops[best].z)) best = i;
-                }
-                if (best >= 0)
-                {
-                    tops[best] = size;
-                    heights[best] += size.y;
-                    continue;
-                }
-                bool placed = false;
-                for (byte turn = 0; turn < 2 && !placed; turn++)
-                {
-                    Vector2Int footprint = ParcelOrientation.Turn(plan, turn);
-                    for (int y = 0; y + footprint.y <= edge && !placed; y++)
-                        for (int x = 0; x + footprint.x <= edge && !placed; x++)
-                        {
-                            bool free = true;
-                            for (int dx = 0; dx < footprint.x; dx++)
-                                for (int dy = 0; dy < footprint.y; dy++) free &= !used[x + dx, y + dy];
-                            if (!free) continue;
-                            for (int dx = 0; dx < footprint.x; dx++)
-                                for (int dy = 0; dy < footprint.y; dy++) used[x + dx, y + dy] = true;
-                            placed = true;
-                        }
-                }
-                if (!placed) return false;
-                tops.Add(size);
-                heights.Add(size.y);
-            }
-            return true;
-        }
-
-        private struct Tower
-        {
-            public Parcel Top;
-
-            /// <summary>The top box's face in cells, in its own frame - the frame its top grid uses.</summary>
-            public Vector2Int TopPlan;
-
-            public int Height;
-        }
-
         /// <summary>
         /// Stands the manifest on the pallet in towers - each box on the base or on a box whose top it
         /// fits inside, turned a quarter if that is what it takes, centred on it, up to the film - and
         /// plans the owner of every box put down.
         ///
-        /// Towers rather than layers, because the crew may now take any box with whatever stands on it:
-        /// a box has to be resting on something that leaves with it, and a layer plate does not. One box
-        /// per top keeps every tower readable; it is not trying to be the tightest packing.
+        /// Fill the base first; capacity planning and tower geometry live in PalletPacking.
         /// </summary>
-        private int PackTowers(Pallet pallet, List<ParcelSpec> specs, BalanceConfig balance)
+        private int PackTowers(Pallet pallet, List<ParcelSpec> specs, List<PalletPacking.Slot> layout)
         {
             StorageSurface baseSurface = pallet.Base;
-            int maxHeight = Mathf.Max(1, balance.palletHeightCells);
-            var towers = new List<Tower>();
+            var placed = new List<Parcel>();
             int packed = 0;
 
-            foreach (ParcelSpec spec in specs)
+            foreach (PalletPacking.Slot slot in layout)
             {
-                Vector3Int size = balance.GetParcelFootprint(spec.Shape);
-                var plan = new Vector2Int(size.x, size.z);
-
-                // The tower whose top fits this box most snugly, if it has room left under the film.
-                int best = -1;
-                byte bestTurn = 0;
-                for (int i = 0; i < towers.Count; i++)
+                ParcelSpec spec = specs[slot.Spec];
+                StorageSurface onto = slot.Support < 0 ? baseSurface : placed[slot.Support]?.Top;
+                if (onto == null)
                 {
-                    Tower tower = towers[i];
-                    if (tower.Height + size.y > maxHeight || !TryFitInside(plan, tower.TopPlan, out byte turn))
-                    {
-                        continue;
-                    }
-
-                    if (best < 0 || Area(tower.TopPlan) < Area(towers[best].TopPlan))
-                    {
-                        best = i;
-                        bestTurn = turn;
-                    }
-                }
-
-                StorageSurface onto;
-                Vector2Int origin;
-                byte orientation;
-                if (best >= 0)
-                {
-                    onto = towers[best].Top.Top;
-                    orientation = bestTurn;
-                    Vector2Int turned = ParcelOrientation.Turn(plan, orientation);
-                    Vector2Int top = towers[best].TopPlan;
-                    origin = new Vector2Int((top.x - turned.x) / 2, (top.y - turned.y) / 2);
-                }
-                else if (TryFindSlot(baseSurface, plan, out origin, out orientation))
-                {
-                    onto = baseSurface;
-                }
-                else
-                {
+                    placed.Add(null);
                     continue;
                 }
-
                 Parcel parcel = ParcelFactory.Create(_registry, baseSurface.transform.position, spec);
-                if (parcel == null)
-                {
-                    continue;
-                }
+                placed.Add(parcel);
+                if (parcel == null) continue;
 
-                parcel.ServerPark(onto, origin, orientation);
+                parcel.ServerPark(onto, slot.Origin, slot.Turn);
                 if (parcel.Surface != onto)
                 {
+                    placed[placed.Count - 1] = null;
                     Remove(parcel);
                     continue;
                 }
-                packed++;
 
-                if (best >= 0)
-                {
-                    Tower tower = towers[best];
-                    tower.Top = parcel;
-                    tower.TopPlan = plan;
-                    tower.Height += size.y;
-                    towers[best] = tower;
-                }
-                else
-                {
-                    towers.Add(new Tower { Top = parcel, TopPlan = plan, Height = size.y });
-                }
+                packed++;
 
                 _tomorrowPlan.Add(new PlannedClient
                 {
@@ -2319,8 +2213,6 @@ namespace BoxCo.Gameplay
             return packed;
         }
 
-        private static int Area(Vector2Int plan) => plan.x * plan.y;
-
         /// <summary>Larger ground plan first, then taller, then by shape, so the same manifest always packs the same way.</summary>
         private static int CompareForPacking(BalanceConfig balance, ParcelSpec a, ParcelSpec b)
         {
@@ -2334,26 +2226,6 @@ namespace BoxCo.Gameplay
 
             int byHeight = sb.y.CompareTo(sa.y);
             return byHeight != 0 ? byHeight : a.Shape.CompareTo(b.Shape);
-        }
-
-        /// <summary>
-        /// Whether a ground plan lies inside a face, square or turned a quarter, and which. Square is tried
-        /// first, so a box that fits both ways goes down the way it was described.
-        /// </summary>
-        private static bool TryFitInside(Vector2Int plan, Vector2Int face, out byte orientation)
-        {
-            for (byte turn = 0; turn < 2; turn++)
-            {
-                Vector2Int turned = ParcelOrientation.Turn(plan, turn);
-                if (turned.x <= face.x && turned.y <= face.y)
-                {
-                    orientation = turn;
-                    return true;
-                }
-            }
-
-            orientation = 0;
-            return false;
         }
 
         private void PlanBringers(BalanceConfig balance, int day)
