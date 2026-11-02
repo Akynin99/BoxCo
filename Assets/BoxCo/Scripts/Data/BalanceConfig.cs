@@ -33,8 +33,9 @@ namespace BoxCo.Data
                  "to it is worked out on each machine.")]
         public float customerWalkSpeed = 1.6f;
 
-        [Tooltip("Belt travel speed in metres per second; a pass ends when the parcel reaches the output.")]
-        public float scannerBeltSpeed = 0.65f;
+        [Tooltip("Average belt travel speed in metres per second. Travel accelerates from rest; " +
+                 "duration is travel distance divided by this speed.")]
+        public float scannerBeltSpeed = 1.95f;
 
         [Tooltip("Seconds the scanner result remains visible after the parcel exits the tunnel (§02.1).")]
         public float scannerResultSeconds = 5f;
@@ -247,7 +248,7 @@ namespace BoxCo.Data
 
         [Tooltip("Running speed, m/s. Not in the GDD's control scheme (tech plan C7) - an accessibility " +
                  "extra over a shift's worth of walking, and one line to remove if it is unwanted.")]
-        public float sprintSpeed = 4.2f;
+        public float sprintSpeed = 6.3f;
 
         [Tooltip("How far the player can reach, in metres.")]
         public float interactReach = 1.8f;

@@ -127,11 +127,13 @@ namespace BoxCo.Gameplay
 
             uint entry = _reading.ScannerEntryTick;
             float duration = _travelDistance / _beltSpeed;
-            float elapsed = entry == 0 ? 0f : Elapsed(entry);
-            float t = Mathf.Clamp01(elapsed / duration);
+            // The parcel encodes tick + 1 so tick zero remains a valid start time.
+            float elapsed = entry == 0 ? 0f : Elapsed(entry - 1);
+            float t = _reading.ScannerFinished ? 1f : Mathf.Clamp01(elapsed / duration);
+            float progress = t * t;
             Vector3 input = _surface.GetPlacementPosition(
                 _reading, _reading.OriginCell, _reading.Orientation);
-            _carrier.position = input + transform.forward * (_travelDistance * t);
+            _carrier.position = input + transform.forward * (_travelDistance * progress);
             bool travelling = !_reading.ScannerFinished;
             SetBelt(travelling);
 
@@ -139,10 +141,10 @@ namespace BoxCo.Gameplay
             {
                 _sweep.gameObject.SetActive(travelling);
                 Vector3 at = _sweep.localPosition;
-                _sweep.localPosition = new Vector3(Mathf.Lerp(-0.13f, 0.13f, t), at.y, at.z);
+                _sweep.localPosition = new Vector3(Mathf.Lerp(-0.13f, 0.13f, progress), at.y, at.z);
             }
 
-            if (entry != 0 && t >= 0.5f && !_beeped)
+            if (entry != 0 && progress >= 0.5f && !_beeped)
             {
                 _beeped = true;
                 if (_audio != null)
@@ -154,7 +156,7 @@ namespace BoxCo.Gameplay
 
             if (InstanceFinder.IsServerStarted && entry != 0)
             {
-                if (t >= 0.5f && !_reading.NamePrinted)
+                if (progress >= 0.5f && !_reading.NamePrinted)
                 {
                     _reading.ServerPrintName(ScreenFacingFace(_reading));
                 }
@@ -167,14 +169,14 @@ namespace BoxCo.Gameplay
 
             if (entry != 0 && t >= 1f)
             {
-                _lastExitTick = entry + (uint)Mathf.CeilToInt(duration
+                _lastExitTick = entry - 1 + (uint)Mathf.CeilToInt(duration
                     / (float)InstanceFinder.TimeManager.TickDelta);
                 _lastCold = _reading.Storage == StorageKind.Cold;
                 _lastFragile = _reading.Fragile;
                 _lastName = _reading.RecipientName;
             }
 
-            bool showing = entry != 0 && t >= 0.5f
+            bool showing = entry != 0 && progress >= 0.5f
                 && (t < 1f || Elapsed(_lastExitTick) < _resultSeconds);
             ShowResult(showing && _reading.Storage == StorageKind.Cold,
                 showing && _reading.Fragile, showing ? _reading.RecipientName : null);
@@ -378,13 +380,16 @@ namespace BoxCo.Gameplay
             station.localRotation = Quaternion.Euler(0f, -90f, 0f);
 
             Material shell = GreyboxMaterials.Shared(config.scannerColor);
+            const float beltThickness = 0.04f;
+            float bodyHeight = height - beltThickness;
 
             var solids = new List<Transform>
             {
-                CreateBox(station, "Body", new Vector3(0f, height * 0.5f, 0f),
-                    new Vector3(width + 0.2f, height, length + 0.2f), shell),
-                CreateBox(station, "Belt", new Vector3(0f, height - 0.02f, 0f),
-                    new Vector3(width, 0.04f, length), GreyboxMaterials.Shared(config.scannerScreenIdle))
+                // Body meets the underside of the belt; coincident top faces cause Z-fighting.
+                CreateBox(station, "Body", new Vector3(0f, bodyHeight * 0.5f, 0f),
+                    new Vector3(width + 0.2f, bodyHeight, length + 0.2f), shell),
+                CreateBox(station, "Belt", new Vector3(0f, height - beltThickness * 0.5f, 0f),
+                    new Vector3(width, beltThickness, length), GreyboxMaterials.Shared(config.scannerScreenIdle))
             };
 
             float tunnelHeight = Mathf.Max(config.scannerHeadroomCells * cell, 0.75f);

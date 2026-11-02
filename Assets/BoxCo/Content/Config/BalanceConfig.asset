@@ -16,7 +16,7 @@ MonoBehaviour:
   morningSeconds: 10
   activeQueueSize: 2
   customerWalkSpeed: 1.6
-  scannerBeltSpeed: 0.65
+  scannerBeltSpeed: 1.95
   scannerResultSeconds: 5
   binCapacity: 5
   parcelsDayOneSolo: 10
@@ -117,7 +117,7 @@ MonoBehaviour:
   crouchBlendSeconds: 0.15
   walkSpeed: 2.5
   walkSpeedCarryingLarge: 2
-  sprintSpeed: 4.2
+  sprintSpeed: 6.3
   interactReach: 1.8
   furnitureReach: 4
   headYawLeft: 80
