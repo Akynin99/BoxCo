@@ -109,6 +109,12 @@ limit = int(re.search(r"TechnicalLimit = (\d+)", stamp)[1])
 assert struct.calcsize("<BBBhh") == 7
 
 asset = read("Assets/BoxCo/Content/Config/BalanceConfig.asset")
+balance_source = read("Assets/BoxCo/Scripts/Data/BalanceConfig.cs")
+stamp_values = {}
+for name in ("stampEraserWidth", "stampPrintSize", "stampPrintScale"):
+    stamp_values[name] = float(re.search(rf"^  {name}: ([\d.]+)", asset, re.M)[1])
+    default = float(re.search(rf"public float {name} = ([\d.]+)f;", balance_source)[1])
+    assert default == stamp_values[name], f"{name} differs between C# and the asset"
 shape_rows = re.findall(r"widthCells: (\d+)\s+depthCells: (\d+)\s+heightCells: (\d+)", asset)
 cell_size = float(re.search(r"cellSize: ([\d.]+)", asset)[1])
 sizes = [(int(w)*cell_size, int(h)*cell_size, int(d)*cell_size) for w, d, h in shape_rows]
@@ -147,9 +153,9 @@ for size in sizes:
             error = math.dist(restored, point)
             maximum_error = max(maximum_error, error)
             assert error <= math.hypot(half_a, half_b)/(2*scale) + 1e-10
-            # Footprints must remain on this face at both candidate FB-22 scales.
-            for multiplier in (1, math.sqrt(2), 2):
-                side = min(size)*0.33*multiplier
+            # Check both the original footprint and the authored linear scale, including its cropped edges.
+            for multiplier in (1, stamp_values["stampPrintScale"]):
+                side = min(size)*stamp_values["stampPrintSize"]*multiplier
                 visual_across = cross(up, normal)
                 x, y = dot(restored, visual_across), dot(restored, up)
                 left, right = max(-side/2, -half_a-x), min(side/2, half_a-x)
@@ -192,6 +198,8 @@ print(f"flat/crushed patches: {patch_pairs} pairs checked for winding, UV, clipp
 for label, steps in (("flat", flat_steps), ("crushed", crushed_steps)):
     print(f"{label} material batch: {limit*(steps+1)**2} vertices, {limit*steps*steps*2} triangles")
 print(f"drawing history: at most {slots*255*128} mask bytes for {slots} slots (255 edits per slot)")
+print(f"authored eraser width: {stamp_values['stampEraserWidth']:g} pixels; "
+      f"print side: {stamp_values['stampPrintSize']*stamp_values['stampPrintScale']:g} of the smallest box dimension")
 
 # The toolbar must remain outside the gameplay HUD hidden while editing.
 tree = ET.fromstring(read("Assets/BoxCo/UI/HudScreen.uxml"))

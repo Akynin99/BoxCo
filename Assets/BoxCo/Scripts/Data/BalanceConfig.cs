@@ -208,15 +208,14 @@ namespace BoxCo.Data
                  "late-join traffic and decal geometry. Existing marks are never evicted.")]
         public int stampPrintsPerParcel = 1024;
 
-        [Tooltip("Linear eraser width in drawing pixels. Kept at the original width pending FB-18's " +
-                 "area-versus-length decision: use 2 pixels for four times the area, or 4 for the width.")]
-        public float stampEraserWidth = 1f;
+        [Tooltip("Linear eraser width in drawing pixels. Four makes a 4 by 4 pixel eraser on the 32 by 32 mask.")]
+        public float stampEraserWidth = 4f;
 
-        [Tooltip("Size of a printed mark as a fraction of the box's smallest side.")]
+        [Tooltip("Base side length of a printed mark as a fraction of the box's smallest side, before stampPrintScale.")]
         public float stampPrintSize = 0.33f;
 
-        [Tooltip("Linear multiplier for the printed mark. Kept at one pending FB-22's area-versus-length decision.")]
-        public float stampPrintScale = 1f;
+        [Tooltip("Linear multiplier for the printed mark. Two doubles its side to 0.66 of the box's smallest side.")]
+        public float stampPrintScale = 2f;
 
         [Tooltip("How close the rag has to be aimed to catch a mark, as a fraction of the print's size.")]
         public float stampWipeRadius = 0.9f;
