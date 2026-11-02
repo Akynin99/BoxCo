@@ -29,7 +29,6 @@ namespace BoxCo.Gameplay
         private float _resultSeconds;
         private AudioConfig _audio;
         private AudioSource _belt;
-        private Transform _carrier;
         private Parcel _reading;
         private bool _beeped;
         private bool _lastCold;
@@ -43,8 +42,6 @@ namespace BoxCo.Gameplay
             BalanceConfig balance)
         {
             _surface = surface;
-            _carrier = new GameObject("BeltCarrier").transform;
-            _carrier.SetParent(surface.transform, false);
             _screen = screen;
             _name = name;
             _cold = cold;
@@ -95,19 +92,6 @@ namespace BoxCo.Gameplay
             {
                 _reading = on;
                 _beeped = false;
-                if (on != null)
-                {
-                    _carrier.position = _surface.GetPlacementPosition(on, on.OriginCell, on.Orientation);
-                    _carrier.rotation = _surface.transform.rotation;
-                    on.transform.SetParent(_carrier, true);
-                    on.transform.localPosition = Vector3.zero;
-                    on.transform.localRotation = ParcelOrientation.Get(on.Orientation);
-                }
-
-                if (on != null && InstanceFinder.IsServerStarted)
-                {
-                    on.ServerStartScan(InstanceFinder.TimeManager.Tick);
-                }
             }
 
             if (_reading == null)
@@ -133,7 +117,9 @@ namespace BoxCo.Gameplay
             float progress = t * t;
             Vector3 input = _surface.GetPlacementPosition(
                 _reading, _reading.OriginCell, _reading.Orientation);
-            _carrier.position = input + transform.forward * (_travelDistance * progress);
+            // Placement confirmation can reattach the guest's predicted parcel to the surface.
+            // Move the registered occupant directly, including after that confirmation or a late join.
+            _reading.transform.position = input + transform.forward * (_travelDistance * progress);
             bool travelling = !_reading.ScannerFinished;
             SetBelt(travelling);
 

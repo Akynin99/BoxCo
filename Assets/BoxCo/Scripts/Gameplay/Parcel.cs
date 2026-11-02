@@ -425,17 +425,6 @@ namespace BoxCo.Gameplay
             _namePrinted.Value = true;
         }
 
-        internal void ServerStartScan(uint tick)
-        {
-            if (!IsServerStarted)
-            {
-                return;
-            }
-
-            _scannerFinished.Value = false;
-            _scannerEntryTick.Value = tick + 1;
-        }
-
         internal void ServerFinishScan()
         {
             if (IsServerStarted)
@@ -1043,6 +1032,12 @@ namespace BoxCo.Gameplay
         {
             _placement.Value = placement;
             ApplyPlacement(placement);
+            // A scan belongs to one placement. Pickup and replacement can arrive in a single
+            // network tick, before the scanner's next visual update observes the empty belt.
+            bool scanning = placement.State == ParcelState.Parked && Surface != null
+                && Surface.GetComponentInParent<Scanner>() != null;
+            _scannerFinished.Value = false;
+            _scannerEntryTick.Value = scanning ? TimeManager.Tick + 1 : 0;
         }
 
         /// <summary>This parcel followed by everything stacked on it, base first.</summary>

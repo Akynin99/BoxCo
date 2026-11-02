@@ -30,6 +30,11 @@ assert 'Elapsed(entry - 1)' in source
 assert '(_travelDistance * progress)' in source
 assert 'progress >= 0.5f && !_reading.NamePrinted' in source
 assert 'InstanceFinder.IsServerStarted && entry != 0' in source
+assert '_reading.transform.position = input +' in source and 'BeltCarrier' not in source
+parcel = read('Assets/BoxCo/Scripts/Gameplay/Parcel.cs')
+apply = parcel.split('private void ServerApply(ParcelPlacement placement)', 1)[1].split('\n        }', 1)[0]
+assert 'Surface.GetComponentInParent<Scanner>()' in apply
+assert '_scannerEntryTick.Value = scanning ? TimeManager.Tick + 1 : 0;' in apply
 
 # Reference evaluation at a shared tick is independent of frame cadence or join time.
 def position(now, encoded_entry, tick_delta, finished=False):
