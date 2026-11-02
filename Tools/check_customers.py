@@ -35,8 +35,20 @@ walls = [rect(cx,cz,depth,length), rect(cx,cz+length/2+.25,depth,.5),
          rect(*xy('clientBinSpot'),.5,.5)]
 for lo,hi in [(west,front[0]-halfdoor),(front[0]+halfdoor,east)]:
     walls.append(rect((lo+hi)/2,north,hi-lo,.3))
-for x,z in cabins:
-    walls += [rect(x,z-.66,1.4,.08),rect(x-.66,z,.08,1.4),rect(x+.66,z,.08,1.4)]
+def cabin_walls(count):
+    source = (ROOT/'Assets/BoxCo/Scripts/Gameplay/FittingRoom.cs').read_text(encoding='utf-8-sig')
+    retracted = float(re.search(r'RetractedWidth = ([\d.]+)f', source)[1])
+    width, _, depth = map(float, re.search(
+        r'fittingCabinSize: \{x: ([\d.]+), y: ([\d.]+), z: ([\d.]+)\}', cfg).groups())
+    wall = float(re.search(r'float wall = ([\d.]+)f', source)[1])
+    leaf = width - 2*wall
+    blocks = []
+    for x,z in cabins[:count]:
+        dx, dz = (width-wall)/2, (depth-wall)/2
+        # Authored booths face north (yaw 180). Include the actual open door and both jambs.
+        blocks.extend([rect(x,z-dz,width,wall), rect(x-dx,z,wall,depth), rect(x+dx,z,wall,depth),
+                       rect(x-leaf*(1-retracted)/2,z+dz,leaf*retracted,wall)])
+    return blocks
 def overlaps(a,b,r):
     low,high = 0.,1.
     for i in (0,1):
@@ -72,6 +84,7 @@ def plan(start, goal, blocks):
     return []
 
 def simulate(reverse, booth_count):
+    fixed = walls + cabin_walls(booth_count)
     people={}; queue=[]; seated=[]; targets={}; paths={}; stages={}; seat_index={}
     served=[]; returned_ids=[]; delayed=0; spawned=0; reserved={}; assigned={}; concurrent=False
     def target(i):
@@ -94,7 +107,7 @@ def simulate(reverse, booth_count):
             goal=target(i); start=people[i]
             others=[rect(*p,0,0,2*R+margin) for j,p in people.items() if j!=i]
             if not clear(goal,goal,others): continue
-            blocks=walls+[r for c in chairs if not overlaps(start,start,r:=rect(*c,.5,.5))
+            blocks=fixed+[r for c in chairs if not overlaps(start,start,r:=rect(*c,.5,.5))
                           and not overlaps(goal,goal,r)]+others
             path=paths.get(i,[])
             if not path or targets.get(i)!=goal or not clear(start,path[0],others):
@@ -102,7 +115,7 @@ def simulate(reverse, booth_count):
             if path:
                 end=path[0]; d=math.dist(start,end); f=min(1,.16/max(d,1e-9))
                 next_at=tuple(a+(b-a)*f for a,b in zip(start,end))
-                assert clear(start,next_at,walls+others), (i, start,next_at)
+                assert clear(start,next_at,fixed+others), (i, start,next_at)
                 people[i]=next_at
                 if f==1: path.pop(0)
         # Start serving only once all chairs have filled, exercising promotion under peak occupancy.

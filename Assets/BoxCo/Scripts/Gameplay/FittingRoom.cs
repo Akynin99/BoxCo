@@ -19,6 +19,7 @@ namespace BoxCo.Gameplay
     public sealed class FittingCabin : MonoBehaviour
     {
         private Transform _door;
+        private const float RetractedWidth = 0.12f;
         private float _closedX;
         private float _openX;
         private float _shut;
@@ -35,7 +36,7 @@ namespace BoxCo.Gameplay
         /// <summary>The shelf the parcel sits on in there. An ordinary surface, so nothing is special-cased.</summary>
         public StorageSurface Shelf { get; private set; }
 
-        public void Configure(int index, Transform door, Transform inside, StorageSurface shelf, float slide)
+        public void Configure(int index, Transform door, Transform inside, StorageSurface shelf, float leafWidth)
         {
             Index = index;
             _door = door;
@@ -43,7 +44,8 @@ namespace BoxCo.Gameplay
             Shelf = shelf;
             ExitClearance = Mathf.Abs(door.localPosition.z) + 0.6f;
             _closedX = door != null ? door.localPosition.x : 0f;
-            _openX = _closedX + slide * 0.45f;
+            // The door folds against its jamb, inside its own booth's footprint.
+            _openX = _closedX + leafWidth * (1f - RetractedWidth) * 0.5f;
         }
 
         private void OnDestroy() => FittingRooms.Unregister(this);
@@ -62,6 +64,7 @@ namespace BoxCo.Gameplay
 
             Vector3 at = _door.localPosition;
             _door.localPosition = new Vector3(Mathf.Lerp(_openX, _closedX, _shut), at.y, at.z);
+            _door.localScale = new Vector3(Mathf.Lerp(RetractedWidth, 1f, _shut), 1f, 1f);
         }
 
         /// <summary>
@@ -260,7 +263,7 @@ namespace BoxCo.Gameplay
             }
 
             var component = cabin.gameObject.AddComponent<FittingCabin>();
-            component.Configure(index, door, inside, shelf, size.x);
+            component.Configure(index, door, inside, shelf, leaf.transform.localScale.x);
             FittingRooms.Register(component);
 
             return cabin;
