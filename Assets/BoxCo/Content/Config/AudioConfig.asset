@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b0c0001d000000000000000000000000, type: 3}
   m_Name: AudioConfig
   m_EditorClassIdentifier: 
-  ambienceLoop: {fileID: 8300000, guid: 8fbe5e0dfc4ad714e88b02df349b12e7, type: 3}
+  ambienceLoop: {fileID: 0}
   ambienceVolume: 0.7
   ambienceMinDistance: 3
   ambienceMaxDistance: 22
