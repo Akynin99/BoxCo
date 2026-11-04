@@ -76,9 +76,13 @@ namespace BoxCo.Gameplay
         private uint _jackPoseRevision;
 
         /// <summary>
-        /// Who holds each hand tool, or -1. An unheld tool is at home unless it has a loose pose.
+        /// Who holds each hand tool, or -1. The stamp uses DockedStampHolder while seated at the desk.
         /// </summary>
         private readonly SyncList<int> _toolHolders = new SyncList<int>();
+        private const int DockedStampHolder = -2;
+        private readonly SyncVar<int> _stampEditor = new SyncVar<int>(-1);
+        public bool StampDocked => HolderOf(ToolKind.Stamp) == DockedStampHolder;
+        public int StampEditorId => _stampEditor.Value;
         // Nonnegative keys are film numbers. Negative keys are encoded tool kinds.
         private readonly SyncDictionary<int, DroppedPose> _dropped = new SyncDictionary<int, DroppedPose>();
         private readonly Dictionary<int, DroppedItemBody> _looseBodies = new Dictionary<int, DroppedItemBody>();
@@ -244,7 +248,7 @@ namespace BoxCo.Gameplay
             }
         }
 
-        /// <summary>Publishes a finished drawing. Only whoever is holding the stamp may.</summary>
+        /// <summary>Publishes a finished drawing from the player using the desk editor.</summary>
         public void RequestStampDrawing(byte slot, byte[] mask) => ServerRequestStampDrawing(slot, mask);
 
         [ServerRpc(RequireOwnership = false)]
@@ -253,7 +257,8 @@ namespace BoxCo.Gameplay
             if (sender == null || _registry == null || _registry.Balance == null
                 || slot >= _registry.Balance.stampSlots || slot >= _stampRevisions.Length
                 || mask == null || mask.Length != Visual.StampSlots.MaskBytes
-                || HolderOf(ToolKind.Stamp) != sender.ClientId)
+                || !StampDocked || StampEditorId != sender.ClientId
+                || !CanUseStampDesk(NetworkPlayer.SenderFor(this, sender)))
             {
                 return;
             }
@@ -310,6 +315,37 @@ namespace BoxCo.Gameplay
             return index >= 0 && index < _toolHolders.Count ? _toolHolders[index] : -1;
         }
 
+        private bool CanUseStampDesk(NetworkPlayer player) =>
+            player != null && Balance != null && BaseDesk.Instance != null
+            && PackingBench.CanReach(player, BaseDesk.Instance.GetComponent<Collider>(), Balance.interactReach);
+
+        public void RequestDockStamp() => ServerRequestDockStamp();
+        public void RequestEditStamp(bool editing) => ServerRequestEditStamp(editing);
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestDockStamp(NetworkConnection sender = null)
+        {
+            NetworkPlayer player = NetworkPlayer.SenderFor(this, sender);
+            StampHolder holder = StampHolder.Instance;
+            if (player == null || holder == null || HolderOf(ToolKind.Stamp) != sender.ClientId
+                || !DroppedItemBody.InReach(player, holder.GetComponent<Collider>(), Balance)) return;
+            ServerSetToolHolder((int)ToolKind.Stamp, DockedStampHolder);
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ServerRequestEditStamp(bool editing, NetworkConnection sender = null)
+        {
+            NetworkPlayer player = NetworkPlayer.SenderFor(this, sender);
+            if (player == null) return;
+            if (!editing)
+            {
+                if (StampEditorId == sender.ClientId) _stampEditor.Value = -1;
+                return;
+            }
+            if (StampDocked && StampEditorId < 0 && HandsFree(sender.ClientId) && CanUseStampDesk(player))
+                _stampEditor.Value = sender.ClientId;
+        }
+
         /// <summary>Asks for a tool. Refused if somebody already has it, or if these hands are full.</summary>
         public void RequestTakeTool(byte kind) => ServerRequestTakeTool(kind);
 
@@ -328,8 +364,11 @@ namespace BoxCo.Gameplay
             // the client's check is a prediction and this one is the rule.
             NetworkPlayer player = NetworkPlayer.SenderFor(this, sender);
             SharedTool tool = SharedTool.Find((ToolKind)kind);
+            Collider target = kind == (byte)ToolKind.Stamp && StampDocked
+                ? StampHolder.Instance?.GetComponent<Collider>() : tool?.Probe;
             if (player == null || tool == null || !HandsFree(sender.ClientId)
-                || !DroppedItemBody.InReach(player, tool.Probe, Balance)) return;
+                || (kind == (byte)ToolKind.Stamp && StampEditorId >= 0)
+                || !DroppedItemBody.InReach(player, target, Balance)) return;
 
             StopLooseItem(DroppedItemBody.ToolKey((ToolKind)kind));
             ServerSetToolHolder(kind, sender.ClientId);
@@ -397,6 +436,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         internal void ServerReleaseToolsOf(int clientId)
         {
+            if (StampEditorId == clientId) _stampEditor.Value = -1;
             ServerDropRubbishOf(clientId);
             ServerReleaseJackOf(clientId);
 
@@ -1419,6 +1459,7 @@ namespace BoxCo.Gameplay
         /// </summary>
         internal bool HandsFree(int clientId)
         {
+            if (StampEditorId == clientId) return false;
             NetworkPlayer player = NetworkPlayer.Find(clientId);
             if (player == null || (player.Carrier != null && player.Carrier.Carried != null))
             {

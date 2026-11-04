@@ -81,7 +81,8 @@ namespace BoxCo.Gameplay
             StampHolder holder = StampHolder.Instance;
             if (holder != null && holder.IsDocked)
             {
-                prompt = "[ЛКМ] Рисовать печати";
+                prompt = GameSession.Instance.StampEditorId >= 0 ? "Редактор штампа занят"
+                    : (interactor.HandsBusy || interactor.Carrier.IsCarrying) ? "Сначала освободить руки" : "[ЛКМ] Рисовать печати";
                 return true;
             }
 
@@ -113,145 +114,45 @@ namespace BoxCo.Gameplay
         }
     }
 
-    /// <summary>
-    /// The cradle on the base desk that the stamp is seated in to be edited (§02.1 «Вход»).
-    ///
-    /// The stamp has one home, its place on the tool panel, and one replicated fact about it: whose hands it
-    /// is in. This is not a second home. Seating the stamp is something the person holding it does to it, and
-    /// it stays theirs while it is seated - which is also what the host needs, because it takes a finished
-    /// drawing from whoever holds the stamp and from nobody else, and what keeps the stamp a single shared
-    /// thing: nobody else can take it while it sits in somebody's cradle. So the seated state is local to
-    /// that person's machine, and it is simply a way of showing the stamp: the copy in the cradle appears,
-    /// the real one stops being drawn in the hand. It ends when the person takes the stamp out, hangs it up,
-    /// looks at it closely, or walks away from the desk (taking it with them, in hand again).
-    /// </summary>
+    /// <summary>A shared resting place for the stamp, independent of any player's hands.</summary>
     [DisallowMultipleComponent]
     public sealed class StampHolder : MonoBehaviour, IInteractable
     {
         public static StampHolder Instance { get; private set; }
+        public Transform Seat { get; private set; }
+        public bool IsDocked => GameSession.Instance != null && GameSession.Instance.StampDocked;
 
-        private Transform _dummy;
-        private StampFace _face;
-        private int _faces = 1;
-        private SharedTool _stamp;
-
-        /// <summary>The stamp is seated here, by the person at this machine.</summary>
-        public bool IsDocked { get; private set; }
-
-        public void Configure(Transform dummy, StampFace face, int faces)
-        {
-            _dummy = dummy;
-            _face = face;
-            _faces = Mathf.Max(1, faces);
-            ShowSeated(false);
-        }
-
+        public void Configure(Transform seat) => Seat = seat;
         private void OnEnable() => Instance = this;
-
         private void OnDisable()
         {
-            if (Instance == this)
-            {
-                Instance = null;
-            }
-
-            SetDocked(false);
-        }
-
-        private static bool LocalHoldsStamp
-        {
-            get
-            {
-                GameSession session = GameSession.Instance;
-                NetworkPlayer me = NetworkPlayer.Local;
-                return session != null && me != null && session.HolderOf(ToolKind.Stamp) == me.OwnerId;
-            }
-        }
-
-        private void Update()
-        {
-            if (!IsDocked)
-            {
-                return;
-            }
-
-            GameSession session = GameSession.Instance;
-            NetworkPlayer me = NetworkPlayer.Local;
-            if (!LocalHoldsStamp || me.Carrier == null || me.Carrier.IsInspecting || IsFarFrom(me))
-            {
-                SetDocked(false);
-                return;
-            }
-
-            // The copy shows the same drawing the real stamp has.
-            _face?.Show(session.StampSlot, _faces);
-        }
-
-        private bool IsFarFrom(NetworkPlayer player)
-        {
-            DefinitionRegistry registry = GameContext.Instance != null ? GameContext.Instance.Registry : null;
-            float reach = registry != null && registry.Balance != null ? registry.Balance.interactReach : 1.8f;
-            Vector3 gap = player.transform.position - transform.position;
-            gap.y = 0f;
-            return gap.magnitude > reach * 2f;
-        }
-
-        private void SetDocked(bool docked)
-        {
-            if (IsDocked == docked)
-            {
-                return;
-            }
-
-            IsDocked = docked;
-            ShowSeated(docked);
-
-            if (_stamp == null)
-            {
-                _stamp = SharedTool.Find(ToolKind.Stamp);
-            }
-
-            if (_stamp != null)
-            {
-                _stamp.SetHidden(docked);
-            }
-        }
-
-        private void ShowSeated(bool seated)
-        {
-            if (_dummy != null)
-            {
-                _dummy.gameObject.SetActive(seated);
-            }
+            if (Instance == this) Instance = null;
         }
 
         public bool TryGetPrompt(PlayerInteractor interactor, out string prompt)
         {
             GameSession session = GameSession.Instance;
-            int who = session != null ? session.HolderOf(ToolKind.Stamp) : -1;
-
-            if (LocalHoldsStamp)
+            if (IsDocked)
             {
-                prompt = IsDocked ? "[ЛКМ] Достать штамп из держателя" : "[ЛКМ] Вставить штамп в держатель";
-            }
-            else if (who >= 0)
-            {
-                prompt = $"Держатель штампа — штамп занят: {NetworkPlayer.NameFor(who)}";
+                prompt = session.StampEditorId >= 0 ? "Штамп редактируется"
+                    : (interactor.HandsBusy || interactor.Carrier.IsCarrying) ? "Сначала освободить руки" : "[ЛКМ] Достать штамп из держателя";
             }
             else
             {
-                prompt = "Держатель штампа — штамп висит на панели, принесите его сюда";
+                prompt = interactor.HeldTool == ToolKind.Stamp ? "[ЛКМ] Вставить штамп в держатель"
+                    : "Держатель штампа — принесите штамп сюда";
             }
-
             return true;
         }
 
         public void Interact(PlayerInteractor interactor)
         {
-            if (LocalHoldsStamp)
-            {
-                SetDocked(!IsDocked);
-            }
+            GameSession session = GameSession.Instance;
+            if (session == null) return;
+            if (IsDocked && session.StampEditorId < 0 && !interactor.HandsBusy && !interactor.Carrier.IsCarrying)
+                session.RequestTakeTool((byte)ToolKind.Stamp);
+            else if (interactor.HeldTool == ToolKind.Stamp)
+                session.RequestDockStamp();
         }
     }
 
@@ -300,6 +201,7 @@ namespace BoxCo.Gameplay
         // Escape finishes the editor and is also the pause menu's key. The menu comes back a frame later, so
         // the press that closed this does not also open that.
         private bool _pauseWaiting;
+        private bool _closing;
         private int _closedFrame;
 
         public static StampEditor Ensure(GameObject player)
@@ -331,6 +233,12 @@ namespace BoxCo.Gameplay
         }
 
         public void Open(BaseDesk desk)
+        {
+            if (!IsOpen && !_closing && desk != null && !_interactor.HandsBusy && !_interactor.Carrier.IsCarrying)
+                GameSession.Instance?.RequestEditStamp(true);
+        }
+
+        private void OpenGranted(BaseDesk desk)
         {
             StampHolder holder = StampHolder.Instance;
             if (IsOpen || desk == null || desk.ViewPose == null || _balance == null
@@ -382,6 +290,9 @@ namespace BoxCo.Gameplay
                 }
             }
 
+            _closing = true;
+            GameSession.Instance?.RequestEditStamp(false);
+
             // Everything back as it was found, so the next visit starts from rest.
             if (_desk.DoneTab != null)
             {
@@ -432,6 +343,14 @@ namespace BoxCo.Gameplay
                     _pause.enabled = true;
                 }
             }
+
+            GameSession session = GameSession.Instance;
+            NetworkPlayer me = NetworkPlayer.Local;
+            bool ownsEditor = session != null && me != null && session.StampDocked
+                && session.StampEditorId == me.OwnerId;
+            if (!ownsEditor) _closing = false;
+            if (ownsEditor && !IsOpen && !_closing) OpenGranted(BaseDesk.Instance);
+            if (!ownsEditor && IsOpen) Close(publish: false);
 
             if (!IsOpen || Mouse.current == null)
             {

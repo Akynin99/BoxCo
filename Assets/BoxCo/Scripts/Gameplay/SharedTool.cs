@@ -36,7 +36,6 @@ namespace BoxCo.Gameplay
         public DroppedItemBody Body { get; private set; }
         internal Collider Probe => _collider;
         internal Collider HomeProbe { get; private set; }
-        private bool _hidden;
 
         public ToolKind Kind => _kind;
 
@@ -64,25 +63,6 @@ namespace BoxCo.Gameplay
             hook.enabled = false;
             HomeProbe = hook;
             home.gameObject.AddComponent<ToolHome>().Configure(this);
-        }
-
-        /// <summary>
-        /// Draws the tool or not, without moving it. The stamp seated in the desk's holder is still in its
-        /// holder's hands as far as the host is concerned - the host only takes a drawing from whoever holds
-        /// the stamp - so what changes is what everybody sees: the holder shows it, and the hand does not.
-        /// </summary>
-        public void SetHidden(bool hidden)
-        {
-            if (_hidden == hidden)
-            {
-                return;
-            }
-
-            _hidden = hidden;
-            foreach (Renderer renderer in GetComponentsInChildren<Renderer>(true))
-            {
-                renderer.enabled = !hidden;
-            }
         }
 
         /// <summary>A tool with something to read on it: the card on the stamp's back.</summary>
@@ -120,13 +100,15 @@ namespace BoxCo.Gameplay
             }
             Body.StopLoose();
             NetworkPlayer owner = holder >= 0 ? NetworkPlayer.Find(holder) : null;
-            Transform target = owner != null && owner.Carrier != null ? owner.Carrier.Hand : _home;
+            bool docked = _kind == ToolKind.Stamp && session != null && session.StampDocked;
+            Transform target = docked ? StampHolder.Instance?.Seat
+                : owner != null && owner.Carrier != null ? owner.Carrier.Hand : _home;
             if (target != null && transform.parent != target)
             {
                 transform.SetParent(target, false);
                 transform.SetLocalPositionAndRotation(Vector3.zero, Quaternion.identity);
             }
-            _collider.enabled = holder < 0;
+            _collider.enabled = holder < 0 && !docked;
         }
 
         /// <summary>The tool of a kind anywhere in the depot. There is only ever one of each.</summary>
@@ -327,12 +309,7 @@ namespace BoxCo.Gameplay
                 .Configure(rig, panels, field, pencil, doneTab, viewPose);
         }
 
-        /// <summary>
-        /// The stamp's holder on the desk (§02.1 «Редактор печатей»): a cradle that leans the stamp back with
-        /// the selected drawing facing whoever stands at the desk. The stamp itself hangs on the tool panel -
-        /// that is its one home - and is only ever seated here by the person holding it, so the cradle shows
-        /// a copy of the stamp for as long as that person keeps it seated (<see cref="StampHolder"/>).
-        /// </summary>
+        /// <summary>The desk cradle holds the actual shared stamp while it is docked.</summary>
         private static void BuildStampHolder(
             Transform desk, DepotGreyboxConfig config, BalanceConfig balance, VisualTheme theme, Vector3 at)
         {
@@ -350,15 +327,11 @@ namespace BoxCo.Gameplay
             seat.localRotation = Quaternion.Euler(10f, 0f, 0f);
             PartKit.Box(seat, "Rest", new Vector3(0f, 0.08f, -0.13f), new Vector3(0.11f, 0.16f, 0.012f), steel, 0.004f);
 
-            // A copy of the stamp for the cradle to show; the real one is never moved off its owner's hand.
-            Transform dummy = ToolKit.Stamp(seat, theme, config.stampInkColor, balance.stampSlots, out Visual.StampFace face);
-            Object.Destroy(dummy.GetComponent<Collider>());
-
             var probe = holder.gameObject.AddComponent<BoxCollider>();
             probe.center = new Vector3(0f, 0.1f, 0f);
             probe.size = new Vector3(0.17f, 0.2f, 0.17f);
 
-            holder.gameObject.AddComponent<StampHolder>().Configure(dummy, face, balance.stampSlots);
+            holder.gameObject.AddComponent<StampHolder>().Configure(seat);
         }
 
         /// <summary>
