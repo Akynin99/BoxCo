@@ -379,13 +379,15 @@ namespace BoxCo.Gameplay
             // The working square, bigger and nearer the reader than the strip.
             var fieldRoot = new GameObject("Field").transform;
             fieldRoot.SetParent(rig, false);
-            fieldRoot.localPosition = new Vector3(-0.06f, 0.002f, 0.06f);
+            fieldRoot.localPosition = new Vector3(-0.06f, 0.006f, 0.06f);
             fieldRoot.localRotation = Quaternion.Euler(90f, 0f, 0f);
             fieldRoot.localScale = Vector3.one * config.editorFieldSize;
 
             PartKit.Box(rig, "FieldBacking", new Vector3(-0.06f, 0f, 0.06f),
                 new Vector3(config.editorFieldSize * 1.12f, 0.004f, config.editorFieldSize * 1.12f), board);
 
+            // Keep the opaque paper behind the transparent ink, above the backing's top face.
+            PartKit.Place(fieldRoot, "Paper", new Vector3(0f, 0f, 0.005f), MeshKit.Decal(), paper);
             GameObject sheet = PartKit.Place(fieldRoot, "Sheet", Vector3.zero, MeshKit.Decal(), paper);
             sheet.AddComponent<BoxCollider>().size = new Vector3(1f, 1f, 0.02f);
             field = sheet.GetComponent<Renderer>();

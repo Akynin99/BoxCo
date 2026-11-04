@@ -206,3 +206,16 @@ tree = ET.fromstring(read("Assets/BoxCo/UI/HudScreen.uxml"))
 toolbar = next(child for child in tree if child.attrib.get("name") == "stamp-editor-controls")
 assert any(child.attrib.get("name") == "stamp-clear" and child.attrib.get("text") == "Удалить всё" for child in toolbar)
 print("clean (reference/static checks; Unity and network playtest remain manual)")
+
+# Check layer separation numerically; visible winding requires the in-game rendering check.
+shared = read("Assets/BoxCo/Scripts/Gameplay/SharedTool.cs")
+layout = read("Assets/BoxCo/Content/Config/DepotGreyboxConfig.asset")
+size = float(re.search(r"^  editorFieldSize: ([\d.]+)", layout, re.M)[1])
+field_y = float(re.search(r"fieldRoot.localPosition = new Vector3\([^,]+, ([\d.]+)f,", shared)[1])
+angle = float(re.search(r"fieldRoot.localRotation = Quaternion.Euler\(([-\d.]+)f,", shared)[1])
+backing_thickness = float(re.search(r"new Vector3\(config.editorFieldSize \* 1.12f, ([\d.]+)f,", shared)[1])
+paper_offset = float(re.search(r'"Paper", new Vector3\(0f, 0f, ([-\d.]+)f\)', shared)[1])
+normal_y = -math.sin(math.radians(angle))
+paper_y = field_y + paper_offset*size*normal_y
+assert field_y > paper_y > backing_thickness/2
+print("editor ink > paper > backing, without coplanar surfaces; visibility remains a runtime check")
