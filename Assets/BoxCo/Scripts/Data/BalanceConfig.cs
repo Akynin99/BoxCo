@@ -305,7 +305,7 @@ namespace BoxCo.Data
         public int jackPumpsToLift = 3;
 
         [Tooltip("Maximum approach angle for fork alignment assistance, degrees.")]
-        public float jackAssistAngle = 38f;
+        public float jackAssistAngle = 45f;
 
         [Tooltip("...and only this close to centred, as a share of the load's width.")]
         public float jackAssistLateral = 0.30f;
@@ -319,13 +319,13 @@ namespace BoxCo.Data
 
         [Tooltip("Properly under a load - the click, the glow, and the first pump takes it: no more than this " +
                  "far off straight, degrees. Not in the GDD (C121).")]
-        public float jackAttachAngle = 30f;
+        public float jackAttachAngle = 45f;
 
         [Tooltip("...no more than this far off centre, metres (C121).")]
         public float jackAttachLateral = 0.18f;
 
         [Tooltip("...and no more than this short of fully in, metres (C121).")]
-        public float jackAttachDepth = 0.26f;
+        public float jackAttachDepth = 0.45f;
 
         [Tooltip("How far one pump raises the forks, metres; transport height is this times the pumps. " +
                  "Not in the GDD (C121).")]

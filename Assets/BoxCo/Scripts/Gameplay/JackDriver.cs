@@ -458,7 +458,7 @@ namespace BoxCo.Gameplay
             }
 
             // The person, above what they could step over. Ignored until they have once stood clear.
-            Vector3 stand = JackGeometry.Stand(origin, yaw, steer, _balance);
+            Vector3 stand = JackGeometry.Stand(origin, yaw, _balance);
             float feet = JackGeometry.GroundAt(new Vector3(stand.x, transform.position.y, stand.z));
             float radius = _body != null ? _body.radius : 0.35f;
             float height = _body != null ? _body.height : _balance.playerHeight;
@@ -555,12 +555,12 @@ namespace BoxCo.Gameplay
         }
 
         /// <summary>
-        /// The person at the handle: behind the grip, facing along the handle towards the caster (§10.2), on
+        /// The person at the handle: fixed behind the chassis, facing its forward axis, on
         /// whatever floor is under their feet. Eased into that over the first moment.
         /// </summary>
         private void PlaceBody(float dt)
         {
-            Vector3 stand = JackGeometry.Stand(_origin, _yaw, _steer, _balance);
+            Vector3 stand = JackGeometry.Stand(_origin, _yaw, _balance);
             float feet = JackGeometry.GroundAt(new Vector3(stand.x, transform.position.y, stand.z));
             var target = new Vector3(stand.x, feet, stand.z);
 
@@ -569,7 +569,7 @@ namespace BoxCo.Gameplay
             FrameYaw = Mathf.LerpAngle(_blendFromRotation.eulerAngles.y, _yaw, t);
             transform.SetPositionAndRotation(
                 Vector3.Lerp(_blendFromPosition, target, t),
-                Quaternion.Euler(0f, FrameYaw + _steer * t, 0f));
+                Quaternion.Euler(0f, FrameYaw, 0f));
         }
 
         internal void CorrectPose(JackRecord record, uint revision)

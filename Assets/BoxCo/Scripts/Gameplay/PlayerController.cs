@@ -292,7 +292,7 @@ namespace BoxCo.Gameplay
             float down = _balance != null ? _balance.headPitchDown : 70f;
             float smooth = _balance != null ? _balance.headLookSmoothSeconds : 0.035f;
 
-            // Steering moves the body under the camera. The look sector is relative to the chassis.
+            // The body and look sector follow the chassis, independently of the handle angle.
             if (driving && _balance != null)
             {
                 left = right = _balance.jackLookYaw;

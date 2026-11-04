@@ -151,13 +151,13 @@ MonoBehaviour:
   jackLookDown: 45
   jackModeBlendSeconds: 0.2
   jackPumpsToLift: 3
-  jackAssistAngle: 38
+  jackAssistAngle: 45
   jackAssistLateral: 0.3
   jackAssistReach: 0.4
   jackAssistGain: 2.5
-  jackAttachAngle: 30
+  jackAttachAngle: 45
   jackAttachLateral: 0.18
-  jackAttachDepth: 0.26
+  jackAttachDepth: 0.45
   jackForkStep: 0.03
   jackLowerSeconds: 1.2
   jackPushSpeed: 1.3

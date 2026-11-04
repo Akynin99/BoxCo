@@ -125,9 +125,9 @@ namespace BoxCo.Gameplay
         public static Vector3 Middle(Vector3 origin, float yaw, BalanceConfig balance) =>
             origin + Forward(yaw) * (balance.jackWheelbase * 0.5f);
 
-        /// <summary>Where the driver stands: behind the grip, along the handle, facing the caster (§10.2).</summary>
-        public static Vector3 Stand(Vector3 origin, float yaw, float steer, BalanceConfig balance) =>
-            origin - Forward(yaw + steer) * (balance.jackHandleReach + balance.jackStandDistance);
+        /// <summary>The driver stays behind the chassis regardless of the handle's steering angle.</summary>
+        public static Vector3 Stand(Vector3 origin, float yaw, BalanceConfig balance) =>
+            origin - Forward(yaw) * (balance.jackHandleReach + balance.jackStandDistance);
 
         /// <summary>The fork height for this many pumps.</summary>
         public static float LiftFor(int forks, BalanceConfig balance) => Mathf.Max(0, forks) * balance.jackForkStep;

@@ -411,7 +411,7 @@ namespace BoxCo.Net
             float raise = Mathf.Lerp(config.remoteCarryArmPitch, config.remoteInspectArmPitch, inspect) * _remoteHold;
 
             // Both hands on the jack's handle (§10.2 «Отображение для других игроков»): the body itself is
-            // already at the handle's end and facing along it, because the driver's machine put it there.
+            // fixed behind the chassis by the driver's machine, independently of handle steering.
             GameSession session = GameSession.Instance;
             BalanceConfig balance = GameContext.Instance != null && GameContext.Instance.Registry != null
                 ? GameContext.Instance.Registry.Balance
@@ -518,10 +518,7 @@ namespace BoxCo.Net
             float down = balance != null ? balance.headPitchDown : 70f;
             if (balance != null && GameSession.Instance != null && GameSession.Instance.JackState.Driver == OwnerId)
             {
-                // The transmitted head is body-relative; the driver looks relative to the chassis.
-                float steer = GameSession.Instance.JackState.Steer;
-                left = balance.jackLookYaw + steer;
-                right = balance.jackLookYaw - steer;
+                left = right = balance.jackLookYaw;
                 up = balance.jackLookUp - balance.jackCameraPitch;
                 down = balance.jackCameraPitch + balance.jackLookDown;
             }
