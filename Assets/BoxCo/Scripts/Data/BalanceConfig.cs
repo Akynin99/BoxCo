@@ -33,9 +33,8 @@ namespace BoxCo.Data
                  "to it is worked out on each machine.")]
         public float customerWalkSpeed = 1.6f;
 
-        [Tooltip("Average belt travel speed in metres per second. Travel accelerates from rest; " +
-                 "duration is travel distance divided by this speed.")]
-        public float scannerBeltSpeed = 1.95f;
+        [Tooltip("Full belt journey in seconds, with smooth acceleration and deceleration.")]
+        public float scannerTravelSeconds = 1f;
 
         [Tooltip("Seconds the scanner result remains visible after the parcel exits the tunnel (§02.1).")]
         public float scannerResultSeconds = 5f;

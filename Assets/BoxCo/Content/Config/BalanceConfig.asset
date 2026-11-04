@@ -16,7 +16,7 @@ MonoBehaviour:
   morningSeconds: 10
   activeQueueSize: 2
   customerWalkSpeed: 1.6
-  scannerBeltSpeed: 1.95
+  scannerTravelSeconds: 1
   scannerResultSeconds: 5
   binCapacity: 5
   parcelsDayOneSolo: 10

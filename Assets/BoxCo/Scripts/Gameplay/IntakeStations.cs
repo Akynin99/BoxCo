@@ -25,7 +25,7 @@ namespace BoxCo.Gameplay
         private Color _liveColor;
         private Color _nameInk;
         private float _travelDistance;
-        private float _beltSpeed;
+        private float _travelSeconds;
         private float _resultSeconds;
         private AudioConfig _audio;
         private AudioSource _belt;
@@ -53,7 +53,7 @@ namespace BoxCo.Gameplay
                        && GameContext.Instance.Registry.Theme != null
                 ? GameContext.Instance.Registry.Theme.printInk : Color.black;
             _travelDistance = travelDistance;
-            _beltSpeed = Mathf.Max(0.01f, balance.scannerBeltSpeed);
+            _travelSeconds = Mathf.Max(0.01f, balance.scannerTravelSeconds);
             _resultSeconds = balance.scannerResultSeconds;
             _audio = GameContext.Instance != null && GameContext.Instance.Registry != null
                 ? GameContext.Instance.Registry.Audio : null;
@@ -110,11 +110,11 @@ namespace BoxCo.Gameplay
             }
 
             uint entry = _reading.ScannerEntryTick;
-            float duration = _travelDistance / _beltSpeed;
+            float duration = _travelSeconds;
             // The parcel encodes tick + 1 so tick zero remains a valid start time.
             float elapsed = entry == 0 ? 0f : Elapsed(entry - 1);
             float t = _reading.ScannerFinished ? 1f : Mathf.Clamp01(elapsed / duration);
-            float progress = t * t;
+            float progress = t * t * (3f - 2f * t);
             Vector3 input = _surface.GetPlacementPosition(
                 _reading, _reading.OriginCell, _reading.Orientation);
             // Placement confirmation can reattach the guest's predicted parcel to the surface.
